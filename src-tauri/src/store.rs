@@ -19,6 +19,36 @@ impl Store {
     fn root(&self) -> PathBuf {
         self.root.lock().unwrap().clone()
     }
+    pub fn root_path(&self) -> PathBuf {
+        self.root()
+    }
+    /// After the projects folder moved (folders.rs): every read and write goes to the new place
+    pub fn set_root(&self, p: PathBuf) {
+        *self.root.lock().unwrap() = p;
+    }
+}
+
+/// Copies every file under `src` into `dst` (folders made as needed), leaving out top-level entries named in
+/// `skip` and half-written temp files. Returns how many files were copied.
+pub fn copy_tree(src: &Path, dst: &Path, skip: &[&str]) -> std::io::Result<usize> {
+    let mut n = 0;
+    fs::create_dir_all(dst)?;
+    for e in fs::read_dir(src)? {
+        let e = e?;
+        let name = e.file_name();
+        let s = name.to_string_lossy();
+        if skip.iter().any(|k| *k == s) || s.ends_with(".tmp-write") {
+            continue;
+        }
+        let p = e.path();
+        if p.is_dir() {
+            n += copy_tree(&p, &dst.join(&name), &[])?;
+        } else {
+            fs::copy(&p, dst.join(&name))?;
+            n += 1;
+        }
+    }
+    Ok(n)
 }
 
 /// Only plain relative paths made of ordinary names: no drive, no root, no "..", no odd characters.
@@ -64,7 +94,7 @@ const BACKUPS: &str = "Backups";
 const KEEP_DAYS: usize = 30;
 
 /// Today's date (UTC) as yyyy-mm-dd, from the system clock (days-from-civil, Howard Hinnant's algorithm)
-fn today() -> String {
+pub fn today() -> String {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)

@@ -2,6 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod export;
+mod folders;
+mod perms;
 mod store;
 
 use tauri::Manager;
@@ -71,19 +73,36 @@ fn main() {
             store::store_remove,
             store::store_list,
             store::store_backups,
+            folders::folder_pick,
+            folders::store_move,
+            folders::backup_set,
+            folders::backup_info,
+            folders::backup_run,
             store::store_reveal
         ])
         .setup(|app| {
             // The projects folder: Documents\Writing Editor (Settings › Files & saving will be able to move it)
             // WRITING_EDITOR_ROOT points a test run at a throwaway folder, so tests never touch real work
-            let root = match std::env::var_os("WRITING_EDITOR_ROOT") {
-                Some(p) if !p.is_empty() => std::path::PathBuf::from(p),
-                _ => app.path().document_dir().unwrap_or_else(|_| std::env::temp_dir()).join("Writing Editor"),
+            // WRITING_EDITOR_ROOT also keeps the test run's app config (moved folder, backup folder) apart
+            let test_root = std::env::var_os("WRITING_EDITOR_ROOT").filter(|p| !p.is_empty()).map(std::path::PathBuf::from);
+            let config_path = match &test_root {
+                Some(r) => r.join("app-config.json"),
+                None => app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir()).join("config.json"),
+            };
+            let folders = folders::Folders::load(config_path);
+            let moved = folders.config.lock().unwrap().root.clone().filter(|p| p.is_dir());
+            let root = match (test_root, moved) {
+                (Some(t), Some(m)) if m != t => m,
+                (Some(t), _) => t,
+                (None, Some(m)) => m,
+                (None, None) => app.path().document_dir().unwrap_or_else(|_| std::env::temp_dir()).join("Writing Editor"),
             };
             app.manage(store::Store::new(root));
+            app.manage(folders);
             // Dark theme's --line until the page says otherwise, so the accent border never flashes on start
             if let Some(w) = app.get_webview_window("main") {
                 paint_border(&w, "#22262C");
+                perms::answer_permissions(&w);
             }
             Ok(())
         })

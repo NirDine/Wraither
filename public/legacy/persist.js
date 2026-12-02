@@ -12,7 +12,7 @@
   const T = window.__TAURI__;
   if (!T) return;   // plain browser: nothing is saved
   const invoke = (cmd, args) => T.core.invoke(cmd, args);
-  const FORMAT = 1;
+  const FORMAT = 2;   // 2: projects are real files only (app.js drops format-1 sample entries once)
 
   // a stable, safe file name for a file id ("main", "On Rereading", "Field Notes (2)"…)
   const slug = id => {
@@ -50,7 +50,8 @@
     return {
       format: FORMAT,
       projects: PROJECTS,
-      gallery: { sections: GAL.sections, of: GAL.of, names: GAL.names, trash: GAL.trash, gone: GAL.gone, collapsed: GAL.collapsed, nextSec: GAL.nextSec, sort: GAL.sort },
+      gallery: { sections: GAL.sections, of: GAL.of, names: GAL.names, trash: GAL.trash, trashAt: GAL.trashAt, gone: GAL.gone, collapsed: GAL.collapsed, nextSec: GAL.nextSec, sort: GAL.sort },
+      fileAt: FILEAT,
       settings, sources: SOURCES, stats: STATS, notes, links, comments, fileset: FILESET,
       counters: { nextId, nextNote, nextLink, nextSrc, verSeq },
       files: Object.fromEntries(Object.keys(texts).map(id => [id, slug(id)])),
@@ -90,12 +91,24 @@
       for (const [id, list] of Object.entries(VERS)) if (list && list.length) await put(`versions/${slug(id)}.json`, json(guardVersions(id, list)));
       await put('workspace.json', json(workspace(texts)));
       failedOnce = false;
+      if (typeof SYNC !== 'undefined' && (SYNC.state === 'saving' || SYNC.state === 'error')) window.ED_saveState?.('saved');
     } catch (e) {
       console.error('save failed', e);
+      window.ED_saveState?.('error', String(e));
       if (!failedOnce) { failedOnce = true; toast('Couldn’t save to the projects folder. Changes are kept and it will try again.'); }
     } finally { busy = false; }
   }
-  window.PERSIST = { save, slug };
+  // A file deleted for good: its text and versions are removed from disk (the Rust side keeps the day's backup
+  // copy first). keepText: only the versions go (the main file, which is emptied instead).
+  async function forget(id, { keepText } = {}) {
+    const paths = [`versions/${slug(id)}.json`, ...(keepText ? [] : [`files/${slug(id)}.html`])];
+    for (const p of paths) {
+      delete written[p];
+      try { await invoke('store_remove', { rel: p }); } catch (e) { console.error('could not remove', p, e); }
+    }
+    save();
+  }
+  window.PERSIST = { save, slug, forget };
 
   // what desktop.js read at start counts as already written, so nothing is rewritten for no reason
   if (window.BOOT && BOOT.written) Object.assign(written, BOOT.written);

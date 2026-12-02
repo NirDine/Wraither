@@ -1012,8 +1012,23 @@ function cleanPaste(html) {
 page.addEventListener('paste', e => {
   const cd = e.clipboardData; if (!cd) return;
   e.preventDefault();
-  const html = cd.getData('text/html'), text = cd.getData('text/plain');
-  const hadFiles = [...(cd.items || [])].some(i => i.kind === 'file');
+  pasteData(cd.getData('text/html'), cd.getData('text/plain'), [...(cd.items || [])].some(i => i.kind === 'file'));
+});
+// The right-click menu's Paste: the same as Ctrl V, reading the clipboard directly
+async function pasteFromMenu() {
+  let html = '', text = '', hadFiles = false;
+  try {
+    for (const it of await navigator.clipboard.read()) {
+      if (it.types.includes('text/html')) html = html || await (await it.getType('text/html')).text();
+      if (it.types.includes('text/plain')) text = text || await (await it.getType('text/plain')).text();
+      if (it.types.some(t => t.startsWith('image/'))) hadFiles = true;
+    }
+  } catch { try { text = await navigator.clipboard.readText(); } catch { toast('Couldn’t read the clipboard · paste with Ctrl V'); return; } }
+  if (!html && !text && !hadFiles) { toast('The clipboard is empty'); return; }
+  pasteData(html, text, hadFiles);
+}
+function pasteData(html, text, hadFiles) {
+  if (page.contentEditable === 'false') return;
   if (html) {
     const c = cleanPaste(html);
     if (c.html.trim()) document.execCommand('insertHTML', false, c.html);
@@ -1024,7 +1039,7 @@ page.addEventListener('paste', e => {
     else document.execCommand('insertHTML', false, paras.map(p => `<p>${esc(p.replace(/\n/g, ' ').trim())}</p>`).join(''));
   } else if (hadFiles) toast('Images can’t go in a file. Only text can be pasted.');
   onEdit(); render();
-});
+}
 const BLOCKS = { h1: 'Title', h2: 'Heading', h3: 'Subheading', blockquote: 'Quote', p: 'Paragraph', div: 'Paragraph' };
 function updateToolbarState() {
   const s = window.getSelection();
@@ -1049,7 +1064,8 @@ function updateWords() {
   $('#session').textContent = (s >= 0 ? '+' : '−') + Math.abs(s).toLocaleString('en-US');
 }
 // sync: edits save on this device at once and sync to the account; offline they wait and go up on reconnect
-const SYNC = { online: navigator.onLine !== false, queued: 0, at: Date.now() - 120000, state: 'saved' };
+const DESK = !!window.__TAURI__;   // the desktop app (saves to the projects folder); false in the plain-browser preview
+const SYNC = { online: DESK || navigator.onLine !== false, queued: 0, at: DESK ? Date.now() : Date.now() - 120000, state: 'saved', err: '' };
 // as a guest: the file is live only while its owner is online; when they leave, you keep writing on your own copy
 var OWN = { away: false, at: 0, u0: 0, c0: 0, sent: false, sentN: 0, sentAt: 0 };
 const cmtCount = () => comments.reduce((n, c) => n + 1 + c.replies.length, 0);
@@ -1070,10 +1086,11 @@ function setOwnerAway(away) {
 function drawSave() {
   // a guest whose owner is away (or who just sent changes for review) sees that instead of a plain "Saved"
   let st = SYNC.state; if (st === 'saved' && OWN.away) st = 'away'; else if (st === 'saved' && OWN.sent) st = 'sent';
-  const sv = $('#save'), ico = { saving: 'syncing', syncing: 'syncing', offline: 'cloudoff', away: 'personaway', sent: 'send' }[st] || 'saved';
-  sv.className = 'save ' + st;
+  const sv = $('#save'), ico = { saving: 'syncing', syncing: 'syncing', offline: 'cloudoff', error: 'cloudoff', away: 'personaway', sent: 'send' }[st] || 'saved';
+  sv.className = 'save ' + (st === 'error' ? 'offline' : st);
   const ic = $('#saveIco'); if (ic.dataset.cur !== ico) { ic.dataset.cur = ico; ic.innerHTML = icon(ico, 16); }
-  $('#saveLabel').textContent = { saving: 'Saving…', syncing: 'Syncing…', offline: 'Offline', away: 'Owner away', sent: 'Sent for review' }[st] || 'Saved';
+  $('#saveLabel').textContent = { saving: 'Saving…', syncing: 'Syncing…', offline: 'Offline', error: 'Not saved', away: 'Owner away', sent: 'Sent for review' }[st] || 'Saved';
+  if (st === 'error') { $('#saveAgo').textContent = '· changes are kept, retrying'; if (!$('#syncPop').hidden) drawSyncPop(); return; }
   const n = st === 'away' ? ownChanges() : OWN.sentN, nc = `${n} ${n === 1 ? 'change' : 'changes'}`;
   $('#saveAgo').textContent = st === 'offline' ? (SYNC.queued ? `· ${SYNC.queued} ${SYNC.queued === 1 ? 'change' : 'changes'} on this device` : '· saved on this device')
     : st === 'away' ? (n ? `· ${nc} waiting` : '· your own copy') : st === 'sent' ? `· ${nc}` : st === 'saved' ? '· ' + agoText(SYNC.at) : '';
@@ -1081,7 +1098,19 @@ function drawSave() {
 }
 function agoText(ms) { const s = (Date.now() - ms) / 1000; return s < 45 ? 'just now' : s < 90 ? 'a minute ago' : s < 3600 ? `${Math.round(s / 60)} minutes ago` : whenLabel(ms); }
 function drawSyncPop() {
-  const off = !SYNC.online, pop = $('#syncPop'); pop.classList.toggle('off', off || OWN.away);
+  const off = !SYNC.online, pop = $('#syncPop'); pop.classList.toggle('off', off || OWN.away || SYNC.state === 'error');
+  if (DESK && !OWN.away && !OWN.sent) {   // the desktop app: saving to the projects folder on this computer
+    pop.innerHTML = SYNC.state === 'error'
+      ? `<div class="sh">${icon('cloudoff', 16)}Couldn’t save</div>
+         <p>Your changes are kept in the app and it keeps trying. ${esc(SYNC.err ? 'The folder said: ' + SYNC.err.slice(0, 120) : '')}</p>
+         <div class="sr"><span>Last saved</span><b>${agoText(SYNC.at)}</b></div>
+         <div class="sbtns"><button data-sync="retry">Try again</button><button data-sync="reveal">Show folder</button></div>`
+      : `<div class="sh">${icon('saved', 16)}${SYNC.state === 'saving' ? 'Saving…' : 'All changes saved'}</div>
+         <p>Saved in the projects folder on this computer as you write.${SET?.backup ? ' A copy goes to your backup folder once a day.' : ''}</p>
+         <div class="sr"><span>Last saved</span><b>${SYNC.state === 'saving' ? 'now' : agoText(SYNC.at)}</b></div>
+         <div class="sbtns"><button data-sync="history">Version history</button><button data-sync="reveal">Show folder</button></div>`;
+    return;
+  }
   const people = (typeof SHARE !== 'undefined' ? SHARE.filter(s => !s.pending).length : 0);
   if (!off && (OWN.away || OWN.sent)) {
     const n = OWN.away ? ownChanges() : OWN.sentN, nc = `${n} ${n === 1 ? 'change' : 'changes'}`, edit = canDo('edit');
@@ -1117,6 +1146,7 @@ function setOnline(on, quiet) {
 function onEdit() {
   updateWords();
   clearTimeout(saveTimer);
+  if (DESK) { if (SYNC.state !== 'error') { SYNC.state = 'saving'; drawSave(); } return; }   // persist.js says when it's on disk
   if (!SYNC.online) { SYNC.queued++; SYNC.state = 'offline'; drawSave(); return; }
   SYNC.state = 'saving'; drawSave();
   saveTimer = setTimeout(() => { SYNC.at = Date.now(); SYNC.state = 'saved'; drawSave(); }, 900);
@@ -1129,6 +1159,8 @@ $('#syncPop').addEventListener('click', e => {
   e.stopPropagation(); const b = e.target.closest('[data-sync]'); if (!b) return;
   const close = () => { $('#syncPop').hidden = true; $('#save').setAttribute('aria-expanded', 'false'); };
   if (b.dataset.sync === 'history') { close(); closeFly(); openFly('history', histBtn); }
+  else if (b.dataset.sync === 'reveal') { close(); __TAURI__.core.invoke('store_reveal').catch(() => toast('Couldn’t open the projects folder')); }
+  else if (DESK) { window.PERSIST?.save(); }
   else { toast(navigator.onLine === false ? 'Still offline · we’ll keep trying' : 'Still can’t reach the server · we’ll keep trying'); }
 });
 document.addEventListener('mousedown', e => { if (!e.target.closest('.savew')) { $('#syncPop').hidden = true; $('#save').setAttribute('aria-expanded', 'false'); } });
@@ -1136,8 +1168,19 @@ document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || $('#syncPop').hidden) return;
   e.preventDefault(); e.stopPropagation(); $('#syncPop').hidden = true; $('#save').setAttribute('aria-expanded', 'false'); $('#save').focus();
 }, true);
-window.addEventListener('offline', () => setOnline(false));
-window.addEventListener('online', () => setOnline(true));
+// On the desktop, saving is to this computer, so the network doesn't change it (live editing will, in step 8)
+if (!DESK) {
+  window.addEventListener('offline', () => setOnline(false));
+  window.addEventListener('online', () => setOnline(true));
+}
+// persist.js reports each real write to the projects folder: 'saving', 'saved', or 'error' with the reason
+window.ED_saveState = (st, why) => {
+  if (st === 'saved') { if (SYNC.state === 'error') toast('Saving works again'); SYNC.at = Date.now(); SYNC.err = ''; }
+  if (st === 'error') SYNC.err = why || '';
+  if (st === 'saving' && SYNC.state === 'error') return;   // keep showing the problem until a write succeeds
+  SYNC.state = st; drawSave();
+};
+if (DESK) { drawSave(); setInterval(drawSave, 30000); }   // "· just now", "· 3 minutes ago"… stays current
 setInterval(() => { if (SYNC.state === 'saved') drawSave(); }, 30000);
 const langBtn = $('#langBtn'), langMenu = $('#langMenu');
 function closeLang() { langMenu.hidden = true; langBtn.setAttribute('aria-expanded', 'false'); }
@@ -1303,13 +1346,39 @@ let flyKind = null;
 const FLY = { outline: ['outline', 'Outline'], bookmarks: ['bookmark', 'Bookmarks'], ideas: ['lightbulb', 'Linked ideas'],
   projects: ['folder', 'Project'], sources: ['book', 'Sources'], history: ['history', 'Version history'] };
 const V2_FLY = ['projects', 'sources', 'history'];
-/* sample data for the v2 navigation pass */
+// Every project in the gallery is a real file. A first run starts with the sample essay only.
 const PROJECTS = bootOr('projects', [
-  { name: 'Slow Craft', color: 'var(--you)', edited: '2 min ago', docs: [{ t: 'The Case for Writing Slowly', cur: true, when: 'Now', status: 'draft' }, { t: 'On Rereading', when: 'Yesterday', status: 'revising', words: 2140, cmts: 2 }, { t: 'Notes on Attention', when: 'Nov 24', status: 'idea', words: 860 }] },
-  { name: 'Small Tools', color: 'var(--leo)', edited: 'Nov 29', docs: [{ t: 'Index Cards', when: 'Nov 29' }, { t: 'The Pencil Problem', when: 'Nov 20' }] },
-  { name: 'What to Cut', color: 'var(--ana)', edited: 'Nov 12', docs: [{ t: 'Killing the Intro', when: 'Nov 12' }, { t: 'The Cuts File', when: 'Nov 2' }, { t: 'The Mess', when: 'Oct 30' }] },
-  { name: 'Reading Aloud', color: '#7EB2F0', edited: 'Oct 8', docs: [{ t: 'The Ear Catches It', when: 'Oct 8' }] }
+  { name: 'Slow Craft', color: 'var(--you)', edited: 'Just now', docs: [{ t: 'The Case for Writing Slowly', cur: true, when: 'Now', status: 'draft' }] }
 ]);
+// Workspaces saved before format 2 still list the prototype's made-up projects, which never had a file.
+// They're dropped once (a file that was opened and saved stays, whatever its name).
+const DROPPED_SAMPLES = [];
+if (BW && !(BW.format >= 2)) {
+  const real = new Set(Object.keys((BOOT && BOOT.files) || {}));
+  PROJECTS.forEach(p => { p.docs = p.docs.filter(d => { const keep = d.cur || real.has(d.t); if (!keep) DROPPED_SAMPLES.push(d.t); return keep; }); });
+  const left = PROJECTS.filter(p => p.docs.length);
+  PROJECTS.forEach(p => { if (!p.docs.length) DROPPED_SAMPLES.push(p.name); });
+  PROJECTS.splice(0, PROJECTS.length, ...left);
+}
+// When each file last changed (ms), keyed by file id; the gallery's "Edited …" comes from here
+const FILEAT = bootOr('fileAt', {});
+if (!BW) FILEAT.main = Date.now();   // first run: the sample essay is new
+const touchFile = id => { FILEAT[id] = Date.now(); };
+function editedLabel(ts) {
+  const s = (Date.now() - ts) / 1000;
+  if (s < 90) return 'Just now';
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  const d = new Date(ts), t = new Date(), y = new Date(); y.setDate(t.getDate() - 1);
+  if (d.toDateString() === t.toDateString()) return 'Today, ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === y.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(d.getFullYear() !== t.getFullYear() ? { year: 'numeric' } : {}) });
+}
+// a name no other project, open file or deleted-but-hidden project has: "Untitled project (2)"…
+function uniqueName(base) {
+  let name = base, n = 2;
+  while (PROJECTS.some(p => p.name === name || p.docs.some(d => d.t === name)) || (typeof TABS !== 'undefined' && (TABS.cache[name] || tabOf(name))) || name === docTitle()) name = `${base} (${n++})`;
+  return name;
+}
 let curProject = 'Slow Craft';
 const projectOf = name => PROJECTS.find(p => p.name === name) || PROJECTS[0];
 // The bibliography. `au` (the short creator used in chips) is derived from `authors` ("Last, First" each).
@@ -2019,22 +2088,26 @@ const LINES = [[92, 100, 84, 96, 70], [100, 88, 95, 60], [96, 100, 78, 90, 55], 
 // Sections: "Pinned" is built in and always first; the user adds their own folder-like sections;
 // anything not filed sits under "Projects" at the end. A project lives in one section at a time.
 const GAL = {
-  sections: [{ id: 'pinned', name: 'Pinned', fixed: true }, { id: 'g1', name: 'Craft essays' }],
-  of: { 'The Case for Writing Slowly': 'pinned', 'On Rereading': 'pinned', 'Notes on Attention': 'g1', 'Killing the Intro': 'g1', 'The Cuts File': 'g1',
-        'Slow Craft': 'pinned', 'What to Cut': 'g1' },
-  names: {}, trash: new Set(), gone: new Set(), collapsed: new Set(), sel: new Set(), selMode: false, nextSec: 2, sort: { k: 'edited', dir: -1 },
+  sections: [{ id: 'pinned', name: 'Pinned', fixed: true }],
+  of: { 'The Case for Writing Slowly': 'pinned' },
+  names: {}, trash: new Set(), gone: new Set(), collapsed: new Set(), sel: new Set(), selMode: false, nextSec: 1, sort: { k: 'edited', dir: -1 },
+  trashAt: {},   // when each project went to Trash (ms): it's deleted for good 30 days later
   view: 'home'   // 'home' = sections + projects; 'trash' = the Trash view (restore or delete for good)
 };
 if (BW && BW.gallery) {   // saved sections, which section each project is in, names, trash
   const g = BW.gallery;
-  Object.assign(GAL, { sections: g.sections || GAL.sections, of: g.of || {}, names: g.names || {}, nextSec: g.nextSec || GAL.nextSec, sort: g.sort || GAL.sort });
+  Object.assign(GAL, { sections: g.sections || GAL.sections, of: g.of || {}, names: g.names || {}, nextSec: g.nextSec || GAL.nextSec, sort: g.sort || GAL.sort, trashAt: g.trashAt || {} });
   ['trash', 'gone', 'collapsed'].forEach(k => { GAL[k] = new Set(g[k] || []); });
 }
+DROPPED_SAMPLES.forEach(k => { delete GAL.of[k]; delete GAL.names[k]; GAL.trash.delete(k); GAL.gone.delete(k); });
+// the prototype's sample section goes too, if nothing real was filed in it
+if (DROPPED_SAMPLES.length) GAL.sections = GAL.sections.filter(s => !(s.id === 'g1' && s.name === 'Craft essays' && !Object.values(GAL.of).includes('g1')));
+const TRASH_DAYS = 30;
 const galName = it => GAL.names[it.key] || it.key;
 const galleryItems = () => allGalleryItems().filter(it => !GAL.trash.has(it.key));
 function allGalleryItems() {
   const items = isV3()
-    ? singleProjects().map(p => ({ key: p.name, cover: p.name, color: p.color, meta: `${p.words ? fmt(p.words) + ' words · ' : ''}${p.edited}` }))
+    ? singleProjects().map(p => ({ key: p.name, cover: p.name, color: p.color, meta: [p.words ? fmt(p.words) + ' words' : '', p.edited].filter(Boolean).join(' · ') }))
     : PROJECTS.map(p => ({ key: p.name, cover: p.docs[0].t, color: p.color, meta: `${p.docs.length} ${p.docs.length === 1 ? 'file' : 'files'} · ${p.edited}`, extra: p.docs.map(d => d.t).join(' ') }));
   return items.filter(it => !GAL.gone.has(it.key));
 }
@@ -2124,7 +2197,7 @@ function renderTrash(m) {
   $('#ggrid').innerHTML = `<p class="gtnote">${GAL.trash.size ? 'Projects here are deleted for good after 30 days.' : ''}</p>
     <div class="ggrid">${items.map(it => `<div class="card tcard" data-tproj="${esc(it.key)}" style="--p:${it.color}">
       <span class="cover"><span class="sheet"><span class="st">${esc(it.cover)}</span>${LINES[n++ % LINES.length].map(w => `<span class="ln" style="width:${w}%"></span>`).join('')}</span></span>
-      <span class="cmeta"><span class="n"><i></i><span class="nt">${esc(galName(it))}</span></span><span class="s">Deleted just now</span></span>
+      <span class="cmeta"><span class="n"><i></i><span class="nt">${esc(galName(it))}</span></span><span class="s">${GAL.trashAt[it.key] ? `Deleted ${editedLabel(GAL.trashAt[it.key]).replace(/^Just now$/, 'just now').replace(/^Today, /, 'today, ')}` : 'In Trash'}</span></span>
       <span class="tact"><button class="sbtn" data-trestore>${icon('reopen', 13)}Restore</button><button class="lbtn danger" data-tgone aria-label="Delete forever" title="Delete forever">${icon('trash', 14)}</button></span></div>`).join('')
     || `<div class="gempty">${GAL.trash.size ? 'Nothing in Trash matches.' : 'Trash is empty.'}</div>`}</div>`;
   $('#gEmpty').hidden = !GAL.trash.size;
@@ -2140,7 +2213,7 @@ const parseWhen = s => {
 };
 function renderAllProjects(m) {
   const secName = k => (GAL.sections.find(s => s.id === GAL.of[k]) || { name: 'Projects' }).name;
-  const items = singleProjects().filter(p => !GAL.trash.has(p.name) && !GAL.gone.has(p.name)).map(p => ({ k: p.name, name: GAL.names[p.name] || p.name, color: p.color, sec: secName(p.name), words: p.words || 0, edited: p.edited, at: parseWhen(p.edited) }))
+  const items = singleProjects().filter(p => !GAL.trash.has(p.name) && !GAL.gone.has(p.name)).map(p => ({ k: p.name, name: GAL.names[p.name] || p.name, color: p.color, sec: secName(p.name), words: p.words || 0, edited: p.edited, at: p.at || parseWhen(p.edited) }))
     .filter(it => m(`${it.name} ${it.sec}`));
   const { k, dir } = GAL.sort, val = it => k === 'edited' ? it.at : k === 'words' ? it.words : it[k].toLowerCase();
   items.sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * dir);
@@ -2176,7 +2249,7 @@ function setGalView(v) {
   renderGallery(); gallery.querySelector('.gmain').scrollTop = 0;
 }
 function galRestore(keys) {
-  keys.forEach(k => GAL.trash.delete(k));
+  keys.forEach(k => { GAL.trash.delete(k); delete GAL.trashAt[k]; });
   toast(keys.length > 1 ? `Restored ${keys.length} projects` : `Restored “${GAL.names[keys[0]] || keys[0]}”`);
   renderGallery();
 }
@@ -2188,10 +2261,38 @@ function confirmGone(keys) {
     <p class="dsub">${one ? 'The project, its notes and its version history' : 'These projects, their notes and their version history'} will be deleted. This can’t be undone.</p>
     <div class="dact"><button class="cancel" data-close>Cancel</button><button class="post danger" data-gone>Delete forever</button></div></div></div>`;
   modal.querySelector('[data-gone]').addEventListener('click', () => {
-    keys.forEach(k => { GAL.trash.delete(k); GAL.gone.add(k); delete GAL.of[k]; });
+    goneForGood(keys);
     closeModal(); renderGallery(); toast(one ? `Deleted “${name}”` : `Deleted ${keys.length} projects`);
   });
   modal.querySelector('[data-close]').focus();
+}
+// Deleting for good: the file, its version history and everything kept about it go, in the app and on disk.
+// (The projects folder's daily backup still holds a copy for a while, as a last resort.)
+// The main file is the one the page always holds; it's emptied and stays hidden instead of being removed.
+function goneForGood(keys) {
+  keys.forEach(k => {
+    const id = fidOf(k);
+    GAL.trash.delete(k); delete GAL.trashAt[k]; delete GAL.of[k]; delete GAL.names[k];
+    if (id === 'main') {
+      GAL.gone.add(k);
+      const blank = docHTML(k, true);
+      if (!TABS.active) page.innerHTML = blank; else if (TABS.cache.main) TABS.cache.main.html = blank;
+      VERS.main = []; window.PERSIST?.forget('main', { keepText: true });
+    } else {
+      const i = TABS.list.findIndex(t => t.id === id); if (i > -1) TABS.list.splice(i, 1);
+      delete TABS.cache[id]; delete FILESET[id];
+      window.PERSIST?.forget(id);
+    }
+    delete VERS[id]; delete VLAST[id]; delete VOPEN[id]; delete FILEAT[id];
+    PROJECTS.forEach(p => { p.docs = p.docs.filter(d => d.cur ? id !== 'main' : d.t !== id); });
+    PROJECTS.splice(0, PROJECTS.length, ...PROJECTS.filter(p => p.docs.length));
+  });
+}
+// Trash keeps a project for 30 days, then deletes it for good (checked at start)
+function purgeTrash() {
+  const old = [...GAL.trash].filter(k => GAL.trashAt[k] && Date.now() - GAL.trashAt[k] > TRASH_DAYS * 864e5);
+  if (old.length) goneForGood(old);
+  [...GAL.trash].forEach(k => { if (!GAL.trashAt[k]) GAL.trashAt[k] = Date.now(); });   // trashed before dates were kept: the 30 days start now
 }
 function showGallery() {
   closeFly(); closeFind(); closeModal(); toggleFileMenu(false); hideDash(); hideBib(); hideStats(); hideExport();
@@ -2202,8 +2303,19 @@ function showGallery() {
 }
 // A project card opens the project's overview; a recent-file row goes straight to that file.
 // v3 sample data: every file from the v2 projects becomes a project of its own
-const singleProjects = () => PROJECTS.flatMap(p => p.docs.map(d => ({ name: d.cur ? mainName() : d.t, color: p.color, cur: d.cur,
-  edited: d.cur ? 'Edited 2 min ago' : d.when, words: d.cur ? mainWords() : d.words })));
+const singleProjects = () => PROJECTS.flatMap(p => p.docs.map(d => {
+  const id = d.cur ? 'main' : d.t, at = FILEAT[id] || 0;
+  return { name: d.cur ? mainName() : d.t, color: p.color, cur: d.cur, at,
+    edited: at ? 'Edited ' + editedLabel(at).replace(/^Just now$/, 'just now') : BW ? '' : d.when || '', words: d.cur ? mainWords() : fileWords(id, d) };
+}));
+// a file's word count: the open tab's own count, else counted from its saved text
+function fileWords(id, d) {
+  const t = tabOf(id) || TABS.cache[id];
+  if (id === TABS.active) return countWords();
+  if (t && t.words != null) return t.words;
+  if (t && t.html != null) return (t.words = htmlWords(t.html));
+  return d.words || 0;
+}
 
 /* --- v4: tabs. Each open project (one file) is a tab; the page swaps its contents when you switch. --- */
 const isV4 = () => document.body.classList.contains('v4');
@@ -2217,14 +2329,9 @@ const tabOf = id => TABS.list.find(t => t.id === id);
 const awayMain = () => isV4() && TABS.active !== 'main' && (tabOf('main') || TABS.cache.main);   // the page holds another file
 const mainName = () => awayMain() ? awayMain().title : docTitle();
 const mainWords = () => awayMain() ? awayMain().words : countWords();
-const DOC_TEXT = {
-  'On Rereading': ['What a second reading changes', ['The first time through a book I am mostly asking what happens. The second time I already know, and the question becomes how. The sentences slow down. The jokes land later and better.', 'I used to think rereading was a kind of laziness, a way of avoiding new books. Now it feels like the opposite: the only reading where I am not distracted by suspense.'], 'The reader changes', ['Most of what is different on a reread is me. A book I found cold at twenty reads as tender at forty, and the text has not moved a comma.']],
-  'Notes on Attention': ['Loose notes, not yet an argument', ['Attention is not a spotlight so much as a habit. You can practise it the way you practise scales, badly at first and then without noticing.', 'Writing is one of the few places where the practice leaves a record. The page shows exactly where my mind wandered.'], 'Reading aloud', ['The ear catches what the eye forgives. A sentence that looks fine on screen will trip the tongue, and the tongue is usually right.']]
-};
-function docHTML(title, blank) {
-  if (blank) return `<div class="meta" contenteditable="false">Draft</div><h1>${esc(title)}</h1><p class="tnew"></p>`;
-  const [sub, a, h2, b] = DOC_TEXT[title] || ['A draft', ['This file is only a stand-in for the prototype. The real file would open here with its own text, comments and bookmarks.', 'Switching tabs keeps each file where you left it: scroll position, edits and the words you added this session.'], 'Next', ['Pick up from here.']];
-  return `<div class="meta" contenteditable="false">Draft</div><h1>${esc(title)}</h1><p class="sub">${esc(sub)}</p>${a.map(p => `<p>${esc(p)}</p>`).join('')}<h2>${esc(h2)}</h2>${b.map(p => `<p>${esc(p)}</p>`).join('')}`;
+// A new file: its title and an empty first paragraph. (A file with no saved text opens like this too.)
+function docHTML(title) {
+  return `<div class="meta" contenteditable="false">Draft</div><h1>${esc(title)}</h1><p class="tnew"></p>`;
 }
 function stashTab() {   // remember the active tab's text before the page changes
   const t = tabOf(TABS.active); if (!t) return;
@@ -2389,10 +2496,10 @@ tabsEl.addEventListener('drop', e => {
   renderTabs();
 });
 tabsEl.addEventListener('dragend', () => { dragTab = null; renderTabs(); });
-function initTabs() {   // a few files already open, as if from the last session
+function initTabs() {   // at start the main file is open
   if (TABS.list.length) return;
   const sp = singleProjects(), col = n => (sp.find(p => p.name === n) || {}).color;
-  TABS.list = [{ id: 'main', title: docTitle(), color: col(docTitle()) }, { id: 'On Rereading', title: 'On Rereading', color: col('On Rereading') }, { id: 'Notes on Attention', title: 'Notes on Attention', color: col('Notes on Attention') }];
+  TABS.list = [{ id: 'main', title: docTitle(), color: col(docTitle()) || 'var(--you)' }];
   TABS.active = 'main';
 }
 function leaveTabs() {   // going back to v3 / v2: the page must hold the main file again
@@ -2473,9 +2580,11 @@ function openNewProject() {
 }
 modal.addEventListener('click', e => {
   if (!e.target.closest('[data-create]')) return;
-  const name = $('#saName').value.trim() || 'Untitled project';
+  const name = uniqueName($('#saName').value.trim() || 'Untitled project');
   closeModal();
-  PROJECTS.unshift({ name, color: '#BFA3FF', edited: 'Just now', docs: [{ t: isV3() ? name : 'Untitled', when: 'Just now' }] });
+  const color = ['#7EB2F0', '#7DD3A8', '#F0A27E', '#E6D27C', '#BFA3FF'][PROJECTS.length % 5];
+  PROJECTS.unshift({ name, color, edited: 'Just now', docs: [{ t: isV3() ? name : 'Untitled', when: 'Just now' }] });
+  touchFile(name);
   if (isV4()) { app.classList.remove('at-gallery'); gallery.hidden = true; openTab(name, true); setNav('home');
     const p = page.querySelector('.tnew'); if (p) { const r = document.createRange(); r.setStart(p, 0); r.collapse(true); page.focus(); getSelection().removeAllRanges(); getSelection().addRange(r); } }
   else renderGallery();
@@ -2548,11 +2657,11 @@ function galMove(keys, sec) {
 // Trashing closes the project's tab if it's open; Undo puts it back (and reopens the tab when you trashed it from the editor)
 function galTrash(keys, fromEditor) {
   const ids = keys.map(k => k === mainName() ? 'main' : k), open = keys.filter((k, i) => tabOf(ids[i]));
-  keys.forEach(k => GAL.trash.add(k));
+  keys.forEach(k => { GAL.trash.add(k); GAL.trashAt[k] = Date.now(); });
   ids.forEach(id => { if (tabOf(id)) closeTab(id); });
   if (!gallery.hidden) renderGallery();
   toast(keys.length > 1 ? `Moved ${keys.length} projects to Trash` : `Moved “${GAL.names[keys[0]] || keys[0]}” to Trash`, () => {
-    keys.forEach(k => GAL.trash.delete(k));
+    keys.forEach(k => { GAL.trash.delete(k); delete GAL.trashAt[k]; });
     if (fromEditor && open.length) open.forEach(k => openProject(k)); else if (!gallery.hidden) renderGallery();
   });
 }
@@ -3049,15 +3158,50 @@ var SET = {   // var, not const: some renderers run at load before this line, an
   noteColor: 'Take turns', noteSort: 'Newest first',
   name: 'You', marks: 'Corner marks', resolved: 'Collapse',
   presence: true, joinFrom: 'Anyone with the code', maskCode: true,
-  style: 'Chicago author-date', library: '~/Writing/Library.bib',
-  folder: '~/Documents/Writing', versions: '90 days', backup: false,
-  exFmt: 'PDF', exSize: 'A4', exFont: 'Same as the editor', exFolder: '~/Documents/Writing/Exports',
+  style: 'Chicago author-date',
+  folder: '~/Documents/Writing', versions: '90 days', backup: false, backupDir: '',
+  exFmt: 'PDF', exSize: 'A4', exFont: 'Same as the editor', exFolder: '',
   zoomPct: Math.round(TZ.z * 100) + '%', motion: true, sendKey: 'Ctrl Enter', invitePerm: 'Comment', syncAgo: true,
   impComments: 'Keep as comments', impTitle: true, sprMin: '25 min', sprFocus: true, sprLock: false
 };
 // Saved settings. Zoom and the sidebar's width are per screen (kept in this computer's local storage), never in the folder.
 if (BW && BW.settings) { const s = { ...BW.settings }; delete s.zoomPct; delete s.rail; Object.assign(SET, s); }
 if (BOOT && BOOT.root) SET.folder = BOOT.root;
+if (/^~/.test(SET.exFolder || '')) SET.exFolder = '';   // the prototype's made-up path
+delete SET.library;
+// the backup folder lives in the app's own config (so it runs even before the page loads); Settings shows it
+SET.backup = false; SET.backupDir = '';
+if (window.__TAURI__) __TAURI__.core.invoke('backup_info').then(d => { SET.backup = !!d; SET.backupDir = d || ''; if (!setv.hidden) renderSettingsKeep(); runBackup(false); }).catch(() => {});
+// The daily copy to the second folder: at start, then checked every hour (it only copies once a day)
+async function runBackup(force) {
+  if (!window.__TAURI__ || !SET.backup) return;
+  try { await window.PERSIST?.save(); const d = await __TAURI__.core.invoke('backup_run', { force }); if (d && force) toast('Backed up to the second folder'); }
+  catch (e) { console.error('backup', e); if (!runBackup.warned) { runBackup.warned = true; toast(`Couldn’t back up: ${String(e).slice(0, 90)}`); } }
+}
+setInterval(() => runBackup(false), 36e5);
+const PATH_EMPTY = { exFolder: 'Where you last exported', backupDir: 'Not set' };
+// Settings › "Change…": the system folder picker
+async function pickPath(k) {
+  if (!window.__TAURI__) { toast('Opens the system folder picker'); return; }
+  const inv = (c, a) => __TAURI__.core.invoke(c, a);
+  const title = { folder: 'Move the projects folder to…', exFolder: 'Save exports to', backupDir: 'Back up to' }[k] || 'Choose a folder';
+  const start = k === 'exFolder' ? SET.exFolder || SET.exDir : k === 'folder' ? null : null;
+  const dir = await inv('folder_pick', { title, start: start || null }).catch(e => { toast('Couldn’t open the folder picker'); console.error(e); return null; });
+  if (!dir) return false;
+  if (k === 'exFolder') { SET.exFolder = SET.exDir = dir; }
+  else if (k === 'backupDir') {
+    try { const d = await inv('backup_set', { dest: dir }); SET.backup = true; SET.backupDir = d; await runBackup(true); }
+    catch (e) { toast(String(e)); return false; }
+  } else if (k === 'folder') {
+    try {
+      await window.PERSIST?.save();
+      const old = SET.folder, root = await inv('store_move', { dest: dir });
+      SET.folder = root; if (window.BOOT) BOOT.root = root;
+      toast(`Moved to ${root}. The old folder is still at ${old}; delete it when you’re ready.`);
+    } catch (e) { toast(`Couldn’t move the projects folder: ${String(e).slice(0, 100)}`); return false; }
+  }
+  renderSettingsKeep(); return true;
+}
 const ZOOMS = ['80%', '90%', '100%', '110%', '125%', '150%', '175%', '200%'];
 const FONTS = { Literata: "var(--serif)", Georgia: "Georgia,'Times New Roman',serif", Poppins: "var(--ui)", Mono: "ui-monospace,Consolas,'Courier New',monospace" };
 const WIDTHS = { Narrow: 620, Medium: 728, Wide: 860 }, SPACING = { Compact: 1.55, Relaxed: 1.75, Airy: 1.95 };
@@ -3108,19 +3252,19 @@ const SETTINGS = [
   ['notes', 'Notes', 'sticky', '', [
     ['noteColor', 'Colour for new notes', '', ['select', ['Take turns', 'Lemon', 'Peach', 'Mint', 'Sky', 'Lilac']]],
     ['noteSort', 'Order on the wall', '', ['seg', ['Newest first', 'Oldest first']]]]],
-  ['cite', 'Citations', 'book', '', [
-    ['style', 'Citation style', 'Used for chips in the text and the bibliography.', ['select', ['Chicago author-date', 'Chicago notes', 'MLA', 'APA']]],
-    ['library', 'Bibliography library', 'Sources are shared by every project.', ['path']]]],
+  ['cite', 'Citations', 'book', 'Sources are shared by every project.', [
+    ['style', 'Citation style', 'Used for chips in the text and the bibliography.', ['select', ['Chicago author-date', 'Chicago notes', 'MLA', 'APA']]]]],
   ['export', 'Export', 'download', 'Where Export starts. You can change all of it for each file.', [
     ['exFmt', 'Format', '', ['select', EX_FMTS.map(f => f[1])]],
     ['exSize', 'Page size', 'For PDF, Word, OpenDocument and Rich Text.', ['seg', Object.keys(EX_SIZES)]],
     ['exFont', 'Font', '', ['select', ['Same as the editor', ...Object.keys(EX_FONTS)]]],
     ['exFolder', 'Save exports to', '', ['path']]]],
-  ['files', 'Files & saving', 'folder', 'Everything saves as you type, on this device first and then to your account. Offline, changes wait and sync when you’re back.', [
-    ['folder', 'Projects folder', 'Where new projects are created.', ['path']],
-    ['versions', 'Keep version history for', '', ['select', ['30 days', '90 days', '1 year', 'Forever']]],
-    ['syncAgo', 'Show when it last synced', 'The “· 2 minutes ago” after Saved in the footer.', ['toggle']],
-    ['backup', 'Back up to a second folder', 'A copy of every project, updated once a day.', ['toggle']]]],
+  ['files', 'Files & saving', 'folder', 'Everything saves as you type, to the projects folder on this computer.', [
+    ['folder', 'Projects folder', 'Every project, its versions and settings. Moving it copies everything, then switches.', ['path']],
+    ['versions', 'Keep automatic versions for', 'Versions you named are kept until you delete them.', ['select', ['30 days', '90 days', '1 year', 'Forever']]],
+    ['syncAgo', 'Show when it last saved', 'The “· just now” after Saved in the footer.', ['toggle']],
+    ['backup', 'Back up to a second folder', 'A copy of every project, once a day. The last 30 days are kept.', ['toggle']],
+    ['backupDir', 'Backup folder', 'Another drive or a folder your cloud storage syncs works best.', ['path']]]],
   ['import', 'Importing', 'upload', 'Markdown, plain text, Word, OpenDocument and web pages. Drop files on the gallery or use Open….', [
     ['impComments', 'Comments in Word and OpenDocument files', 'Kept as comments, with their replies, on the passage they were about.', ['seg', ['Keep as comments', 'Leave out']]],
     ['impTitle', 'Name the file after its first heading', 'Off uses the file’s name instead.', ['toggle']]]],
@@ -3136,7 +3280,7 @@ function setControl(k, c) {
   if (type === 'num') return `<input class="sinp num" type="number" min="${c[1]}" max="${c[2]}" value="${v}" data-sk="${k}"><span class="sunit">${c[3]}</span>`;
   if (type === 'text') return `<input class="sinp" value="${esc(v)}" data-sk="${k}" style="width:180px">`;
   if (type === 'swatch') return `<div class="swatches">${ACCENTS.map(a => `<button style="--c:${a}" data-sk="${k}" data-sv="${a}" aria-pressed="${v === a}" aria-label="${a}"></button>`).join('')}</div>`;
-  if (type === 'path') return `<span class="spath" title="${esc(v)}">${esc(v)}</span><button class="sbtn" data-spath="${k}">Change…</button>`;
+  if (type === 'path') return `<span class="spath" title="${esc(v || '')}">${esc(v || PATH_EMPTY[k] || '')}</span><button class="sbtn" data-spath="${k}">${k === 'folder' ? 'Move…' : 'Change…'}</button>`;
   if (type === 'key') return `<button class="kbtn" data-skey="${esc(k)}"><kbd class="${recKey === k ? 'rec' : ''}">${recKey === k ? 'Press keys…' : esc(c[1])}</kbd></button>`;
   return '';
 }
@@ -3180,6 +3324,7 @@ function applySettings() {
   page.spellcheck = SET.spell;
   GOAL = FILESET[fileKey()]?.goal || SET.goal; $('#goalOf').textContent = 'of ' + fmt(GOAL);
   $('#langLabel').textContent = FILESET[fileKey()]?.lang || SET.lang || 'English (US)';
+  page.lang = LANG_TAGS[$('#langLabel').textContent] || 'en-US';   // the text's language (hyphenation, the spell checker's hint)
   $('#session').style.display = SET.sessionWords ? '' : 'none';
   STATS.daily = SET.daily;
   document.body.classList.toggle('hide-resolved', SET.resolved === 'Hide');
@@ -3195,6 +3340,12 @@ function applySettings() {
 }
 // settings that reach into other screens: run when one of them changes
 function settingChanged(k) {
+  if (k === 'backup' && DESK) {   // on: pick the folder if there's none yet; off: stop (backups already made stay)
+    if (SET.backup) { SET.backup = false; renderSettingsKeep(); pickPath('backupDir'); }
+    else __TAURI__.core.invoke('backup_set', { dest: null }).then(() => { SET.backupDir = ''; renderSettingsKeep(); }).catch(e => toast(String(e)));
+    return;
+  }
+  if (k === 'versions') { const n = pruneVersions(); if (n) toast(`Removed ${n} automatic ${n === 1 ? 'version' : 'versions'} older than ${SET.versions}`); }
   if (k === 'zoomPct') { const z = parseInt(SET.zoomPct) / 100; if (TZ.steps.includes(z) && z !== TZ.z) { TZ.z = z; try { localStorage.setItem('we-zoom', String(z)); } catch {} applySettings(); updateDocNav(); } }
   else if (k === 'rail' && (SET.rail === 'Extended') !== app.classList.contains('wide')) setRail(SET.rail === 'Extended');
   else if (k === 'presence') renderTabs();
@@ -3228,7 +3379,7 @@ setv.addEventListener('click', e => {
   const t = e.target.closest('.tgl'); if (t) { SET[t.dataset.sk] = !SET[t.dataset.sk]; t.setAttribute('aria-checked', SET[t.dataset.sk]); applySettings(); settingChanged(t.dataset.sk); return; }
   const sv = e.target.closest('[data-sv]'); if (sv) { SET[sv.dataset.sk] = sv.dataset.sv; applySettings(); settingChanged(sv.dataset.sk); renderSettingsKeep(); return; }
   const sd = e.target.closest('[data-sd]'); if (sd) { const k = sd.dataset.sk; SET[k] = Math.max(14, Math.min(24, SET[k] + +sd.dataset.sd)); applySettings(); renderSettingsKeep(); return; }
-  const sp = e.target.closest('[data-spath]'); if (sp) { toast('Opens the system folder picker'); return; }
+  const sp = e.target.closest('[data-spath]'); if (sp) { pickPath(sp.dataset.spath); return; }
   const kb = e.target.closest('[data-skey]'); if (kb) { recKey = recKey === kb.dataset.skey ? null : kb.dataset.skey; renderSettingsKeep(); }
 });
 setv.addEventListener('change', e => {
@@ -3840,7 +3991,7 @@ ctx.addEventListener('click', e => {
   else if (k === 'cmresolve') { const c = comments.find(x => x.id === t.el.dataset.id); if (c) { c.resolved = true; if (selected === c.id) selected = null; render(); toast('Resolved'); } }
   else if (k === 'copy') { if (t.el) selectEl(t.el); else restore(); document.execCommand('copy'); toast('Copied'); }
   else if (k === 'cut') { restore(); document.execCommand('cut'); onEdit(); }
-  else if (k === 'paste') toast('Prototype: paste with Ctrl V');
+  else if (k === 'paste') { restore(); pasteFromMenu(); }
   else if (k.startsWith('f-')) {
     restore(); const f = k.slice(2);
     if (f === 'bold' || f === 'italic') document.execCommand(f);
@@ -3983,7 +4134,26 @@ function removeVersion(id, vid) { const l = versionsOf(id), i = l.findIndex(v =>
 // first keeps the text as it was, so it's always one click away in History. The editor calls this with the
 // text from just before the change.
 window.ED_bigCut = html => { try { if (htmlWords(html) >= 20) saveVersion(curFileId(), null, html); } catch (e) { console.error('safety version failed', e); } };
-page.addEventListener('input', () => { clearTimeout(vIdle); vIdle = setTimeout(() => saveVersion(curFileId()), 120000); });
+page.addEventListener('input', () => { touchFile(curFileId()); clearTimeout(vIdle); vIdle = setTimeout(() => saveVersion(curFileId()), 120000); });
+setTimeout(purgeTrash, 3000);   // once saving (persist.js) is running, so removals reach the disk
+// Settings › Keep automatic versions for: older automatic versions go (at start, then hourly). Named versions and
+// each file's newest version always stay. The projects folder's backups still hold what was removed for a while.
+const KEEP_MS = { '30 days': 30 * 864e5, '90 days': 90 * 864e5, '1 year': 365 * 864e5 };
+function pruneVersions() {
+  const ms = KEEP_MS[SET.versions]; if (!ms) return 0;
+  const cut = Date.now() - ms; let n = 0;
+  for (const [id, list] of Object.entries(VERS)) {
+    if (!Array.isArray(list) || list.length < 2) continue;
+    const newest = list[list.length - 1];
+    for (let i = list.length - 1; i >= 0; i--) {
+      const v = list[i];
+      if (!v.name && v.at < cut && v !== newest) { list.splice(i, 1); VGONE.add(`${id}|${v.id}`); n++; }
+    }
+  }
+  if (n && flyKind === 'history') fillFlyout();
+  return n;
+}
+pruneVersions(); setInterval(pruneVersions, 36e5);
 function openSaveVersion() {
   closeFly();
   modal.innerHTML = `<div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-label="Save a version">
@@ -4244,7 +4414,24 @@ function mdInline(s) {
   return esc(s).replace(/\*\*(.+?)\*\*|__(.+?)__/g, (m, a, b) => `<b>${a || b}</b>`).replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)|(^|\W)_([^_\s][^_]*?)_(?!\w)/g, (m, p1, a, p2, b) => `${p1 ?? p2 ?? ''}<i>${a || b}</i>`)
     .replace(/`([^`]+)`/g, '$1').replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>').replace(/!\[[^\]]*\]\([^)]*\)/g, '');
 }
-function mdToHTML(t) {
+// Footnotes ([^1] in the text, "[^1]: the note" anywhere): each reference becomes a marker that survives the paste
+// cleaner, and fnMarks() turns markers back into the editor's footnotes. A reference with no note is left as typed.
+const FN_TOKEN = /⁣F(\d+)⁣/g;
+function mdFootnotes(t, fns) {
+  const defs = {}, lines = t.replace(/\r/g, '').split('\n'), keep = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^\s{0,3}\[\^([^\]\s]+)\]:\s?(.*)$/);
+    if (!m) { keep.push(lines[i]); continue; }
+    let note = m[2];
+    while (i + 1 < lines.length && /^(\s{2,}|\t)\S/.test(lines[i + 1])) note += ' ' + lines[++i].trim();
+    defs[m[1]] = note.trim();
+  }
+  return keep.join('\n').replace(/\[\^([^\]\s]+)\]/g, (m, id) => id in defs ? `⁣F${fns.push(defs[id]) - 1}⁣` : m);
+}
+const attr = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const fnMarks = (html, fns) => fns.length ? html.replace(FN_TOKEN, (m, i) => `<sup class="fn" contenteditable="false" data-fid="f${Date.now().toString(36)}${nextFn++}" data-note="${attr(fns[+i] ?? '')}"></sup>`) : html;
+function mdToHTML(t, fns) {
+  if (fns) t = mdFootnotes(t, fns);
   const out = []; let para = [], list = null, quote = [];
   const flushP = () => { if (para.length) out.push(`<p>${mdInline(para.join(' '))}</p>`); para = []; };
   const flushL = () => { if (list) out.push(`<${list.t}>${list.items.map(i => `<li>${mdInline(i)}</li>`).join('')}</${list.t}>`); list = null; };
@@ -4421,7 +4608,7 @@ const IMPORT_EXT = ['md', 'markdown', 'txt', 'text', 'html', 'htm', 'docx', 'odt
 async function importFile(f) {
   const ext = (f.name.split('.').pop() || '').toLowerCase();
   if (!IMPORT_EXT.includes(ext)) { toast(`Can’t import “${f.name}”. Try Markdown, plain text, Word (.docx), OpenDocument (.odt) or a web page.`); return null; }
-  let raw = '', isHTML = false, notes = [];
+  let raw = '', isHTML = false, notes = []; const fns = [];
   try {
     if (ext === 'docx') {
       const lib = await loadMammoth(); let buf = await f.arrayBuffer();
@@ -4430,7 +4617,7 @@ async function importFile(f) {
     }
     else if (ext === 'odt') { const Z = await loadJSZip(), zip = await Z.loadAsync(await f.arrayBuffer()), c = zip.file('content.xml'); if (!c) throw 0; ({ html: raw, notes } = odtToHTML(await c.async('string'))); isHTML = true; }
     else if (ext === 'html' || ext === 'htm') { raw = await f.text(); isHTML = true; }
-    else { const t = await f.text(); raw = ext === 'txt' || ext === 'text' ? txtToHTML(t) : mdToHTML(t); }
+    else { const t = await f.text(); raw = ext === 'txt' || ext === 'text' ? txtToHTML(t) : mdToHTML(t, fns); }
   } catch { toast(`Couldn’t read “${f.name}”`); return null; }
   // the first top heading becomes the title; everything else goes through the paste cleaner
   const doc0 = new DOMParser().parseFromString(raw, 'text/html').body;
@@ -4445,14 +4632,16 @@ async function importFile(f) {
     box.querySelectorAll('p,h2,h3,li,blockquote').forEach(b => { if (!b.textContent.trim()) b.remove(); });
     html = box.innerHTML;
   }
+  html = fnMarks(html, fns);   // Markdown footnotes
   if (!title) { title = f.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim(); title = title.charAt(0).toUpperCase() + title.slice(1); }
   title = title || 'Imported file';
-  let name = title, n = 2; while (singleProjects().some(p => p.name === name) || TABS.cache[name]) name = `${title} (${n++})`;
+  const name = uniqueName(title);
   const body = html || '<p class="tnew"></p>', full = `<div class="meta" contenteditable="false">Draft</div><h1>${esc(name)}</h1>${body}`;
   const words = (cleanBox(body).textContent.match(/[\p{L}\p{N}’'-]+/gu) || []).length;
   const color = ['#7EB2F0', '#7DD3A8', '#F0A27E', '#E6D27C', '#BFA3FF'][PROJECTS.length % 5];
   PROJECTS.unshift({ name, color, edited: 'Just now', docs: [{ t: name, when: 'Just now', words }] });
   TABS.cache[name] = { id: name, title: name, color, html: full };
+  touchFile(name);
   comments.push(...imported);
   return { name, dropped, notes: imported.length };
 }

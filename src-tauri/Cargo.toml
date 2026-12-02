@@ -9,9 +9,14 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }
+# PDF export through WebView2's own print-to-PDF; versions match the ones wry uses
+webview2-com = "0.39"
+windows = "0.62"
+windows-core = "0.62"
 
 [profile.release]
 codegen-units = 1

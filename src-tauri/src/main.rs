@@ -1,6 +1,7 @@
 // No console window behind the app in release builds
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod export;
 mod store;
 
 use tauri::Manager;
@@ -55,9 +56,15 @@ fn open_url(url: String) -> Result<(), String> {
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(export::Grants::default())
         .invoke_handler(tauri::generate_handler![
             set_border_color,
             open_url,
+            export::export_pick,
+            export::export_write,
+            export::export_reveal,
+            export::export_pdf,
             store::store_root,
             store::store_read,
             store::store_write,
@@ -67,8 +74,12 @@ fn main() {
         ])
         .setup(|app| {
             // The projects folder: Documents\Writing Editor (Settings › Files & saving will be able to move it)
-            let docs = app.path().document_dir().unwrap_or_else(|_| std::env::temp_dir());
-            app.manage(store::Store::new(docs.join("Writing Editor")));
+            // WRITING_EDITOR_ROOT points a test run at a throwaway folder, so tests never touch real work
+            let root = match std::env::var_os("WRITING_EDITOR_ROOT") {
+                Some(p) if !p.is_empty() => std::path::PathBuf::from(p),
+                _ => app.path().document_dir().unwrap_or_else(|_| std::env::temp_dir()).join("Writing Editor"),
+            };
+            app.manage(store::Store::new(root));
             // Dark theme's --line until the page says otherwise, so the accent border never flashes on start
             if let Some(w) = app.get_webview_window("main") {
                 paint_border(&w, "#22262C");

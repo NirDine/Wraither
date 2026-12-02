@@ -1652,10 +1652,11 @@ const isV3 = () => document.body.classList.contains('v3');
 const toastEl = $('#toast'), modal = $('#modal');
 let toastT;
 // toast(msg) informs; toast(msg, fn) also offers Undo: it stays 6s, and Ctrl Z while it shows does the same as the button
-let toastUndo = null;
-function toast(msg, undo) {
-  toastEl.textContent = msg; toastUndo = undo || null;
-  if (undo) { const b = document.createElement('button'); b.className = 'tundo'; b.textContent = 'Undo'; toastEl.append(b); }
+// toast(msg, fn, label): a different action than Undo (Show in folder…); Ctrl Z doesn't run it
+let toastUndo = null, toastIsUndo = false;
+function toast(msg, undo, label) {
+  toastEl.textContent = msg; toastUndo = undo || null; toastIsUndo = !!undo && !label;
+  if (undo) { const b = document.createElement('button'); b.className = 'tundo'; b.textContent = label || 'Undo'; toastEl.append(b); }
   toastEl.classList.toggle('act', !!undo); toastEl.classList.add('on');
   clearTimeout(toastT); toastT = setTimeout(hideToast, undo ? 6000 : 2400);
 }
@@ -1664,7 +1665,7 @@ function runUndo() { const f = toastUndo; if (!f) return false; hideToast(); f()
 toastEl.addEventListener('mousedown', e => e.preventDefault());   // keep the caret where it was
 toastEl.addEventListener('click', e => { if (e.target.closest('.tundo')) runUndo(); });
 document.addEventListener('keydown', e => {
-  if (!toastUndo || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'z') return;
+  if (!toastUndo || !toastIsUndo || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'z') return;
   if (document.activeElement === page) return;   // typing in the page: Ctrl Z stays the text's own undo
   e.preventDefault(); runUndo();
 }, true);
@@ -2848,7 +2849,7 @@ function exContent() {
   const cited = [...new Set([...page.querySelectorAll('.cite')].map(c => c.dataset.src))].map(id => SOURCES.find(s => s.id === id)).filter(Boolean);
   if (notes.length) {
     blocks.push(Object.assign(document.createElement('h2'), { textContent: 'Notes' }));
-    notes.forEach((c, i) => { const p = document.createElement('p'); p.className = 'xnote'; p.innerHTML = 'fn' in c ? `${i + 1}.&ensp;${esc(c.fn)}` : `${i + 1}.&ensp;<b>${esc(PEOPLE[c.author].name)}:</b> ${esc(c.body)}`; blocks.push(p); });
+    notes.forEach((c, i) => { const p = document.createElement('p'); p.className = 'xnote'; p.innerHTML = 'fn' in c ? `${i + 1}.&ensp;${esc(c.fn)}` : `${i + 1}.&ensp;<b>${esc(c.author === 'you' ? ((SET.name || '').trim() || 'You') : PEOPLE[c.author].name)}:</b> ${esc(c.body)}`; blocks.push(p); });
   }
   if (EX.bib && cited.length) {
     blocks.push(Object.assign(document.createElement('h2'), { textContent: 'Bibliography' }));
@@ -2982,10 +2983,48 @@ exv.querySelector('.exzoom').addEventListener('click', e => {
   EX.zoom = b.dataset.exz; exv.querySelectorAll('[data-exz]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); exZoom();
 });
 window.addEventListener('resize', () => { if (!exv.hidden) exZoom(); });
-$('#exGo').addEventListener('click', () => {
+// Export: the Save dialog, then the file. PDF is the preview's own pages printed to a file; the rest are built
+// from the same content (src/export/formats.js). The folder you exported to last is offered next time.
+const LANG_TAGS = { 'English (US)': 'en-US', 'English (UK)': 'en-GB', 'Español': 'es-ES', 'Français': 'fr-FR', 'Deutsch': 'de-DE', 'Português': 'pt-PT', 'Italiano': 'it-IT' };
+function exOptions() {
+  const [, , , kind] = exFmt(), paper = EX_PAPER.find(p => p[0] === EX.paper), head = EX_HEAD.find(x => x[0] === EX.head)[1];
+  const [W, H] = EX_SIZES[EX.size] || EX_SIZES.A4;
+  const plainPaper = kind !== 'paged' && kind !== 'web';
+  // in a file someone else opens, "You" means nothing: your comments carry the name from Settings › Your name
+  const me = (SET.name || '').trim() || 'You', who = k => (k === 'you' ? me : PEOPLE[k]?.name || 'Unknown');
+  const ink = plainPaper ? '#1D1D1F' : paper[2];
+  return {
+    W, H, M: EX_MARGINS[EX.margin], nums: EX.nums, pt: EX.pt, lh: EX_SPACING[EX.spacing], font: EX.font,
+    paper: plainPaper ? '#FFFFFF' : paper[1], ink, head: (!plainPaper && head) || ink,
+    title: $('#exName').value.trim() || docTitle(), lang: LANG_TAGS[SET.lang] || 'en-US', author: me === 'You' ? '' : me,
+    comments: exCmMode() === 'In the margin' ? exCmts.map(c => ({ author: who(c.author), body: c.body, replies: (c.replies || []).map(r => ({ author: who(r.author), body: r.body })) })) : [],
+    zip: loadJSZip
+  };
+}
+const EX_LABELS = { pdf: 'PDF document', docx: 'Word document', odt: 'OpenDocument text', rtf: 'Rich Text document', epub: 'EPUB book', html: 'Web page', md: 'Markdown', txt: 'Plain text' };
+let exBusy = false;
+async function doExport() {
+  if (exBusy) return;
+  const [fmt, , ext] = exFmt(), name = $('#exName').value.trim() || docTitle();
   const n = exCmMode() === 'In the margin' ? exCmts.length : 0;
-  toast(`Exported “${$('#exName').value.trim() || docTitle()}${exFmt()[2]}”${n ? ` with ${n} ${n === 1 ? 'comment' : 'comments'}` : ''}`);
-});
+  if (!window.__TAURI__) { toast(`Exported “${name}${ext}”`); return; }   // the plain-browser preview has no files to write
+  const inv = (c, a, o) => __TAURI__.core.invoke(c, a, o);
+  const path = await inv('export_pick', { name, ext, label: EX_LABELS[fmt], dir: SET.exDir || null }).catch(e => { toast('Couldn’t open the Save dialog'); console.error(e); return null; });
+  if (!path) return;
+  exBusy = true; $('#exGo').disabled = true; const label = $('#exGo').textContent; $('#exGo').textContent = 'Exporting…';
+  try {
+    if (fmt === 'pdf') await exportPDF(path);
+    else {
+      const bytes = await EXPORT.build(fmt, exContent(), exOptions());
+      await inv('export_write', bytes, { headers: { 'x-path': encodeURIComponent(path) } });
+    }
+    SET.exDir = path.replace(/[\\/][^\\/]*$/, '');
+    const file = path.split(/[\\/]/).pop();
+    toast(`Exported “${file}”${n ? ` with ${n} ${n === 1 ? 'comment' : 'comments'}` : ''}`, () => inv('export_reveal', { path }).catch(() => {}), 'Show in folder');
+  } catch (e) { console.error(e); toast(`Couldn’t export “${name}${ext}”: ${String(e).slice(0, 80)}`); }
+  finally { exBusy = false; $('#exGo').disabled = false; $('#exGo').textContent = label; exPreview(); }
+}
+$('#exGo').addEventListener('click', doExport);
 
 /* --- settings --- */
 // App-wide preferences. One schema drives the category list, the rows and the search; most rows act on the editor live.
@@ -4355,7 +4394,9 @@ async function importFile(f) {
   // the first top heading becomes the title; everything else goes through the paste cleaner
   const doc0 = new DOMParser().parseFromString(raw, 'text/html').body;
   const first = doc0.querySelector('h1'); let title = '';
-  if (first && first === doc0.firstElementChild) { if (SET.impTitle) title = first.textContent.trim(); first.remove(); }
+  // the title: a first-level heading with no text before it (web pages often wrap everything in <main> or <article>)
+  const ahead = first && (() => { const r = doc0.ownerDocument.createRange(); r.setStart(doc0, 0); r.setEndBefore(first); return r.toString().trim(); })();
+  if (first && !ahead) { if (SET.impTitle) title = first.textContent.trim(); first.remove(); }
   if (SET.impComments === 'Leave out') notes = [];   // their anchors fall away in finishImportMarks
   let { html, dropped } = cleanPaste(doc0.innerHTML), imported = [];
   if (/[-]/.test(html)) {   // .odt comment anchors and subtitle marker
@@ -4733,9 +4774,8 @@ function openFileSettings() {
   });
 }
 // Print: the Export preview's pages, as laid out (a paged format; EPUB, web and text files print as PDF)
-function printDoc() {
-  if (exv.hidden) showExport();
-  if (exFmt()[3] !== 'paged') { EX.fmt = 'pdf'; renderExport(); }
+// Lay the preview's pages out for print (Print and PDF both use this); returns the page size and a clean-up
+function preparePrint() {
   const [w, h] = EX_SIZES[EX.size] || EX_SIZES.A4;
   let st = $('#printPage'); if (!st) { st = document.createElement('style'); st.id = 'printPage'; document.head.append(st); }
   st.textContent = `@page{size:${w}px ${h}px;margin:0}`;
@@ -4744,9 +4784,22 @@ function printDoc() {
   const root = document.createElement('div'), copy = $('#exPages').cloneNode(true);
   root.id = 'printRoot'; copy.removeAttribute('id'); copy.style.zoom = 1; root.append(copy); document.body.append(root);
   document.body.classList.add('printing');
-  const done = () => { document.body.classList.remove('printing'); root.remove(); window.removeEventListener('afterprint', done); };
+  return { w, h, done: () => { document.body.classList.remove('printing'); root.remove(); } };
+}
+function printDoc() {
+  if (exv.hidden) showExport();
+  if (exFmt()[3] !== 'paged') { EX.fmt = 'pdf'; renderExport(); }
+  const p = preparePrint();
+  const done = () => { p.done(); window.removeEventListener('afterprint', done); };
   window.addEventListener('afterprint', done);
   setTimeout(() => { window.print(); setTimeout(done, 500); }, 60);
+}
+async function exportPDF(path) {
+  const p = preparePrint();
+  try {
+    await document.fonts.ready;
+    await __TAURI__.core.invoke('export_pdf', { path, width: p.w / 96, height: p.h / 96 });
+  } finally { p.done(); }
 }
 $('#exPrint').addEventListener('click', printDoc);
 

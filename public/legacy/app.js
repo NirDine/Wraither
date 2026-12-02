@@ -648,6 +648,7 @@ function openPicker() {
   const sel = window.getSelection();
   const r = sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : savedRange;
   if (!r || !page.contains(r.commonAncestorContainer)) return;
+  showCommentsPanel();
   const id = 'l' + nextLink++;
   const span = document.createElement('span');
   span.className = 'il pending'; span.dataset.id = id;
@@ -673,8 +674,18 @@ function choosePick(o) {
   render();
 }
 
+// The comment box and the idea picker live in the comments panel: starting one brings the panel back if it was
+// closed (and leaves focus mode, which hides it), so you can see what you're typing.
+function showCommentsPanel() {
+  if (app.classList.contains('focus')) toggleFocus(false);
+  if (!app.classList.contains('no-comments')) return;
+  app.classList.remove('no-comments');
+  $('.rail [data-doc="comments"]')?.setAttribute('aria-pressed', 'true');
+  layout(); drawSbarMarks();
+}
 function openComposer() {
   if (!canDo('comment')) return;
+  showCommentsPanel();
   if (composer) cancelComposer();
   if (picker) cancelPicker();
   const sel = window.getSelection();

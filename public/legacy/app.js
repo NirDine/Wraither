@@ -1,0 +1,4655 @@
+// text zoom, per viewer (remembered on this screen only, never saved into the file)
+var TZ = { steps: [.8, .9, 1, 1.1, 1.25, 1.5, 1.75, 2], z: 1 };
+// File settings: what one file does differently from Settings (empty = follow Settings). Keyed by tab id.
+var FILESET = {};
+function fileKey() { return (typeof TABS !== 'undefined' && document.body.classList.contains('v4') && TABS.active) || 'main'; }
+function citeStyle() {
+  return FILESET[fileKey()]?.style || (typeof SET !== 'undefined' && SET && SET.style) || 'Chicago author-date';
+}
+try { const z = +localStorage.getItem('we-zoom'); if (TZ.steps.includes(z)) TZ.z = z; } catch {}
+const ICONS = {
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  upload:'<path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',
+  swap:'<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
+  columns:'<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/>',
+  chevup:'<path d="m18 15-6-6-6 6"/>', chevdown:'<path d="m6 9 6 6 6-6"/>',
+  search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  house:'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  essays:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+  outline:'<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>',
+  bookmark:'<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>',
+  research:'<rect width="8" height="18" x="3" y="3" rx="1"/><path d="M7 3v18"/><path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z"/>',
+  lightbulb:'<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+  history:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  stats:'<path d="M6 20v-4"/><path d="M12 20V10"/><path d="M18 20V4"/>',
+  more:'<circle cx="12" cy="12" r="10"/><path d="M17 12h.01"/><path d="M12 12h.01"/><path d="M7 12h.01"/>',
+  settings:'<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+  panel:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>',
+  clearfmt:'<path d="M4 7V4h16v3"/><path d="M5 20h6"/><path d="M13 4 8 20"/><path d="m15 15 5 5"/><path d="m20 15-5 5"/>',
+  footnote:'<path d="M4 18h9"/><path d="M4 12h9"/><path d="M4 6h5"/><path d="M17 4h2v6"/><path d="M17 10h4"/>',
+  asterisk:'<path d="M12 6v12"/><path d="M17.196 9 6.804 15"/><path d="m6.804 9 10.392 6"/>',
+  feather:'<path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"/><path d="M16 8 2 22"/><path d="M17.5 15H9"/>',
+  bold:'<path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/>',
+  italic:'<path d="M19 4h-9"/><path d="M14 20H5"/><path d="M15 4 9 20"/>',
+  underline:'<path d="M6 4v6a6 6 0 0 0 12 0V4"/><path d="M4 20h16"/>',
+  strike:'<path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><path d="M4 12h16"/>',
+  heading:'<path d="M6 12h12"/><path d="M6 20V4"/><path d="M18 20V4"/>',
+  quote:'<path d="M17 6H3"/><path d="M21 12H8"/><path d="M21 18H8"/><path d="M3 12v6"/>',
+  bullets:'<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>',
+  numbered:'<path d="M10 12h11"/><path d="M10 18h11"/><path d="M10 6h11"/><path d="M4 10h2"/><path d="M4 6h1v4"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/>',
+  link:'<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  highlight:'<path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>',
+  chevron:'<path d="m6 9 6 6 6-6"/>',
+  chevright:'<path d="m9 18 6-6-6-6"/>',
+  saved:'<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+  personaway:'<circle cx="10" cy="8" r="4"/><path d="M3 20a7 7 0 0 1 11-5.7"/><circle cx="18" cy="17" r="4"/><path d="M18 15.5V17l1 1"/>',
+  send:'<path d="M14.5 21.5 22 2 2.5 9.5l8 3.5Z"/><path d="m22 2-11.5 11"/>',
+  accept:'<path d="M20 6 9 17l-5-5"/>',
+  lock:'<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  syncing:'<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>',
+  cloudoff:'<path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.31-.2"/><path d="M21.53 16.05A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 10.3 5.1"/>',
+  spellcheck:'<path d="m6 16 6-12 6 12"/><path d="M8 12h8"/><path d="m16 20 2 2 4-4"/>',
+  message:'<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+  dots:'<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>',
+  trash:'<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+  quotemark:'<path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/><path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/>',
+  reopen:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  sticky:'<path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/>',
+  arrowur:'<path d="M7 7h10v10"/><path d="M7 17 17 7"/>',
+  arrowright:'<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+  arrowleft:'<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  plus:'<path d="M5 12h14"/><path d="M12 5v14"/>',
+  person:'<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  eye:'<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff:'<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
+  join:'<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/>',
+  userplus:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/>',
+  userminus:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 11h-6"/>',
+  folder:'<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  folderopen:'<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
+  pencil:'<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
+  copy:'<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  save:'<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>',
+  download:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  printer:'<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
+  pin:'<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
+  scroll:'<path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/>',
+  globe:'<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+  book:'<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
+  undo:'<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/>',
+  redo:'<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13"/>',
+  find:'<path d="M21 6H3"/><path d="M10 12H3"/><path d="M10 18H3"/><circle cx="17" cy="15" r="3"/><path d="m21 19-1.9-1.9"/>',
+  focus:'<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/>',
+  chevup:'<path d="m18 15-6-6-6 6"/>',
+  flag:'<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.33 2q2 0 3.67-.8a1 1 0 0 1 1.4.9v9.8a1 1 0 0 1-.4.8A6 6 0 0 1 16 15c-3 0-5-2-8-2a6 6 0 0 0-4 1.53"/>',
+  target:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  palette:'<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>',
+  keyboard:'<path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/>',
+  x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'
+};
+const icon = (n, s = 20) => `<svg class="i" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+document.querySelectorAll('[data-icon]').forEach(el => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon, +(el.dataset.size || 22))));
+
+const $ = s => document.querySelector(s);
+const doc = $('#doc'), page = $('#page'), editor = $('#editor'), list = $('#list');
+const esc = s => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+const narrow = window.matchMedia('(max-width:1100px)');
+
+/* ---------- people and comments (sample data) ---------- */
+const PEOPLE = {
+  you: { name: 'You', ini: 'Y', color: 'var(--you)' },
+  ana: { name: 'Ana', ini: 'A', color: 'var(--ana)' },
+  leo: { name: 'Leo', ini: 'L', color: 'var(--leo)' }
+};
+let comments = [
+  { id: 'c1', author: 'you', time: 'Yesterday', body: 'Too abstract? Maybe "a drawer of loose parts", something you can picture.', original: 'a pile of loose parts', replies: [] },
+  { id: 'c2', author: 'ana', time: '2h', body: 'Could you show this with one of your own drafts? A real example would land harder here.', original: 'A fast draft tends to commit early',
+    replies: [{ author: 'you', time: '1h', body: 'Good call. The first version of this intro would work.' }, { author: 'ana', time: '20m', body: 'Perfect, that is exactly the kind of example I meant.' }] },
+  { id: 'c3', author: 'leo', time: '35m', body: 'Nice setup for the next section. Keep this one.', original: 'cut their favorite line because it did not belong anymore', replies: [] },
+  { id: 'c4', author: 'you', time: 'Just now', body: 'Use as the pull quote, or move it up into the intro?', original: 'A draft is a question you ask yourself out loud.', replies: [] },
+  { id: 'c5', author: 'leo', time: '3d', body: 'Love this heading. It says exactly what the section does.', original: 'Cutting what you love', replies: [], resolved: true }
+];
+let selected = 'c2', openMenu = null, composer = null, nextId = 6;
+let editing = null;   // { id, ri } — the comment (ri = -1) or reply (ri = index) being edited in place
+/* ---------- your access to the open file: owner / edit / comment / view ----------
+   view: read only · comment: read, comment and reply (edit or delete only your own) · edit: change the text too · owner: also manages who's on the file */
+var ACCESS = 'owner';
+// the share panels' subtitle: guests are told what they can do; owners see where new invites start (Settings › Sharing)
+const invitePerm = () => (typeof SET !== 'undefined' && SET.invitePerm || 'Comment').toLowerCase();
+function drawShareSubs(guest) {
+  if (guest === undefined) guest = ACCESS === 'comment' ? 'You can comment on this file. Only the owner can invite people.' : null;
+  const can = { edit: 'can edit', comment: 'can comment' }[invitePerm()] || 'can comment';
+  document.querySelectorAll('.sharepop .shh>span').forEach(s => {
+    const who = s.closest('#sharepopS') ? 'Friends' : 'People';
+    s.textContent = guest || `${who} you invite ${can}. Change it for anyone below.`;
+  });
+}
+// people are invited for feedback, so everyone on a file can at least comment (there is no view-only access)
+const ACC_RANK = { comment: 1, edit: 2, owner: 3 };
+function canDo(need) { return ACC_RANK[ACCESS] >= ACC_RANK[need]; }
+const mine = x => x && x.author === 'you';
+function setAccess(a) {
+  if (a !== 'owner' && typeof RV !== 'undefined' && RV) { toast('Finish reviewing Ana’s changes first'); return; }
+  ACCESS = a;
+  if (a === 'owner' && typeof OWN !== 'undefined') { Object.assign(OWN, { away: false, sent: false }); document.querySelectorAll('[data-own]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.own === 'on'))); drawSave(); }
+  document.querySelectorAll('[data-acc]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.acc === a)));
+  applyAccess();
+  if (a !== 'owner') toast(a === 'edit' ? 'Opened as an editor: you can change the text and invite people, not change their access' : 'Opened as a commenter: the text is read only');
+}
+function applyAccess() {
+  app.dataset.access = ACCESS;
+  page.contentEditable = canDo('edit') ? 'true' : 'false';
+  if (!canDo('comment')) { composer = null; editing = null; }
+  if (editing && !canDo('edit')) { const c = comments.find(x => x.id === editing.id), x = editing.ri < 0 ? c : c?.replies[editing.ri]; if (!mine(x)) editing = null; }
+  const pill = $('#accPill');
+  if (pill) { pill.hidden = ACCESS !== 'comment'; pill.innerHTML = `${icon('message', 13)}Commenting`; pill.title = 'You can comment and reply; the text is read only'; }
+  selmenu.hidden = true;   // the toolbar, replace and invite controls hide through [data-access] CSS
+  drawShareSubs();
+  if (typeof drawPeople === 'function') drawPeople();
+  render();
+}
+// what someone who can't edit gets on right-click in the text
+function readOnlyCtx(t) {
+  const find = mi('find', 'find', 'Find', 'Ctrl F');
+  if (t.kind === 'sel') return `${mi('copy', 'copy', 'Copy', 'Ctrl C')}${canDo('comment') ? mi('comment', 'message', 'Comment', 'Ctrl Alt M') : ''}${SEP}${find}`;
+  if (t.kind === 'comment') return `<div class="ctxh">Comment</div>${mi('cmopen', 'message', 'Open comment')}${mi('copy', 'copy', 'Copy text', 'Ctrl C')}`;
+  if (t.kind === 'idea') { const L = links.find(l => l.id === t.el.dataset.id), n = L && noteOf(L.note); return `<div class="ctxh">${esc(n ? n.title || 'Untitled note' : 'Linked idea')}</div>${mi('ideaopen', 'sticky', 'Open note')}${mi('copy', 'copy', 'Copy text', 'Ctrl C')}`; }
+  if (t.kind === 'cite') return `${mi('srcopen', 'research', 'Open in Bibliography')}${mi('srccopy', 'copy', 'Copy citation')}`;
+  return `${mi('para', '', 'Select paragraph')}${find}`;
+}
+const expanded = new Set(['c3']);
+
+/* ---------- notes (post-its) and idea links (sample data) ---------- */
+// A note lives on its own; a link ties a range of essay text to one note.
+// The comment panel never shows a note's content, only "Relates to: <title>" and an arrow to open it.
+const NOTE_COLORS = { lemon: '#E6D27C', peach: '#F0A27E', mint: '#7DD3A8', sky: '#7EB2F0', lilac: '#BFA3FF' };
+let notes = [
+  { id: 'n1', title: 'Revision is where the thinking happens', body: 'The first draft records what I already believed. The rewrite is where I find out what I actually think. Collect examples of essays where the argument changed mid-revision.', color: 'lemon', when: 'Mon', ext: [{ essay: 'On Rereading', text: 'the second reading is a different book' }] },
+  { id: 'n2', title: 'The cuts file', body: 'Lines I love that don\'t belong go to a separate file. Moving is easier than deleting, and I almost never go back.', color: 'peach', when: 'Tue', ext: [] },
+  { id: 'n3', title: 'Fast draft, slow revision?', body: 'Fast drafts commit early and defend. Slow drafts wander. Maybe the answer is both: draft fast, revise slowly.', color: 'mint', when: 'Today', ext: [] },
+  { id: 'n4', title: 'Read it aloud', body: 'Rhythm problems you can hear but can\'t see.', color: 'sky', when: 'Last week', ext: [{ essay: 'Notes on Attention', text: 'the ear catches what the eye forgives' }] },
+  { id: 'n5', title: 'Idea: on rereading', body: 'What changes when you return to a book after ten years? Mostly you.', color: 'lilac', when: 'Oct 12', ext: [] },
+  { id: 'n6', title: 'Every paragraph pulls one way', body: 'Clarity as the reader\'s experience of all the cuts they never see.', color: 'lemon', when: 'Oct 3', ext: [] },
+  { id: 'n7', title: 'Pull quotes', body: 'A line that works out of context is usually one the paragraph doesn\'t need.', color: 'mint', when: 'Sep 28', ext: [] }
+];
+let links = [ { id: 'l1', note: 'n3' }, { id: 'l2', note: 'n2' }, { id: 'l3', note: 'n4' } ];
+let picker = null, nextLink = 4, nextNote = 8;
+const noteOf = id => notes.find(n => n.id === id);
+const noteColor = n => NOTE_COLORS[n.color] || NOTE_COLORS.lemon;
+
+const anchorOf = id => page.querySelector(`.cm[data-id="${id}"],.il[data-id="${id}"]`);
+const anchorText = el => (el ? el.textContent : '').replace(/\s+/g, ' ').trim();
+function ensureMarkers(span) {
+  if (!span.firstChild || !(span.firstChild.classList && span.firstChild.classList.contains('s'))) span.insertAdjacentHTML('afterbegin', '<i class="mk s" contenteditable="false"></i>');
+  if (!span.lastChild || !(span.lastChild.classList && span.lastChild.classList.contains('e'))) span.insertAdjacentHTML('beforeend', '<i class="mk e" contenteditable="false"></i>');
+}
+function unwrap(span) { span.querySelectorAll('.mk').forEach(m => m.remove()); span.replaceWith(...span.childNodes); }
+// Deleting a note unwraps its idea links in the text; this keeps what's needed to wrap them back on Undo
+function unwrapKeep(span) { if (!span) return null; const all = [...span.childNodes]; unwrap(span); return { span, all }; }
+function rewrap(r) {
+  const kids = r && r.all.filter(x => !(x.nodeType === 1 && x.classList.contains('mk')));
+  if (!kids || !kids.length || !kids.every(x => x.isConnected && x.parentNode === kids[0].parentNode)) return false;   // the text was edited since
+  kids[0].before(r.span); r.span.append(...r.all); return true;
+}
+function deleteNote(n) {
+  const at = notes.indexOf(n), ls = linksOf(n.id), wraps = ls.map(l => unwrapKeep(anchorOf(l.id)));
+  links = links.filter(l => l.note !== n.id); notes = notes.filter(x => x !== n);
+  toast(`Deleted “${n.title || 'Untitled note'}”`, () => {
+    notes.splice(Math.min(at, notes.length), 0, n);
+    let lost = 0; ls.forEach((l, i) => rewrap(wraps[i]) ? links.push(l) : lost++);
+    renderGrid(); if (openNoteId === n.id) renderOpen(); render(); updateDocNav();
+    if (lost) setTimeout(() => toast(`Note restored · ${lost === 1 ? '1 link' : lost + ' links'} couldn’t go back because the text changed`), 50);
+  });
+}
+
+/* ---------- render the panel ---------- */
+function origBlock(c) {
+  const changed = anchorText(anchorOf(c.id)) !== c.original;
+  if (expanded.has(c.id)) {
+    return `<div class="orig open" role="button" tabindex="0" data-act="orig" aria-expanded="true">
+      <div class="orow">${icon('quotemark', 11)}<span>Original text</span>${changed ? '<span class="chg">Changed since</span>' : ''}${icon('chevron', 12)}</div>
+      <div class="otext">${esc(c.original)}</div></div>`;
+  }
+  return `<div class="orig" role="button" tabindex="0" data-act="orig" aria-expanded="false" title="${changed ? 'The text has changed since this comment' : 'Original text'}">${icon('quotemark', 11)}<span class="otext">${esc(c.original)}</span>${changed ? '<span class="cdot"></span>' : ''}${icon('chevright', 12)}</div>`;
+}
+// who may do what to a comment: edit your own (the owner can edit any); resolve or delete your own, or anyone's if you can edit the file
+const mayEdit = x => canDo('comment') && (mine(x) || canDo('owner'));
+const mayRemove = x => canDo('comment') && (mine(x) || canDo('edit'));
+function menuBlock(c) {
+  const items = [
+    canDo('comment') ? `<button class="mi" role="menuitem" data-act="reply">${icon('message', 14)}<span class="l">Reply</span></button>` : '',
+    mayEdit(c) ? `<button class="mi" role="menuitem" data-act="edit">${icon('pencil', 14)}<span class="l">Edit</span></button>` : '',
+    mayRemove(c) ? `<button class="mi" role="menuitem" data-act="resolve">${icon('check', 14)}<span class="l">Resolve</span><kbd>Ctrl Alt R</kbd></button>` : '',
+    `<button class="mi" role="menuitem" data-act="copy">${icon('copy', 14)}<span class="l">Copy text</span></button>`,
+    mayRemove(c) ? `<div class="msep"></div><button class="mi danger" role="menuitem" data-act="delete">${icon('trash', 14)}<span class="l">Delete</span></button>` : ''].join('');
+  // "Belongs to" is a prototype helper for trying other people's comments; owner only
+  const who = canDo('owner') ? `<div class="msep"></div><div class="mlabel">Belongs to</div>
+    ${Object.entries(PEOPLE).map(([k, p]) => `<button class="mi" role="menuitem" data-act="assign" data-who="${k}"><span class="mdot" style="background:${p.color}"></span><span class="l">${p.name}</span>${c.author === k ? icon('check', 14) : ''}</button>`).join('')}` : '';
+  return `<div class="menu" role="menu">${items}${who}</div>`;
+}
+function threadBlock(c) {
+  const p = PEOPLE[c.author];
+  if (c.resolved) {
+    return `<div class="thread resolved" data-id="${c.id}" style="--c:${p.color}">
+      <div class="rrow">${icon('check', 14)}<span class="name">${p.name}</span><span class="rtext">${esc(c.body)}</span><span class="time">Resolved</span>
+      <button class="reopen" data-act="reopen" aria-label="Reopen comment">${icon('reopen', 14)}</button></div></div>`;
+  }
+  const isEd = ri => editing && editing.id === c.id && editing.ri === ri;
+  const body = (x, ri) => isEd(ri)
+    ? `<textarea class="cedit" aria-label="Edit ${ri < 0 ? 'comment' : 'reply'}">${esc(x.body)}</textarea>
+       <div class="cact"><span class="hint">${SET?.sendKey === 'Enter' ? 'Enter to save' : 'Ctrl Enter to save'} · Esc to cancel</span><span class="btns"><button class="cancel" data-act="edcancel">Cancel</button><button class="post" data-act="edsave">Save</button></span></div>`
+    : `<p class="cbody" data-ri="${ri}">${mentionHTML(x.body)}</p>`;
+  const when = x => esc(x.time) + (x.edited ? ' · edited' : '') + (x.offline ? ' · while you were away' : '');
+  const reps = c.replies.map((r, i) => `<div class="c reply${i === c.replies.length - 1 ? ' last' : ''}" data-ri="${i}" style="--rc:${PEOPLE[r.author].color}">
+      <div class="head"><span class="dot"></span><span class="name">${PEOPLE[r.author].name}</span><span class="time">${when(r)}</span></div>
+      <div class="content">${body(r, i)}</div></div>`).join('');
+  return `<div class="thread${c.replies.length ? ' has-replies' : ''}${selected === c.id ? ' sel' : ''}${editing?.id === c.id ? ' editing' : ''}" data-id="${c.id}" style="--c:${p.color}">
+    <div class="c root" data-ri="-1">
+      <div class="head"><span class="dot"></span><span class="name">${p.name}</span><span class="time">${when(c)}</span></div>
+      <button class="more" data-act="more" aria-label="Comment options" aria-expanded="${openMenu === c.id}">${icon('dots', 16)}</button>
+      <div class="content">${origBlock(c)}${body(c, -1)}</div>
+    </div>${reps}${replyBlock(c)}${openMenu === c.id ? menuBlock(c) : ''}</div>`;
+}
+// replying: the selected comment shows a Reply box under its thread; drafts are kept per comment
+const RDRAFT = {}; let replyFocus = null;
+function replyBlock(c) {
+  if (selected !== c.id || editing?.id === c.id || !canDo('comment')) return '';
+  const d = RDRAFT[c.id] || '', open = !!d;   // also opens while focused (:focus-within)
+  return `<div class="rbox${open ? ' open' : ''}"><span class="rav" style="background:${PEOPLE.you.color}">${PEOPLE.you.ini}</span>
+    <div class="rin"><textarea class="rtext" rows="1" aria-label="Reply" placeholder="Reply… (@ to mention)">${esc(d)}</textarea>
+    <div class="cact"><span class="hint">${sendHint('send')}</span><span class="btns"><button class="cancel" data-act="rcancel">Cancel</button><button class="post" data-act="rsend">Reply</button></span></div></div></div>`;
+}
+function startReply(id) { const c = comments.find(x => x.id === id); if (!c || c.resolved) return; openMenu = null; editing = null; selected = id; replyFocus = id; render(); }
+function sendReply(id) {
+  const c = comments.find(x => x.id === id), t = list.querySelector('.rtext'); if (!c || !t) return;
+  const body = t.value.trim(); if (!body) { t.focus(); return; }
+  c.replies.push({ author: 'you', time: 'Just now', body }); delete RDRAFT[id]; closeMention();
+  render(); notifyMentions(body);
+}
+function composerBlock() {
+  const p = PEOPLE[composer.author];
+  return `<div class="thread composer" data-id="${composer.id}" style="--c:${p.color}">
+    <div class="c root" style="padding-right:14px">
+      <button class="who" data-act="who" title="Change author">${'<span class="dot"></span>'}${p.name}${icon('chevron', 12)}</button>
+      <div class="content" style="padding-left:0;margin-top:10px;gap:10px">
+        <div class="orig" style="cursor:default">${icon('quotemark', 11)}<span class="otext">${esc(composer.text)}</span></div>
+        <textarea id="ctext" aria-label="Comment" placeholder="Add a comment… (@ to mention someone)">${esc(composer.draft || '')}</textarea>
+        ${composer.error ? '<p class="err">Write a comment first.</p>' : ''}
+        <div class="cact"><span class="hint">${sendHint('post')}</span><span class="btns"><button class="cancel" data-act="cancel">Cancel</button><button class="post" data-act="post">Comment</button></span></div>
+      </div></div></div>`;
+}
+function linkBlock(l) {
+  const n = noteOf(l.note); if (!n) return '';
+  return `<div class="thread link${selected === l.id ? ' sel' : ''}" data-id="${l.id}" style="--n:${noteColor(n)}">
+    <div class="lrow">${icon('sticky', 14)}<span class="lk">Relates to:</span><span class="lt" title="${esc(n.title)}">${esc(n.title)}</span>
+      <button class="lbtn unlink" data-act="unlink" aria-label="Remove link" title="Remove link">${icon('x', 14)}</button>
+      <button class="lbtn go" data-act="open" aria-label="Open note" title="Open note">${icon('arrowur', 15)}</button></div></div>`;
+}
+function pickerOptions() {
+  const q = picker.q.trim().toLowerCase();
+  let ns;
+  if (q) ns = notes.filter(n => (n.title + ' ' + n.body).toLowerCase().includes(q));
+  else {   // suggest notes that share words with the selected text
+    const words = new Set(picker.text.toLowerCase().match(/[a-z]{4,}/g) || []);
+    const score = n => ((n.title + ' ' + n.body).toLowerCase().match(/[a-z]{4,}/g) || []).filter(w => words.has(w)).length;
+    ns = [...notes].sort((a, b) => score(b) - score(a));
+  }
+  const opts = ns.slice(0, 5).map(n => ({ type: 'note', n }));
+  if (q) opts.push({ type: 'new' });
+  return opts;
+}
+function pickerBlock() {
+  const opts = pickerOptions(), q = picker.q.trim();
+  picker.idx = Math.max(0, Math.min(picker.idx, opts.length - 1));
+  return `<div class="thread picker" data-id="${picker.id}">
+    <div class="pk">
+      <div class="pkh">${icon('sticky', 14)}Link to an idea</div>
+      <input id="pq" autocomplete="off" placeholder="Search notes or name a new one…" value="${esc(picker.q)}" aria-label="Search notes">
+      <div class="pkl" role="listbox">
+        <div class="msub">${q ? 'Notes' : 'Suggested'}</div>
+        ${opts.map((o, i) => o.type === 'note'
+          ? `<button class="mi${i === picker.idx ? ' on' : ''}" role="option" data-act="pick" data-i="${i}"><span class="sq" style="background:${noteColor(o.n)}"></span><span class="l">${esc(o.n.title)}</span></button>`
+          : `<button class="mi${i === picker.idx ? ' on' : ''}" role="option" data-act="pick" data-i="${i}">${icon('plus', 14)}<span class="l">New note “${esc(q)}”</span></button>`).join('')}
+        ${!opts.length ? '<div class="msub" style="text-transform:none;letter-spacing:0">No notes match.</div>' : ''}
+      </div>
+      <div class="cact"><span class="hint">↑ ↓ to choose · Enter to link</span><span class="btns"><button class="cancel" data-act="cancel">Cancel</button></span></div>
+    </div></div>`;
+}
+function render() {
+  comments.forEach(c => {
+    const a = anchorOf(c.id); if (!a) return;
+    ensureMarkers(a);
+    a.style.setProperty('--c', PEOPLE[c.author].color);
+    a.classList.toggle('resolved', !!c.resolved);
+    a.classList.toggle('sel', selected === c.id && !c.resolved);
+  });
+  links.forEach(l => {
+    const a = anchorOf(l.id), n = noteOf(l.note); if (!a || !n) return;
+    a.style.setProperty('--n', noteColor(n));
+    a.classList.toggle('sel', selected === l.id);
+  });
+  const order = [...comments, ...links].filter(c => anchorOf(c.id)).sort((x, y) => anchorOf(x.id).compareDocumentPosition(anchorOf(y.id)) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+  let html = order.map(x => x.note ? linkBlock(x) : threadBlock(x)).join('');
+  if (composer) html += composerBlock();
+  if (picker) html += pickerBlock();
+  list.innerHTML = html || '';
+  $('#ccount').textContent = comments.filter(c => !c.resolved && anchorOf(c.id)).length;
+  drawPeople();
+  layout();
+  if (typeof drawSbarMarks === 'function' && sbMarks) drawSbarMarks();
+  if (composer && composer.focus) { const t = $('#ctext'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } composer.focus = false; }
+  if (picker && picker.focus) { const t = $('#pq'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } picker.focus = false; }
+  if (editing && editing.focus) { const t = list.querySelector('.cedit'); if (t) { fitEdit(t); t.focus(); t.setSelectionRange(t.value.length, t.value.length); } editing.focus = false; }
+  const rt = list.querySelector('.rtext'); if (rt) fitEdit(rt);
+  if (replyFocus) { if (rt) { rt.focus(); rt.setSelectionRange(rt.value.length, rt.value.length); } replyFocus = null; }   // one-time, never steals focus later
+}
+/* ---------- comment actions, shared by the ⋯ menu, the right-click menu and the edit box ---------- */
+const fitEdit = t => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 240) + 'px'; };
+function startEdit(id, ri = -1) { const c = comments.find(x => x.id === id); if (!c || c.resolved || !mayEdit(ri < 0 ? c : c.replies[ri])) return; openMenu = null; selected = id; editing = { id, ri, focus: true }; render(); }
+function saveEdit() {
+  const t = list.querySelector('.cedit'), st = editing; if (!t || !st) return;
+  const c = comments.find(x => x.id === st.id), x = st.ri < 0 ? c : c?.replies[st.ri]; if (!x) { editing = null; render(); return; }
+  const v = t.value.trim(); if (!v) { t.classList.add('bad'); t.focus(); return; }
+  const old = x.body, wasEdited = x.edited; editing = null; closeMention();
+  if (v !== old) { x.body = v; x.edited = true; toast(st.ri < 0 ? 'Comment edited' : 'Reply edited', () => { x.body = old; x.edited = wasEdited; render(); }); notifyMentions(v.replace(old, '')); }
+  render();
+}
+function cancelEdit() { editing = null; closeMention(); render(); }
+function deleteComment(id) {
+  const c = comments.find(x => x.id === id); if (!c) return;
+  const at = comments.indexOf(c), w = unwrapKeep(anchorOf(id));
+  comments = comments.filter(x => x !== c); openMenu = null; if (selected === id) selected = null; if (editing?.id === id) editing = null;
+  render(); updateDocNav();
+  toast('Comment deleted', () => { if (!rewrap(w)) { toast('Couldn’t bring it back: the text changed'); return; } comments.splice(Math.min(at, comments.length), 0, c); render(); updateDocNav(); });
+}
+function deleteReply(id, ri) {
+  const c = comments.find(x => x.id === id), r = c?.replies[ri]; if (!r) return;
+  c.replies.splice(ri, 1); if (editing?.id === id) editing = null; render();
+  toast('Reply deleted', () => { c.replies.splice(ri, 0, r); render(); });
+}
+// right-click a comment or a reply
+list.addEventListener('contextmenu', e => {
+  const th = e.target.closest('.thread'), c = th && comments.find(x => x.id === th.dataset.id);
+  if (!c || e.target.closest('textarea')) return;
+  e.preventDefault();
+  const ri = +(e.target.closest('[data-ri]')?.dataset.ri ?? -1);
+  selected = c.id; render();
+  openCtx(e, { kind: 'cmt', id: c.id, ri });
+});
+function cmtMenu(t) {
+  const c = comments.find(x => x.id === t.id); if (!c) return '';
+  const x = t.ri < 0 ? c : c.replies[t.ri], who = PEOPLE[x.author].name, copy = mi('ccopy', 'copy', 'Copy text');
+  if (c.resolved) return `<div class="ctxh">${esc(who)} · resolved</div>${mayRemove(c) ? mi('creopen', 'reopen', 'Reopen') : ''}${copy}${mayRemove(c) ? SEP + mi('cdel', 'trash', 'Delete comment', '', 'danger') : ''}`;
+  if (t.ri >= 0) return `<div class="ctxh">Reply from ${esc(who)}</div>${mayEdit(x) ? mi('cedit', 'pencil', 'Edit reply') : ''}${copy}${mayRemove(x) ? SEP + mi('rdel', 'trash', 'Delete reply', '', 'danger') : ''}`;
+  return `<div class="ctxh">Comment from ${esc(who)}</div>${canDo('comment') ? mi('crep', 'message', 'Reply') : ''}${mayEdit(c) ? mi('cedit', 'pencil', 'Edit comment') : ''}${copy}${mi('cgo', 'arrowur', 'Go to the passage')}${mayRemove(c) ? SEP + mi('cres', 'check', 'Resolve', 'Ctrl Alt R') + SEP + mi('cdel', 'trash', 'Delete comment', '', 'danger') : ''}`;
+}
+function cmtAction(k, t) {
+  const c = comments.find(x => x.id === t.id); if (!c) return;
+  const x = t.ri < 0 ? c : c.replies[t.ri];
+  if (k === 'crep') startReply(c.id);
+  else if (k === 'cedit') startEdit(c.id, t.ri);
+  else if (k === 'ccopy') { navigator.clipboard?.writeText(x.body).then(() => toast('Copied'), () => toast('Couldn’t copy')); }
+  else if (k === 'cgo') { const a = anchorOf(c.id); if (a) { a.scrollIntoView({ block: 'center', behavior: 'smooth' }); selected = c.id; render(); } }
+  else if (k === 'cres') { c.resolved = true; if (selected === c.id) selected = null; render(); toast('Resolved', () => { c.resolved = false; render(); }); }
+  else if (k === 'creopen') { c.resolved = false; selected = c.id; render(); }
+  else if (k === 'cdel') deleteComment(c.id);
+  else if (k === 'rdel') deleteReply(c.id, t.ri);
+}
+
+/* ---------- align comments with their passages ---------- */
+// comments sit beside their passages and move with the text, so scrolling over them scrolls the document
+// (a comment box that can scroll on its own, like a long draft, keeps its own scrolling; the narrow stacked layout scrolls normally)
+$('#comments').addEventListener('wheel', e => {
+  if (narrow.matches || e.ctrlKey || e.target.closest('.cfoot, .sharepop')) return;
+  const ta = e.target.closest('textarea');
+  if (ta && ta.scrollHeight > ta.clientHeight && !(e.deltaY < 0 ? ta.scrollTop <= 0 : ta.scrollTop + ta.clientHeight >= ta.scrollHeight - 1)) return;
+  e.preventDefault();
+  doc.scrollTop += e.deltaMode === 1 ? e.deltaY * 18 : e.deltaMode === 2 ? e.deltaY * doc.clientHeight : e.deltaY;
+}, { passive: false });
+function layout() {
+  const blocks = [...list.children];
+  if (narrow.matches) { blocks.forEach(b => b.style.top = ''); list.style.transform = ''; return; }
+  const dr = doc.getBoundingClientRect();
+  const ys = blocks.map(b => {
+    const a = anchorOf(b.dataset.id);
+    const y = a ? a.getBoundingClientRect().top - dr.top + doc.scrollTop : 0;
+    return { b, y };
+  }).sort((p, q) => p.y - q.y);
+  let prev = 64;
+  ys.forEach(({ b, y }) => { const top = Math.max(y - 6, prev + 12); b.style.top = top + 'px'; prev = top + b.offsetHeight; });
+  list.style.transform = `translateY(${-doc.scrollTop}px)`;
+}
+
+/* ---------- panel interactions ---------- */
+list.addEventListener('click', e => {
+  const th = e.target.closest('.thread'); if (!th) return;
+  const id = th.dataset.id, c = comments.find(x => x.id === id);
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  if (picker && id === picker.id) {
+    if (act === 'cancel') cancelPicker();
+    else if (act === 'pick') choosePick(pickerOptions()[+e.target.closest('[data-i]').dataset.i]);
+    return;
+  }
+  const L = links.find(x => x.id === id);
+  if (L) {
+    if (act === 'open') { openNote(L.note, true); return; }
+    if (act === 'unlink') { const a = anchorOf(id); if (a) unwrap(a); links = links.filter(x => x !== L); if (selected === id) selected = null; }
+    else selected = id;
+    render(); return;
+  }
+  if (composer && id === composer.id) {
+    if (act === 'cancel') cancelComposer();
+    else if (act === 'post') postComposer();
+    else if (act === 'who') { const ks = Object.keys(PEOPLE); composer.author = ks[(ks.indexOf(composer.author) + 1) % ks.length]; composer.draft = $('#ctext').value; composer.focus = true; anchorOf(id).style.setProperty('--c', PEOPLE[composer.author].color); render(); }
+    return;
+  }
+  if (!c) return;
+  if (act === 'reply') { startReply(id); return; }
+  if (act === 'copy') { openMenu = null; render(); navigator.clipboard?.writeText(c.body).then(() => toast('Copied'), () => toast('Couldn’t copy')); return; }
+  if (act === 'rsend') { sendReply(id); return; }
+  if (act === 'rcancel') { delete RDRAFT[id]; closeMention(); render(); return; }
+  if (!act && e.target.closest('.rbox')) return;   // typing a reply: don't re-render under the cursor
+  if (act === 'edsave') { saveEdit(); return; }
+  if (act === 'edcancel') { cancelEdit(); return; }
+  if (act === 'edit') { startEdit(id); return; }
+  if (act === 'delete') { deleteComment(id); return; }
+  if (!act && editing?.id === id) return;   // clicks inside the edit box stay there
+  if (act === 'orig') { expanded.has(id) ? expanded.delete(id) : expanded.add(id); }
+  else if (act === 'more') { openMenu = openMenu === id ? null : id; selected = id; }
+  else if (act === 'assign') { c.author = e.target.closest('[data-who]').dataset.who; openMenu = null; }
+  else if (act === 'resolve') { c.resolved = true; openMenu = null; if (selected === id) selected = null; }
+  else if (act === 'reopen') { c.resolved = false; selected = id; }
+  else if (!c.resolved) { selected = id; }
+  render();
+});
+// double-click a comment's text to edit it
+list.addEventListener('dblclick', e => {
+  const b = e.target.closest('.cbody[data-ri]'), th = e.target.closest('.thread'); if (!b || !th) return;
+  e.preventDefault(); getSelection().removeAllRanges(); startEdit(th.dataset.id, +b.dataset.ri);
+});
+list.addEventListener('input', e => {
+  if (e.target.classList.contains('cedit')) { e.target.classList.remove('bad'); fitEdit(e.target); layout(); }
+  if (e.target.classList.contains('rtext')) { const id = e.target.closest('.thread').dataset.id; RDRAFT[id] = e.target.value; e.target.closest('.rbox').classList.toggle('open', !!e.target.value); fitEdit(e.target); layout(); }
+});
+list.addEventListener('focusin', e => { if (e.target.classList?.contains('rtext')) requestAnimationFrame(layout); });
+list.addEventListener('focusout', e => { if (e.target.classList?.contains('rtext')) setTimeout(layout, 0); });
+// Settings › Comments: Ctrl Enter posts (Enter is a new line), or Enter posts (Shift Enter is a new line)
+function sendKeyHit(e) { return e.key === 'Enter' && ((e.ctrlKey || e.metaKey) || (SET?.sendKey === 'Enter' && !e.shiftKey && !e.isComposing)); }
+function sendHint(verb) { return SET?.sendKey === 'Enter' ? `Enter to ${verb} · Shift Enter for a new line` : `Ctrl Enter to ${verb}`; }
+list.addEventListener('keydown', e => {
+  if (e.target.classList.contains('rtext')) {
+    const id = e.target.closest('.thread').dataset.id;
+    if (sendKeyHit(e)) { e.preventDefault(); sendReply(id); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (e.target.value) { delete RDRAFT[id]; render(); } else e.target.blur(); }
+    return;
+  }
+  if (e.target.classList.contains('cedit')) {
+    if (sendKeyHit(e)) { e.preventDefault(); saveEdit(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelEdit(); }
+    return;
+  }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="button"]')) { e.preventDefault(); e.target.click(); }
+  if (e.target.id === 'ctext') {
+    if (sendKeyHit(e)) { e.preventDefault(); postComposer(); }
+    if (e.key === 'Escape') cancelComposer();
+  }
+  if (e.target.id === 'pq' && picker) {
+    const n = pickerOptions().length;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); picker.idx = (picker.idx + (e.key === 'ArrowDown' ? 1 : -1) + n) % Math.max(n, 1); picker.focus = true; render(); }
+    else if (e.key === 'Enter') { e.preventDefault(); const o = pickerOptions()[picker.idx]; if (o) choosePick(o); }
+    else if (e.key === 'Escape') cancelPicker();
+  }
+});
+list.addEventListener('input', e => { if (e.target.id === 'pq' && picker) { picker.q = e.target.value; picker.idx = 0; picker.focus = true; render(); } });
+// hovering an idea card lights up its passage
+list.addEventListener('mouseover', e => { const t = e.target.closest('.thread.link'); page.querySelectorAll('.il.hl').forEach(a => a.classList.remove('hl')); if (t) anchorOf(t.dataset.id)?.classList.add('hl'); });
+list.addEventListener('mouseleave', () => page.querySelectorAll('.il.hl').forEach(a => a.classList.remove('hl')));
+list.addEventListener('input', e => { if (e.target.id === 'ctext' && composer) { composer.draft = e.target.value; if (composer.error && composer.draft.trim()) { composer.error = false; const er = list.querySelector('.err'); if (er) er.remove(); layout(); } } });
+document.addEventListener('mousedown', e => {
+  if (openMenu && !e.target.closest('.menu') && !e.target.closest('.more')) { openMenu = null; render(); }
+  if (!e.target.closest('.lang')) closeLang();
+});
+page.addEventListener('click', e => {
+  const il = e.target.closest('.il');
+  if (il && !il.classList.contains('pending') && selected !== il.dataset.id) { selected = il.dataset.id; render(); return; }
+  const cm = e.target.closest('.cm');
+  if (cm && !cm.classList.contains('pending')) { const c = comments.find(x => x.id === cm.dataset.id); if (c && !c.resolved && selected !== c.id) { selected = c.id; render(); } }
+});
+
+/* ---------- drag a selected comment's corners to adjust its range ---------- */
+// Snaps to word edges; hold Shift for letter-by-letter. Stays inside one paragraph
+// and stops at other comments.
+let mkDrag = null;
+const BLOCK = 'p,h1,h2,h3,h4,blockquote,li';
+const textNodes = el => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), a = []; while (w.nextNode()) a.push(w.currentNode); return a; };
+const cmpPt = (a, b) => a[0] === b[0] ? a[1] - b[1] : (a[0].compareDocumentPosition(b[0]) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+function caretAt(x, y) {
+  if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); return p && [p.offsetNode, p.offset]; }
+  const r = document.caretRangeFromPoint && document.caretRangeFromPoint(x, y); return r && [r.startContainer, r.startOffset];
+}
+function snapPt([n, o], isStart, exact) {
+  const t = n.data, W = /[\p{L}\p{N}'’\-]/u;
+  if (!exact) {
+    let a = o, b = o;
+    while (a > 0 && W.test(t[a - 1])) a--;
+    while (b < t.length && W.test(t[b])) b++;
+    o = (o - a <= b - o) ? a : b;
+  }
+  if (isStart) while (o < t.length && /\s/.test(t[o])) o++;   // never start on a space
+  else while (o > 0 && /\s/.test(t[o - 1])) o--;              // never end on a space
+  return [n, o];
+}
+page.addEventListener('pointerdown', e => {
+  const mk = e.target.closest('.mk'), span = mk && mk.closest('.cm.sel');
+  if (!span || document.body.classList.contains('marks-underline')) return;
+  e.preventDefault(); e.stopPropagation();
+  window.getSelection().removeAllRanges(); selmenu.hidden = true;
+  mkDrag = { span, isStart: mk.classList.contains('s'), id: span.dataset.id, block: span.closest(BLOCK) };
+  mk.classList.add('drag'); document.body.classList.add('mk-dragging');
+});
+document.addEventListener('pointermove', e => {
+  if (!mkDrag) return;
+  const { span, isStart, id, block } = mkDrag;
+  let pt = caretAt(e.clientX, e.clientY);
+  if (!pt || pt[0].nodeType !== 3 || pt[0].parentElement.closest('.mk') || pt[0].parentElement.closest(BLOCK) !== block) return;
+  const other = pt[0].parentElement.closest('.cm'); if (other && other !== span) return;
+  pt = snapPt(pt, isStart, e.shiftKey);
+  const tn = textNodes(span); if (!tn.length) return;
+  const first = [tn[0], 0], last = [tn[tn.length - 1], tn[tn.length - 1].length];
+  const a = isStart ? pt : first, b = isStart ? last : pt;
+  if (cmpPt(a, b) >= 0) return;                                    // keep at least one character
+  if (!cmpPt(a, first) && !cmpPt(b, last)) return;                 // nothing changed
+  const r = document.createRange(); r.setStart(...a); r.setEnd(...b);
+  if (!r.toString().trim() || r.cloneContents().querySelector(`.cm:not([data-id="${id}"])`)) return;
+  // rewrap: keep the marker elements, rebuild the span around the new range
+  const s = span.querySelector(':scope > .mk.s'), en = span.querySelector(':scope > .mk.e');
+  s.remove(); en.remove();
+  const shell = span.cloneNode(false);
+  span.replaceWith(...span.childNodes);
+  const nr = document.createRange(); nr.setStart(...a); nr.setEnd(...b);
+  try { nr.surroundContents(shell); } catch (err) { shell.appendChild(nr.extractContents()); nr.insertNode(shell); }
+  shell.prepend(s); shell.append(en);
+  mkDrag.span = shell;
+  layout();
+});
+function endMkDrag() {
+  if (!mkDrag) return;
+  const { span, id, block } = mkDrag; mkDrag = null;
+  document.body.classList.remove('mk-dragging');
+  span.querySelectorAll('.mk.drag').forEach(m => m.classList.remove('drag'));
+  if (block) block.normalize();
+  const c = comments.find(x => x.id === id);
+  if (c) c.original = anchorText(anchorOf(id));                    // the adjusted range becomes the snapshot
+  render();
+}
+document.addEventListener('pointerup', endMkDrag);
+document.addEventListener('pointercancel', endMkDrag);
+
+/* ---------- selection menu and composer ---------- */
+const selmenu = $('#selmenu');
+let savedRange = null;
+function updateSelMenu() {
+  const sel = window.getSelection();
+  if (!canDo('comment') || !sel.rangeCount || sel.isCollapsed || !page.contains(sel.anchorNode) || !page.contains(sel.focusNode) || !sel.toString().trim()) { selmenu.hidden = true; return; }
+  const r = sel.getRangeAt(0), rect = r.getBoundingClientRect(), er = editor.getBoundingClientRect();
+  savedRange = r.cloneRange();
+  if (!$('#ctx').hidden) { selmenu.hidden = true; return; }   // the right-click menu already offers these
+  selmenu.hidden = false;
+  const w = selmenu.offsetWidth;
+  let x = rect.left + rect.width / 2 - er.left - w / 2;
+  x = Math.max(8, Math.min(x, er.width - w - 8));
+  selmenu.style.left = x + 'px';
+  selmenu.style.top = Math.max(8, rect.top - er.top - selmenu.offsetHeight - 10) + 'px';
+}
+page.addEventListener('mouseup', () => setTimeout(updateSelMenu, 0));
+page.addEventListener('keyup', e => { if (e.shiftKey || e.key.startsWith('Arrow')) updateSelMenu(); });
+document.addEventListener('selectionchange', () => { const s = window.getSelection(); if (!s.rangeCount || s.isCollapsed) selmenu.hidden = true; updateToolbarState(); });
+selmenu.addEventListener('mousedown', e => e.preventDefault());
+selmenu.addEventListener('click', e => {
+  const k = e.target.closest('[data-sel]')?.dataset.sel; if (!k) return;
+  if (k === 'comment') openComposer();
+  else if (k === 'idea') openPicker();
+  else if (k === 'cite') { openCite(); return; }
+  else if (k === 'bold' || k === 'italic') document.execCommand(k);
+  else if (k === 'link') document.execCommand('createLink', false, '#');
+  else if (k === 'highlight') document.execCommand('hiliteColor', false, 'rgba(242,182,97,.28)');
+  updateSelMenu();
+});
+/* ---------- link a selection to an idea ---------- */
+function openPicker() {
+  if (composer) cancelComposer();
+  if (picker) cancelPicker();
+  const sel = window.getSelection();
+  const r = sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : savedRange;
+  if (!r || !page.contains(r.commonAncestorContainer)) return;
+  const id = 'l' + nextLink++;
+  const span = document.createElement('span');
+  span.className = 'il pending'; span.dataset.id = id;
+  try { r.surroundContents(span); } catch (err) { span.appendChild(r.extractContents()); r.insertNode(span); }
+  sel.removeAllRanges(); selmenu.hidden = true;
+  picker = { id, text: anchorText(span), q: '', idx: 0, focus: true };
+  selected = null;
+  render();
+}
+function cancelPicker() { const a = picker && anchorOf(picker.id); if (a) unwrap(a); picker = null; render(); }
+function choosePick(o) {
+  if (!o || !picker) return;
+  let noteId;
+  if (o.type === 'note') noteId = o.n.id;
+  else {
+    const keys = Object.keys(NOTE_COLORS);
+    noteId = 'n' + nextNote++;
+    notes.unshift({ id: noteId, title: picker.q.trim(), body: '', color: keys[notes.length % keys.length], when: 'Just now', ext: [] });
+  }
+  anchorOf(picker.id).classList.remove('pending');
+  links.push({ id: picker.id, note: noteId });
+  selected = picker.id; picker = null;
+  render();
+}
+
+function openComposer() {
+  if (!canDo('comment')) return;
+  if (composer) cancelComposer();
+  if (picker) cancelPicker();
+  const sel = window.getSelection();
+  const r = sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : savedRange;
+  if (!r || !page.contains(r.commonAncestorContainer)) return;
+  const id = 'c' + nextId++;
+  const span = document.createElement('span');
+  span.className = 'cm pending'; span.dataset.id = id;
+  try { r.surroundContents(span); } catch (err) { span.appendChild(r.extractContents()); r.insertNode(span); }
+  span.querySelectorAll('.cm').forEach(inner => { if (inner !== span) { inner.querySelectorAll('.mk').forEach(m => m.remove()); } });
+  sel.removeAllRanges(); selmenu.hidden = true;
+  composer = { id, author: 'you', text: anchorText(span), draft: '', focus: true };
+  selected = null;
+  render();
+}
+function cancelComposer() { const a = composer && anchorOf(composer.id); if (a) unwrap(a); composer = null; render(); }
+function postComposer() {
+  const body = ($('#ctext')?.value || '').trim();
+  if (!body) { composer.error = true; composer.focus = true; render(); return; }
+  const a = anchorOf(composer.id); a.classList.remove('pending');
+  comments.push({ id: composer.id, author: composer.author, time: 'Just now', body, original: composer.text, replies: [] });
+  selected = composer.id; composer = null; closeMention(); render(); notifyMentions(body);
+}
+
+/* ---------- formatting toolbar ---------- */
+const toolbar = $('#toolbar');
+toolbar.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
+toolbar.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'blockLabel') { blockMenu(); return; }
+  page.focus();
+  if (b.dataset.ins === 'footnote') { addFootnote(); return; }
+  if (b.dataset.ins === 'break') insertBreak();
+  else if (b.dataset.ins === 'clear') clearFormatting();
+  else if (b.dataset.cmd === 'createLink') document.execCommand('createLink', false, '#');
+  else if (b.dataset.cmd === 'hiliteColor') document.execCommand('hiliteColor', false, 'rgba(242,182,97,.28)');
+  else document.execCommand(b.dataset.cmd);
+  updateToolbarState(); onEdit();
+});
+/* text style: Paragraph / Heading / Subheading / Quote, picked from a menu above the bar */
+const blockMenuEl = $('#blockMenu');
+function curBlockTag() {
+  const s = getSelection(); if (!s.rangeCount || !page.contains(s.anchorNode)) return 'p';
+  const n = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement, blk = n.closest('h1,h2,h3,blockquote,p,li');
+  return blk ? blk.tagName.toLowerCase() : 'p';
+}
+function blockMenu(open) {
+  const b = $('#blockLabel'); open = open ?? blockMenuEl.hidden;
+  blockMenuEl.hidden = !open; b.setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  const tag = curBlockTag();
+  blockMenuEl.querySelectorAll('[data-bk]').forEach(m => m.setAttribute('aria-checked', String(m.dataset.bk === tag)));
+  const tr = toolbar.getBoundingClientRect(), pr = toolbar.offsetParent.getBoundingClientRect(), br = b.getBoundingClientRect();
+  blockMenuEl.style.left = (br.left - pr.left) + 'px';
+  blockMenuEl.style.bottom = (pr.bottom - tr.top + 6) + 'px';
+}
+blockMenuEl.addEventListener('mousedown', e => e.preventDefault());   // keep the caret in the text
+blockMenuEl.addEventListener('click', e => {
+  const m = e.target.closest('[data-bk]'); if (!m) return;
+  blockMenu(false); page.focus();
+  const cur = curBlockTag();
+  if (cur === 'h1') { toast('The title stays the title'); return; }
+  document.execCommand('formatBlock', false, m.dataset.bk === cur ? 'p' : m.dataset.bk);
+  updateToolbarState(); onEdit(); render();
+});
+document.addEventListener('mousedown', e => { if (!blockMenuEl.hidden && !e.target.closest('#blockMenu,#blockLabel')) blockMenu(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !blockMenuEl.hidden) { e.stopImmediatePropagation(); blockMenu(false); page.focus(); } }, true);
+
+/* clear formatting: bold, italic, underline, strikethrough, links and highlight go; comments, idea links, citations and footnotes stay */
+function clearFormatting() {
+  const s = getSelection();
+  if (!s.rangeCount || s.isCollapsed || !page.contains(s.anchorNode)) { toast('Select the text to clear first'); return; }
+  ['bold', 'italic', 'underline', 'strikeThrough'].forEach(c => {
+    document.execCommand(c); if (document.queryCommandState(c)) document.execCommand(c);   // a mixed selection turns all-on first, so toggle twice
+  });
+  document.execCommand('unlink');
+  const r = s.getRangeAt(0);
+  page.querySelectorAll('span[style*="background"]').forEach(sp => { if (r.intersectsNode(sp)) sp.style.removeProperty('background-color'); if (!sp.getAttribute('style')?.trim()) sp.replaceWith(...sp.childNodes); });
+}
+
+/* section break: a * * * after the paragraph you're in, with a fresh paragraph after it for the caret */
+function insertBreak() {
+  const s = getSelection(); if (!s.rangeCount || !page.contains(s.anchorNode)) return;
+  const n = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement;
+  const blk = n.closest('p,h2,h3,blockquote,ul,ol,hr') || page.lastElementChild;
+  if (blk.matches('h1') || blk.closest('h1')) { toast('A section break goes after the title, in the text'); return; }
+  const hr = document.createElement('hr'); hr.className = 'sbreak'; hr.contentEditable = 'false';
+  const p = document.createElement('p'); p.innerHTML = '<br>';
+  blk.after(hr, p);
+  const r = document.createRange(); r.setStart(p, 0); r.collapse(true); s.removeAllRanges(); s.addRange(r);
+  render();
+}
+
+/* footnotes: the note text lives on the marker (data-note), so it moves with the text and its tab;
+   the list under the essay is drawn from the markers, numbered in reading order */
+const fnEl = $('#fnotes');
+let fnSig = '', nextFn = 1;
+function addFootnote() {
+  const s = getSelection(); if (!s.rangeCount || !page.contains(s.anchorNode)) { toast('Put the caret where the note goes'); return; }
+  if ((s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement).closest('h1')) { toast('Footnotes go in the text, not the title'); return; }
+  const r = s.getRangeAt(0); r.collapse(false);
+  const sup = document.createElement('sup'); sup.className = 'fn'; sup.contentEditable = 'false';
+  sup.dataset.fid = 'f' + Date.now().toString(36) + nextFn++; sup.dataset.note = '';
+  r.insertNode(sup); r.setStartAfter(sup); r.collapse(true); s.removeAllRanges(); s.addRange(r);
+  drawFootnotes(true); onEdit();
+  editFootnote(sup.dataset.fid);
+}
+function drawFootnotes(force) {
+  const marks = [...page.querySelectorAll('sup.fn')];
+  marks.forEach((m, i) => { const n = String(i + 1); if (m.textContent !== n) m.textContent = n; m.title = m.dataset.note || 'Empty footnote'; });
+  const sig = marks.map(m => m.dataset.fid).join();
+  if (!force && sig === fnSig) return;   // same notes in the same order: leave the list alone (someone may be typing in it)
+  fnSig = sig; fnEl.hidden = !marks.length;
+  const pc = getComputedStyle(page); fnEl.style.maxWidth = pc.maxWidth; fnEl.style.fontSize = pc.fontSize;
+  fnEl.innerHTML = marks.length ? `<h4>Notes</h4><ol>${marks.map((m, i) => `<li data-fid="${m.dataset.fid}"><span class="fnn" title="Back to the text">${i + 1}</span><span class="fnt" contenteditable="plaintext-only" spellcheck="true">${esc(m.dataset.note || '')}</span><button class="lbtn" data-fndel aria-label="Delete footnote ${i + 1}" title="Delete footnote">${icon('trash', 13)}</button></li>`).join('')}</ol>` : '';
+}
+const markOf = fid => page.querySelector(`sup.fn[data-fid="${fid}"]`);
+function editFootnote(fid) {
+  const t = fnEl.querySelector(`li[data-fid="${fid}"] .fnt`); if (!t) return;
+  t.scrollIntoView({ block: 'center', behavior: 'smooth' }); t.focus({ preventScroll: true });
+  const r = document.createRange(); r.selectNodeContents(t); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+}
+function backToMark(fid) {   // caret right after the number in the text
+  const m = markOf(fid); if (!m) return;
+  page.focus(); const r = document.createRange(); r.setStartAfter(m); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  doc.scrollTo({ top: docY(m) - doc.clientHeight / 3, behavior: 'smooth' });
+  m.classList.add('flash'); setTimeout(() => m.classList.remove('flash'), 1200);
+}
+fnEl.addEventListener('input', e => { const li = e.target.closest('li'); const m = li && markOf(li.dataset.fid); if (m) { m.dataset.note = e.target.textContent; m.title = m.dataset.note || 'Empty footnote'; onEdit(); } });
+fnEl.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === 'Escape') && e.target.closest('.fnt')) { e.preventDefault(); e.stopPropagation(); backToMark(e.target.closest('li').dataset.fid); } });
+fnEl.addEventListener('click', e => {
+  const li = e.target.closest('li'); if (!li) return;
+  if (e.target.closest('.fnn')) backToMark(li.dataset.fid);
+  else if (e.target.closest('[data-fndel]')) {
+    const m = markOf(li.dataset.fid); if (!m) return;
+    const par = m.parentNode, nx = m.nextSibling; m.remove(); drawFootnotes(); onEdit();
+    toast('Footnote deleted', () => { if (par.isConnected) { par.insertBefore(m, nx && nx.parentNode === par ? nx : null); drawFootnotes(); onEdit(); } });
+  }
+});
+page.addEventListener('click', e => { const m = e.target.closest('sup.fn'); if (m) { e.preventDefault(); editFootnote(m.dataset.fid); } });
+new MutationObserver(() => drawFootnotes()).observe(page, { childList: true, subtree: true });
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f' && document.activeElement === page) { e.preventDefault(); addFootnote(); }
+});
+
+/* ---------- writing helpers: focus dimming, typewriter scrolling, smart typing, paste, selection count ---------- */
+const caretRange = () => { const s = getSelection(); return s.rangeCount && page.contains(s.anchorNode) ? s.getRangeAt(0) : null; };
+const topBlock = n => { if (!n) return null; let el = n.nodeType === 1 ? n : n.parentElement; while (el && el.parentElement !== page) el = el.parentElement; return el; };
+// Focus mode keeps the paragraph (or the sentence) you're in bright and fades the rest; Settings › Writing picks which
+const focusHL = typeof Highlight === 'function' && CSS.highlights ? new Highlight() : null;
+if (focusHL) CSS.highlights.set('focus-sent', focusHL);
+function updateFocusDim() {
+  const on = app.classList.contains('focus') && SET.dim !== 'Everything';
+  app.classList.toggle('dimp', on && SET.dim === 'Paragraph'); app.classList.toggle('dims', on && SET.dim === 'Sentence');
+  page.querySelectorAll(':scope > .cur').forEach(b => b.classList.remove('cur')); focusHL?.clear();
+  if (!on) return;
+  const r = caretRange(), blk = r && topBlock(r.startContainer); if (!blk) return;
+  blk.classList.add('cur');
+  if (SET.dim !== 'Sentence' || !focusHL) return;
+  // the sentence around the caret: from the last . ! ? before it to the next one after it
+  const pre = document.createRange(); pre.setStart(blk, 0); pre.setEnd(r.startContainer, r.startOffset);
+  const text = blk.textContent, at = pre.toString().length;
+  let a = 0; for (const m of text.slice(0, at).matchAll(/[.!?…]["”’)]*\s+/g)) a = m.index + m[0].length;
+  const m2 = /[.!?…]["”’)]*(\s|$)/.exec(text.slice(at)); const b = m2 ? at + m2.index + m2[0].trimEnd().length : text.length;
+  const w = document.createTreeWalker(blk, NodeFilter.SHOW_TEXT); let pos = 0, n, sr = document.createRange(), set = 0;
+  while ((n = w.nextNode())) { const L = n.length;
+    if (!set && a <= pos + L) { sr.setStart(n, Math.max(0, a - pos)); set = 1; }
+    if (set && b <= pos + L) { sr.setEnd(n, Math.max(0, b - pos)); set = 2; break; }
+    pos += L; }
+  if (set === 2) focusHL.add(sr);
+}
+document.addEventListener('selectionchange', () => { if (app.classList.contains('focus')) updateFocusDim(); showSelWords(); });
+// Typewriter scrolling: the line you're typing stays at the middle of the screen
+function typewriterScroll() {
+  if (!SET.typewriter) return;
+  const r = caretRange(); if (!r) return;
+  let rect = r.getClientRects()[0];
+  if (!rect) { const el = topBlock(r.startContainer); if (!el) return; rect = el.getBoundingClientRect(); }
+  const dr = doc.getBoundingClientRect(); doc.scrollTop += rect.top - (dr.top + doc.clientHeight * .5);
+}
+page.addEventListener('input', () => requestAnimationFrame(typewriterScroll));
+page.addEventListener('keyup', e => { if (/^Arrow|^Page|Home|End|Enter/.test(e.key)) typewriterScroll(); });
+// Words in the selection: the footer reads "120 of 376 words" while text is selected
+function showSelWords() {
+  const s = getSelection(), el = $('#words');
+  if (!s.rangeCount || s.isCollapsed || !page.contains(s.anchorNode)) { if (el.dataset.sel) { delete el.dataset.sel; updateWords(); } return; }
+  const n = (s.toString().match(/\S+/g) || []).length; if (!n) return;
+  el.dataset.sel = '1'; el.textContent = `${fmt(n)} of ${fmt(countWords())} words`;
+}
+// Smart typing: curly quotes, -- to an em dash, and Markdown-style shortcuts (each can be turned off in Settings)
+const replaceBefore = (r, len, text) => {   // swap the len characters before the caret for text, as one undoable edit
+  const x = r.cloneRange(); x.setStart(r.startContainer, r.startOffset - len); const s = getSelection(); s.removeAllRanges(); s.addRange(x);
+  document.execCommand('insertText', false, text);
+};
+page.addEventListener('beforeinput', e => {
+  const r = caretRange(); if (!r) return;
+  const tn = r.startContainer.nodeType === 3 ? r.startContainer : null, before = tn ? tn.data.slice(0, r.startOffset) : '';
+  const blk = topBlock(r.startContainer);
+  if (e.inputType === 'insertText' && r.collapsed) {
+    const d = e.data, prev = before.slice(-1);
+    if (SET.quotes && (d === '"' || d === "'")) {
+      e.preventDefault(); const open = !prev || /[\s(\[{—–\-“‘]/.test(prev);
+      document.execCommand('insertText', false, d === '"' ? (open ? '“' : '”') : (open ? '‘' : '’')); return;
+    }
+    if (SET.dashes && d === '-' && prev === '-') { e.preventDefault(); replaceBefore(r, 1, '—'); return; }
+    if (!SET.mdkeys || !blk) return;
+    // **bold** closes on the last star; *italic* closes when you type the space after it
+    if (d === '*' && tn) { const m = /\*\*([^*\n]+)\*$/.exec(before); if (m) { e.preventDefault(); inlineMark(tn, r.startOffset - m[0].length, m[1], 'bold'); return; } }
+    if (d === ' ' && tn) { const m = /(?:^|[\s(])\*([^*\s][^*\n]*?)\*$/.exec(before); if (m) { const inner = m[1], start = r.startOffset - inner.length - 2; e.preventDefault(); inlineMark(tn, start, inner, 'italic', ' '); return; } }
+    // block shortcuts: typed at the very start of a plain paragraph, then a space
+    if (d === ' ' && blk.tagName === 'P' && !blk.classList.contains('sub')) {
+      const pre = document.createRange(); pre.setStart(blk, 0); pre.setEnd(r.startContainer, r.startOffset);
+      const t = pre.toString(), map = { '#': ['formatBlock', 'h2'], '##': ['formatBlock', 'h3'], '>': ['formatBlock', 'blockquote'], '-': ['insertUnorderedList'], '*': ['insertUnorderedList'], '1.': ['insertOrderedList'] };
+      if (map[t]) { e.preventDefault(); const s = getSelection(); s.removeAllRanges(); s.addRange(pre); document.execCommand('delete'); document.execCommand(...(map[t].length > 1 ? [map[t][0], false, map[t][1]] : [map[t][0]])); updateToolbarState(); render(); }
+    }
+  }
+  // --- or *** on a line of its own, then Enter: a section break
+  if (e.inputType === 'insertParagraph' && SET.mdkeys && blk && blk.tagName === 'P' && /^(-{3}|\*{3}|—-)$/.test(blk.textContent.trim())) {
+    e.preventDefault(); const hr = document.createElement('hr'); hr.className = 'sbreak'; hr.contentEditable = 'false';
+    blk.before(hr); blk.innerHTML = '<br>'; const x = document.createRange(); x.setStart(blk, 0); x.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(x); onEdit();
+  }
+});
+function inlineMark(tn, start, inner, cmd, after) {
+  const s = getSelection(), x = document.createRange();
+  x.setStart(tn, start); x.setEnd(tn, tn.length < start ? start : Math.min(tn.length, start + inner.length + (cmd === 'bold' ? 3 : 2)));
+  s.removeAllRanges(); s.addRange(x); document.execCommand('insertText', false, inner);   // drop the stars
+  const y = s.getRangeAt(0), z = document.createRange(); z.setStart(y.endContainer, y.endOffset - inner.length); z.setEnd(y.endContainer, y.endOffset);
+  s.removeAllRanges(); s.addRange(z); document.execCommand(cmd);
+  s.collapseToEnd(); if (document.queryCommandState(cmd)) document.execCommand(cmd);   // keep typing in plain text
+  if (after) document.execCommand('insertText', false, after);
+}
+// Paste: keep the structure (paragraphs, headings, quotes, lists, bold/italic, links), drop everyone else's fonts, sizes, colours and images
+const PASTE_TAGS = { P: 'p', DIV: 'p', H1: 'h2', H2: 'h2', H3: 'h3', H4: 'h3', H5: 'h3', H6: 'h3', BLOCKQUOTE: 'blockquote', UL: 'ul', OL: 'ol', LI: 'li', B: 'b', STRONG: 'b', I: 'i', EM: 'i', U: 'u', S: 's', STRIKE: 's', DEL: 's', A: 'a', BR: 'br', TR: 'p' };
+function cleanPaste(html) {
+  const src = new DOMParser().parseFromString(html, 'text/html').body;
+  let dropped = 0;
+  const walk = (from, to) => from.childNodes.forEach(n => {
+    if (n.nodeType === 3) { to.append(n.data.replace(/\s+/g, ' ')); return; }
+    if (n.nodeType !== 1) return;
+    const tag = n.tagName;
+    if (/^(IMG|PICTURE|SVG|VIDEO|AUDIO|CANVAS|IFRAME|OBJECT|EMBED)$/.test(tag)) { dropped++; return; }
+    if (/^(SCRIPT|STYLE|META|LINK|TITLE|NOSCRIPT|TEMPLATE|BUTTON|INPUT|SELECT)$/.test(tag)) return;
+    if (tag === 'HR') { to.append(Object.assign(document.createElement('hr'), { className: 'sbreak' })); return; }
+    let k = PASTE_TAGS[tag];
+    if (tag === 'SPAN' || (!k && n.style)) {   // Google Docs and Word mark bold/italic with styles on spans
+      const st = n.getAttribute('style') || '';
+      if (/font-weight:\s*(bold|[6-9]00)/.test(st)) k = 'b'; else if (/font-style:\s*italic/.test(st)) k = 'i';
+    }
+    if (tag === 'DIV' && [...n.children].some(c => /^(P|DIV|H\d|UL|OL|BLOCKQUOTE|TABLE)$/.test(c.tagName))) k = null;   // a wrapper, not a paragraph
+    if (!k) { walk(n, to); if (/^(TD|TH)$/.test(tag)) to.append(' '); return; }
+    const el = document.createElement(k);
+    if (k === 'a') { const h = n.getAttribute('href') || ''; if (/^(https?:|mailto:)/i.test(h)) el.href = h; else { walk(n, to); return; } }
+    walk(n, el); if (k === 'br' || el.textContent.trim() || el.querySelector('br')) to.append(el);
+  });
+  const out = document.createElement('div'); walk(src, out);
+  out.querySelectorAll('p,h2,h3,li,blockquote').forEach(b => { b.innerHTML = b.innerHTML.trim(); if (!b.textContent.trim()) b.remove(); });
+  return { html: out.innerHTML, dropped };
+}
+page.addEventListener('paste', e => {
+  const cd = e.clipboardData; if (!cd) return;
+  e.preventDefault();
+  const html = cd.getData('text/html'), text = cd.getData('text/plain');
+  const hadFiles = [...(cd.items || [])].some(i => i.kind === 'file');
+  if (html) {
+    const c = cleanPaste(html);
+    if (c.html.trim()) document.execCommand('insertHTML', false, c.html);
+    if (c.dropped || hadFiles) toast(`Pasted the text. ${c.dropped > 1 ? c.dropped + ' images were' : 'The image was'} left out, since files don’t hold images.`);
+  } else if (text) {
+    const paras = text.replace(/\r/g, '').split(/\n{2,}/);
+    if (paras.length < 2) document.execCommand('insertText', false, text.replace(/\n/g, ' '));
+    else document.execCommand('insertHTML', false, paras.map(p => `<p>${esc(p.replace(/\n/g, ' ').trim())}</p>`).join(''));
+  } else if (hadFiles) toast('Images can’t go in a file. Only text can be pasted.');
+  onEdit(); render();
+});
+const BLOCKS = { h1: 'Title', h2: 'Heading', h3: 'Subheading', blockquote: 'Quote', p: 'Paragraph', div: 'Paragraph' };
+function updateToolbarState() {
+  const s = window.getSelection();
+  if (!s.rangeCount || !page.contains(s.anchorNode)) return;
+  toolbar.querySelectorAll('[data-cmd]').forEach(b => { let on = false; try { on = document.queryCommandState(b.dataset.cmd); } catch (e) {} b.classList.toggle('on', on); });
+  let n = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement;
+  const blk = n.closest('h1,h2,h3,blockquote,p,li');
+  const tag = blk ? blk.tagName.toLowerCase() : 'p';
+  $('#blockLabel').firstChild.textContent = tag === 'li' ? 'List' : (BLOCKS[tag] || 'Paragraph');
+}
+
+/* ---------- footer: words, session, save state ---------- */
+const countWords = () => (page.innerText.replace(/^\s*Draft( · Essay)?/i, '').match(/\S+/g) || []).length;
+const SAMPLE_SESSION = 187; // pretend this session already added 187 words
+let GOAL = 1500;            // default word goal; Settings → Goals changes it
+let baseline = countWords() - SAMPLE_SESSION;   // per file: v4 swaps it when switching tabs
+let saveTimer;
+function updateWords() {
+  const n = countWords(), s = n - baseline;
+  const we = $('#words'); if (!we.dataset.sel) we.textContent = n.toLocaleString('en-US') + ' words';
+  const g = $('#gfill'); if (g) g.style.width = Math.min(100, n / GOAL * 100) + '%';
+  $('#session').textContent = (s >= 0 ? '+' : '−') + Math.abs(s).toLocaleString('en-US');
+}
+// sync: edits save on this device at once and sync to the account; offline they wait and go up on reconnect
+const SYNC = { online: navigator.onLine !== false, queued: 0, at: Date.now() - 120000, state: 'saved' };
+// as a guest: the file is live only while its owner is online; when they leave, you keep writing on your own copy
+var OWN = { away: false, at: 0, u0: 0, c0: 0, sent: false, sentN: 0, sentAt: 0 };
+const cmtCount = () => comments.reduce((n, c) => n + 1 + c.replies.length, 0);
+function ownChanges() { return OWN.away ? Math.max(0, histOf(TABS.active).u.length - OWN.u0) + Math.max(0, cmtCount() - OWN.c0) : 0; }
+function setOwnerAway(away) {
+  document.querySelectorAll('[data-own]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.own === 'away') === away)));
+  if (ACCESS === 'owner') { toast('This is how a guest sees it · switch “Your access” to Edit or Comment first'); document.querySelectorAll('[data-own]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.own === 'on'))); return; }
+  if (away === OWN.away) return;
+  if (away) {
+    histFlush(); Object.assign(OWN, { away: true, at: Date.now(), u0: histOf(TABS.active).u.length, c0: cmtCount(), sent: false });
+    toast('The owner went offline · you’re on your own copy now, so keep writing');
+  } else {
+    histFlush(); const n = ownChanges(); Object.assign(OWN, { away: false, sent: n > 0, sentN: n, sentAt: Date.now() });
+    toast(n ? `The owner is back · your ${n} ${n === 1 ? 'change was' : 'changes were'} sent to them for review` : 'The owner is back · you’re live on the file again');
+  }
+  drawSave();
+}
+function drawSave() {
+  // a guest whose owner is away (or who just sent changes for review) sees that instead of a plain "Saved"
+  let st = SYNC.state; if (st === 'saved' && OWN.away) st = 'away'; else if (st === 'saved' && OWN.sent) st = 'sent';
+  const sv = $('#save'), ico = { saving: 'syncing', syncing: 'syncing', offline: 'cloudoff', away: 'personaway', sent: 'send' }[st] || 'saved';
+  sv.className = 'save ' + st;
+  const ic = $('#saveIco'); if (ic.dataset.cur !== ico) { ic.dataset.cur = ico; ic.innerHTML = icon(ico, 16); }
+  $('#saveLabel').textContent = { saving: 'Saving…', syncing: 'Syncing…', offline: 'Offline', away: 'Owner away', sent: 'Sent for review' }[st] || 'Saved';
+  const n = st === 'away' ? ownChanges() : OWN.sentN, nc = `${n} ${n === 1 ? 'change' : 'changes'}`;
+  $('#saveAgo').textContent = st === 'offline' ? (SYNC.queued ? `· ${SYNC.queued} ${SYNC.queued === 1 ? 'change' : 'changes'} on this device` : '· saved on this device')
+    : st === 'away' ? (n ? `· ${nc} waiting` : '· your own copy') : st === 'sent' ? `· ${nc}` : st === 'saved' ? '· ' + agoText(SYNC.at) : '';
+  if (!$('#syncPop').hidden) drawSyncPop();
+}
+function agoText(ms) { const s = (Date.now() - ms) / 1000; return s < 45 ? 'just now' : s < 90 ? 'a minute ago' : s < 3600 ? `${Math.round(s / 60)} minutes ago` : whenLabel(ms); }
+function drawSyncPop() {
+  const off = !SYNC.online, pop = $('#syncPop'); pop.classList.toggle('off', off || OWN.away);
+  const people = (typeof SHARE !== 'undefined' ? SHARE.filter(s => !s.pending).length : 0);
+  if (!off && (OWN.away || OWN.sent)) {
+    const n = OWN.away ? ownChanges() : OWN.sentN, nc = `${n} ${n === 1 ? 'change' : 'changes'}`, edit = canDo('edit');
+    pop.innerHTML = OWN.away
+      ? `<div class="sh">${icon('personaway', 16)}The owner is away</div>
+         <p>You’re writing on your own copy of this file. When they’re back, ${edit ? 'your changes go to them to review before they join the file' : 'your comments reach the file'}.</p>
+         <div class="sr"><span>${edit ? 'Waiting for review' : 'Waiting to send'}</span><b>${n ? nc : 'Nothing yet'}</b></div>
+         <div class="sr"><span>Owner last here</span><b>${agoText(OWN.at)}</b></div>`
+      : `<div class="sh">${icon('send', 16)}Sent for review</div>
+         <p>The owner has your ${nc}. They show up in the file for everyone once they’re accepted.</p>
+         <div class="sr"><span>Sent</span><b>${agoText(OWN.sentAt)}</b></div>`;
+    return;
+  }
+  pop.innerHTML = off
+    ? `<div class="sh">${icon('cloudoff', 16)}You’re offline</div>
+       <p>Keep writing. Everything is saved on this device and syncs as soon as you’re back online.</p>
+       <div class="sr"><span>Waiting to sync</span><b>${SYNC.queued ? `${SYNC.queued} ${SYNC.queued === 1 ? 'change' : 'changes'}` : 'Nothing'}</b></div>
+       <div class="sr"><span>Last synced</span><b>${agoText(SYNC.at)}</b></div>
+       <div class="sbtns"><button data-sync="retry">Try again</button></div>`
+    : `<div class="sh">${icon('saved', 16)}${SYNC.state === 'saved' ? 'All changes synced' : 'Syncing your changes…'}</div>
+       <p>Saved to your account${people ? ', so everyone on this file sees edits as you make them' : ' and on this device'}.</p>
+       <div class="sr"><span>Last synced</span><b>${SYNC.state === 'saved' ? agoText(SYNC.at) : 'now'}</b></div>
+       <div class="sbtns"><button data-sync="history">Version history</button></div>`;
+}
+function setOnline(on, quiet) {
+  if (SYNC.online === on) return; SYNC.online = on;
+  document.querySelectorAll('[data-net]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.net === 'on') === on)));
+  clearTimeout(saveTimer);
+  if (!on) { SYNC.state = 'offline'; drawSave(); if (!quiet) toast('You’re offline · changes are kept on this device'); return; }
+  const n = SYNC.queued; SYNC.state = 'syncing'; drawSave();
+  saveTimer = setTimeout(() => { SYNC.queued = 0; SYNC.at = Date.now(); SYNC.state = 'saved'; drawSave(); if (!quiet && n) toast(`Back online · synced ${n} ${n === 1 ? 'change' : 'changes'}`); }, n ? 1200 : 500);
+}
+function onEdit() {
+  updateWords();
+  clearTimeout(saveTimer);
+  if (!SYNC.online) { SYNC.queued++; SYNC.state = 'offline'; drawSave(); return; }
+  SYNC.state = 'saving'; drawSave();
+  saveTimer = setTimeout(() => { SYNC.at = Date.now(); SYNC.state = 'saved'; drawSave(); }, 900);
+}
+$('#save').addEventListener('click', e => {
+  e.stopPropagation(); const pop = $('#syncPop'), open = pop.hidden;
+  if (open) drawSyncPop(); pop.hidden = !open; $('#save').setAttribute('aria-expanded', String(open));
+});
+$('#syncPop').addEventListener('click', e => {
+  e.stopPropagation(); const b = e.target.closest('[data-sync]'); if (!b) return;
+  const close = () => { $('#syncPop').hidden = true; $('#save').setAttribute('aria-expanded', 'false'); };
+  if (b.dataset.sync === 'history') { close(); closeFly(); openFly('history', histBtn); }
+  else { toast(navigator.onLine === false ? 'Still offline · we’ll keep trying' : 'Still can’t reach the server · we’ll keep trying'); }
+});
+document.addEventListener('mousedown', e => { if (!e.target.closest('.savew')) { $('#syncPop').hidden = true; $('#save').setAttribute('aria-expanded', 'false'); } });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || $('#syncPop').hidden) return;
+  e.preventDefault(); e.stopPropagation(); $('#syncPop').hidden = true; $('#save').setAttribute('aria-expanded', 'false'); $('#save').focus();
+}, true);
+window.addEventListener('offline', () => setOnline(false));
+window.addEventListener('online', () => setOnline(true));
+setInterval(() => { if (SYNC.state === 'saved') drawSave(); }, 30000);
+const langBtn = $('#langBtn'), langMenu = $('#langMenu');
+function closeLang() { langMenu.hidden = true; langBtn.setAttribute('aria-expanded', 'false'); }
+langBtn.addEventListener('click', () => { const open = langMenu.hidden; langMenu.hidden = !open; langBtn.setAttribute('aria-expanded', String(open)); });
+langMenu.addEventListener('click', e => { const b = e.target.closest('[data-lang]'); if (!b) return; page.lang = b.dataset.lang; $('#langLabel').textContent = b.textContent.trim(); (FILESET[fileKey()] ||= {}).lang = b.textContent.trim(); closeLang(); });
+
+/* ---------- heading trail ---------- */
+const trailWrap = $('#trailWrap'), trail = $('#trail');
+let trailState = 'hidden', hideTimer, pauseTimer, typing = false;
+const CONNECTOR = '<svg class="i" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M1 0v6a5 5 0 0 0 5 5h6" stroke="#2E333B" stroke-width="1.25" stroke-linecap="round"/></svg>';
+function headingChain() {
+  const st = doc.scrollTop, dr = doc.getBoundingClientRect();
+  const chain = [];
+  page.querySelectorAll('h1,h2,h3').forEach(h => {
+    const top = h.getBoundingClientRect().top - dr.top + st;
+    if (top + h.offsetHeight < st + 40) { const lv = +h.tagName[1] - 1; chain[lv] = h; chain.length = lv + 1; }
+  });
+  return chain.filter(Boolean);
+}
+function drawTrail() {
+  const chain = headingChain();
+  if (!chain.length) { setTrail('hidden'); return false; }
+  trail.innerHTML = chain.map((h, i) => {
+    const cur = i === chain.length - 1;
+    const pad = i === 0 ? 0 : (i - 1) * 18 + 4;
+    return `<button class="trow d${i}${cur ? ' cur' : ''}" data-i="${i}" style="padding-left:${pad}px;transition-delay:${i * 60}ms" tabindex="-1">${i ? CONNECTOR : ''}${cur ? '<span class="mark"></span>' : ''}<span>${esc(h.textContent.trim())}</span></button>`;
+  }).join('');
+  trail._chain = chain;
+  return true;
+}
+function setTrail(s) { trailState = s; trailWrap.classList.toggle('on', s !== 'hidden'); trailWrap.classList.toggle('typing', s === 'typing'); }
+function showTrail() {
+  if (!drawTrail()) return;
+  requestAnimationFrame(() => setTrail('visible'));
+  clearTimeout(hideTimer); hideTimer = setTimeout(() => setTrail('hidden'), 3000);
+}
+trail.addEventListener('click', e => {
+  const b = e.target.closest('.trow'); if (!b) return;
+  const h = trail._chain[+b.dataset.i];
+  const top = h.getBoundingClientRect().top - doc.getBoundingClientRect().top + doc.scrollTop - 24;
+  doc.scrollTo({ top, behavior: window.matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+});
+
+/* ---------- notes board ---------- */
+// Post-its in a masonry wall. Clicking one opens it; the arrow on an idea card opens its note
+// straight from the essay, and closing it goes back to the essay.
+const app = $('#app'), board = $('#board'), bgrid = $('#bgrid'), nopen = $('#nopen');
+const TILT = [-.8, .5, -.3, .7, -.5, .3, .9, -.6];
+let openNoteId = null, openedFromEssay = false, boardQ = '';
+const linksOf = id => links.filter(l => l.note === id && anchorOf(l.id));
+function setNav(which) {
+  document.querySelectorAll('.nav .nb').forEach(b => b.removeAttribute('aria-current'));
+  // the editor itself is "Home" in v1 and "Document" from v2 on
+  document.querySelector(['notes', 'dash', 'bib', 'stats', 'export'].includes(which) ? `[data-nav="${which}"]` : isV2() ? '[data-nav="doc"]' : '.nav .nb[aria-label="Home"]').setAttribute('aria-current', 'page');
+}
+function showBoard() { hideDash(); hideBib(); hideStats(); hideExport(); app.classList.add('notes'); board.hidden = false; selmenu.hidden = true; setNav('notes'); renderGrid(); renderOpen(); }
+function closeBoard() { app.classList.remove('notes'); board.hidden = true; openNoteId = null; nopen.innerHTML = ''; setNav('home'); render(); }
+function openNote(id, fromEssay) { openNoteId = id; openedFromEssay = !!fromEssay; showBoard(); }
+function closeNote() {
+  const id = openNoteId; openNoteId = null;
+  if (openedFromEssay) { openedFromEssay = false; closeBoard(); return; }
+  renderGrid(); renderOpen();
+  const card = bgrid.querySelector(`.pi[data-note="${id}"]`);
+  if (card) { card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash'); }
+}
+function renderGrid() {
+  const q = boardQ.trim().toLowerCase();
+  const shown = notes.filter(n => !q || (n.title + ' ' + n.body).toLowerCase().includes(q));
+  if (SET?.noteSort === 'Oldest first') shown.reverse();   // notes are kept newest first
+  $('#ncount').textContent = notes.length;
+  bgrid.innerHTML = shown.map((n, i) => {
+    const k = linksOf(n.id).length + n.ext.length;
+    return `<div class="pi" role="button" tabindex="0" data-note="${n.id}" style="--n:${noteColor(n)};--r:${TILT[i % TILT.length]}deg">
+      <h3>${esc(n.title || 'Untitled')}</h3>${n.body ? `<p>${esc(n.body)}</p>` : ''}
+      <div class="pfoot">${k ? icon('link', 12) + `<span>${k} ${k === 1 ? 'link' : 'links'}</span>` : '<span>Not linked</span>'}<span class="when">${esc(n.when)}</span></div></div>`;
+  }).join('') || '<p class="bempty">No notes match.</p>';
+}
+function renderOpen() {
+  const n = openNoteId && noteOf(openNoteId);
+  if (!n) { nopen.innerHTML = ''; return; }
+  const here = linksOf(n.id).map(l => `<button class="nlink" data-act="goto" data-link="${l.id}">${icon('quotemark', 11)}<span class="nq">${esc(anchorText(anchorOf(l.id)))}</span><span class="ness">This file</span>${icon('arrowright', 13)}</button>`);
+  const away = n.ext.map(x => `<button class="nlink">${icon('quotemark', 11)}<span class="nq">${esc(x.text)}</span><span class="ness">${esc(x.essay)}</span>${icon('arrowright', 13)}</button>`);
+  nopen.innerHTML = `<div class="nscrim" data-act="scrim">
+    <div class="ncard" role="dialog" aria-modal="true" aria-label="Note" style="--n:${noteColor(n)}">
+      <div class="ntop">${icon('sticky', 13)}<span>Note · ${esc(n.when)}</span><button class="lbtn nx" data-act="close" aria-label="Close note">${icon('x', 16)}</button></div>
+      <h3 class="ntitle" contenteditable="true" spellcheck="false" data-f="title">${esc(n.title)}</h3>
+      <div class="nbody" contenteditable="true" data-f="body">${esc(n.body)}</div>
+      <div class="nlinks"><div class="mlabel">Linked in</div>${here.concat(away).join('') || '<div class="bempty">Not linked to any text yet. Select text in a file → Link idea.</div>'}</div>
+      <div class="nfoot">${Object.entries(NOTE_COLORS).map(([k, v]) => `<button class="sw" data-act="color" data-color="${k}" style="--c:${v}" aria-label="${k}" aria-pressed="${n.color === k}"></button>`).join('')}
+        <button class="ndel" data-act="delnote">${icon('trash', 13)}Delete</button></div>
+    </div></div>`;
+}
+bgrid.addEventListener('click', e => { const p = e.target.closest('.pi'); if (p) { openNoteId = p.dataset.note; openedFromEssay = false; renderOpen(); } });
+bgrid.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.pi')) { e.preventDefault(); e.target.click(); } });
+nopen.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'), act = el && el.dataset.act, n = noteOf(openNoteId);
+  if (!n) return;
+  if (act === 'close' || (act === 'scrim' && e.target === el)) closeNote();
+  else if (act === 'color') { n.color = el.dataset.color; renderOpen(); renderGrid(); render(); }
+  else if (act === 'goto') {
+    const id = el.dataset.link; openNoteId = null; openedFromEssay = false; closeBoard();
+    selected = id; render();
+    const a = anchorOf(id); if (a) doc.scrollTo({ top: docY(a) - doc.clientHeight / 3, behavior: 'smooth' });
+  }
+  else if (act === 'delnote') {
+    deleteNote(n);
+    openedFromEssay ? closeNote() : (openNoteId = null, renderOpen(), renderGrid());
+    render(); updateDocNav();
+  }
+});
+nopen.addEventListener('input', e => { const f = e.target.dataset.f, n = noteOf(openNoteId); if (f && n) { n[f] = f === 'body' ? e.target.innerText.trim() : e.target.textContent.trim(); renderGrid(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && openNoteId && !e.target.closest?.('input')) { e.preventDefault(); e.stopImmediatePropagation(); closeNote(); } });   // one step: close the note, not the wall too
+$('#boardBack').addEventListener('click', closeBoard);
+$('#nsearch').addEventListener('input', e => { boardQ = e.target.value; renderGrid(); });
+$('#newNote').addEventListener('click', () => {
+  const keys = Object.keys(NOTE_COLORS), id = 'n' + nextNote++;
+  const pick = SET.noteColor.toLowerCase();
+  notes.unshift({ id, title: '', body: '', color: NOTE_COLORS[pick] ? pick : keys[notes.length % keys.length], when: 'Just now', ext: [] });
+  openNoteId = id; openedFromEssay = false; renderGrid(); renderOpen();
+  nopen.querySelector('.ntitle')?.focus();
+});
+document.querySelector('.rail').addEventListener('click', e => {
+  const b = e.target.closest('.nav .nb'); if (!b) return;
+  if (b.dataset.nav === 'doc') { if (!board.hidden) closeBoard(); else { hideDash(); hideBib(); hideStats(); hideExport(); setNav('home'); render(); } }
+  else if (b.dataset.nav === 'export') app.classList.contains('at-exp') ? closeExport() : showExport();
+  else if (b.dataset.nav === 'stats') { if (isV2()) app.classList.contains('at-stats') ? closeStats() : showStats(); }
+  else if (b.dataset.nav === 'notes') { openedFromEssay = false; showBoard(); }
+  else if (b.dataset.nav === 'bib') app.classList.contains('at-bib') ? closeBib() : showBib();
+  else if (b.getAttribute('aria-label') === 'Home' && !board.hidden) closeBoard();
+});
+
+/* ---------- extended sidebar ---------- */
+// The toggle at the foot of the rail (or Ctrl \) swaps hover tips for labels. Remembered per viewer.
+// one sidebar, two screens: the editor rail and the gallery's side share a single extended/collapsed state
+function setRail(wide, init) {
+  app.classList.toggle('wide', wide);
+  document.querySelector('.gallery').classList.toggle('gcol', !wide);
+  const l = wide ? 'Collapse sidebar' : 'Expand sidebar';
+  for (const b of [$('#railTog'), $('#gTog')]) {
+    b.setAttribute('aria-expanded', String(wide)); b.setAttribute('aria-label', l); b.querySelector('.tip span').textContent = l;
+    const gl = b.querySelector('.gl'); if (gl) gl.textContent = l;
+  }
+  if (init) return;
+  SET.rail = wide ? 'Extended' : 'Collapsed';
+  try { localStorage.setItem('we-rail', wide ? 'wide' : ''); } catch (er) {}
+  closeFly();
+}
+const toggleRail = () => setRail(!app.classList.contains('wide'));
+$('#railTog').addEventListener('click', toggleRail);
+$('#gTog').addEventListener('click', toggleRail);
+document.addEventListener('keydown', e => {
+  if (!((e.ctrlKey || e.metaKey) && e.key === '\\')) return;
+  e.preventDefault(); toggleRail();
+});
+let railWide = false;
+try { railWide = localStorage.getItem('we-rail') === 'wide'; } catch (er) {}
+setRail(railWide, true);
+
+/* ---------- document section of the rail ---------- */
+// Outline, Bookmarks and Linked ideas open a flyout list beside the rail; Comments toggles the panel.
+const flyout = $('#flyout');
+let flyKind = null;
+const FLY = { outline: ['outline', 'Outline'], bookmarks: ['bookmark', 'Bookmarks'], ideas: ['lightbulb', 'Linked ideas'],
+  projects: ['folder', 'Project'], sources: ['book', 'Sources'], history: ['history', 'Version history'] };
+const V2_FLY = ['projects', 'sources', 'history'];
+/* sample data for the v2 navigation pass */
+const PROJECTS = [
+  { name: 'Slow Craft', color: 'var(--you)', edited: '2 min ago', docs: [{ t: 'The Case for Writing Slowly', cur: true, when: 'Now', status: 'draft' }, { t: 'On Rereading', when: 'Yesterday', status: 'revising', words: 2140, cmts: 2 }, { t: 'Notes on Attention', when: 'Nov 24', status: 'idea', words: 860 }] },
+  { name: 'Small Tools', color: 'var(--leo)', edited: 'Nov 29', docs: [{ t: 'Index Cards', when: 'Nov 29' }, { t: 'The Pencil Problem', when: 'Nov 20' }] },
+  { name: 'What to Cut', color: 'var(--ana)', edited: 'Nov 12', docs: [{ t: 'Killing the Intro', when: 'Nov 12' }, { t: 'The Cuts File', when: 'Nov 2' }, { t: 'The Mess', when: 'Oct 30' }] },
+  { name: 'Reading Aloud', color: '#7EB2F0', edited: 'Oct 8', docs: [{ t: 'The Ear Catches It', when: 'Oct 8' }] }
+];
+let curProject = 'Slow Craft';
+const projectOf = name => PROJECTS.find(p => p.name === name) || PROJECTS[0];
+// The bibliography. `au` (the short creator used in chips) is derived from `authors` ("Last, First" each).
+let SOURCES = [
+  { id: 's1', type: 'book', authors: ['Lamott, Anne'], year: 1994, title: 'Bird by Bird: Some Instructions on Writing and Life', short: 'Bird by Bird', publisher: 'Pantheon Books', place: 'New York', lang: 'eng', added: 'Nov 20, 2026' },
+  { id: 's2', type: 'book', authors: ['Zinsser, William'], year: 1976, title: 'On Writing Well', publisher: 'Harper & Row', place: 'New York', lang: 'eng', added: 'Nov 20, 2026' },
+  { id: 's3', type: 'book', authors: ['McPhee, John'], year: 2017, title: 'Draft No. 4: On the Writing Process', short: 'Draft No. 4', publisher: 'Farrar, Straus and Giroux', place: 'New York', lang: 'eng', added: 'Nov 22, 2026' },
+  { id: 's4', type: 'book', authors: ['Leffler, Yvonne'], year: 2000, title: 'Horror as pleasure: the aesthetics of horror fiction', short: 'Horror as pleasure', publisher: 'Almqvist & Wiksell International', place: 'Stockholm', pages: '302', isbn: '978-91-22-01899-5', lang: 'eng', catalog: 'LIBRIS ISBN', call: '809.9164', added: 'Aug 31, 2026' },
+  { id: 's5', type: 'article', authors: ['Jets'], title: 'How is Fear Constructed? A Narrative Approach to Social Dread in Literature', pdf: true, added: 'Aug 31, 2026' },
+  { id: 's6', type: 'article', authors: ['Ochilov', 'et al.'], title: 'Psychological terror and narrative evolution: A scoping review of horror and suspense mechanisms in literary fiction', pdf: true, added: 'Aug 31, 2026' },
+  { id: 's7', type: 'book', authors: ['King, Stephen'], year: 1981, title: 'Stephen King’s Danse macabre', short: 'Danse macabre', added: 'Aug 31, 2026' },
+  { id: 's8', type: 'thesis', authors: ['Pinheiro'], title: 'The Unheard and Unseen: The Sound and Silence in Horror Cinema', added: 'Aug 31, 2026' }
+];
+const lastName = a => a.split(',')[0].trim();
+function shortAu(s) {
+  const n = (s.authors || []).filter(a => a.trim() && a.trim() !== 'et al.');
+  if (!n.length) return 'Anon.';
+  if (n.length === 1) return lastName(n[0]) + ((s.authors || []).includes('et al.') ? ' et al.' : '');
+  return n.length === 2 ? `${lastName(n[0])} and ${lastName(n[1])}` : `${lastName(n[0])} et al.`;
+}
+SOURCES.forEach(s => { s.au = shortAu(s); });
+// the chip in the text follows Settings › Citations › Citation style
+const citeLabel = s => {
+  const st = citeStyle(), y = s.year || 'n.d.';
+  if (st === 'APA') return `${s.au}, ${y}`;
+  if (st === 'MLA') return s.au;
+  if (st === 'Chicago notes') return `${s.au}, ${(s.short || s.title || '').split(/[:.]/)[0].trim() || 'Untitled'}`;
+  return s.year ? `${s.au} ${s.year}` : s.au;
+};
+const VERSIONS = [
+  { t: 'Current version', s: 'Edited 2 minutes ago', on: true }, { t: 'Autosave', s: 'Today, 10:42' },
+  { t: 'Before cutting the intro', s: 'Yesterday, 18:05', named: true }, { t: 'Autosave', s: 'Nov 28, 21:13' },
+  { t: 'First draft', s: 'Nov 27, 09:30', named: true }
+];
+let citeMode = false, citeRange = null, replaceChip = null;
+const blockText = (a, n = 70) => { const b = a.closest(BLOCK) || a.parentElement, r = document.createRange(); r.setStartAfter(a); r.setEnd(b, b.childNodes.length); return r.toString().replace(/\s+/g, ' ').trim().slice(0, n); };
+function updateDocNav() {
+  const set = (id, n) => { const el = $(id); if (el) el.textContent = n || ''; };
+  set('#bdgComments', comments.filter(c => !c.resolved && anchorOf(c.id)).length);
+  set('#bdgBookmarks', page.querySelectorAll('.bm-a').length);
+  set('#bdgIdeas', links.filter(l => anchorOf(l.id) && !anchorOf(l.id).classList.contains('pending')).length);
+  set('#bdgSources', page.querySelectorAll('.cite').length);
+  if (flyKind && flyKind !== 'outline' && flyKind !== 'projects') fillFlyout();
+}
+function fillFlyout() {
+  let rows = [], empty = '';
+  if (flyKind === 'outline') {
+    const hs = [...page.querySelectorAll('h1,h2,h3')];
+    const cur = hs.filter(h => docY(h) <= doc.scrollTop + 140).pop() || hs[0];
+    rows = hs.map((h, i) => `<button class="frow ${h.tagName.toLowerCase()}${h === cur ? ' on' : ''}" data-i="${i}"${h.tagName !== 'H1' ? ' draggable="true" title="Drag to move this section"' : ''}><span class="ft">${esc(h.textContent.trim())}</span>${h.tagName !== 'H1' ? `<span class="grip" aria-hidden="true">${icon('dots', 13)}</span>` : ''}</button>`);  } else if (flyKind === 'bookmarks') {
+    rows = [...page.querySelectorAll('.bm-a')].map((a, i) => `<button class="frow" data-i="${i}">${icon('bookmark', 14)}<span class="ft">${esc(blockText(a))}</span></button>`);
+    empty = 'No bookmarks yet. Click left of a line, or press <kbd>Ctrl Alt B</kbd>.';
+  } else if (flyKind === 'ideas') {
+    rows = links.filter(l => anchorOf(l.id) && noteOf(l.note)).map(l => { const n = noteOf(l.note);
+      return `<button class="frow" data-link="${l.id}"><span class="sq" style="background:${noteColor(n)}"></span><span class="ft">${esc(n.title || 'Untitled')}<span class="fs">${esc(anchorText(anchorOf(l.id)))}</span></span></button>`; });
+    empty = 'No ideas linked yet. Select text, then Link idea.';
+  }
+  let foot = '';
+  if (flyKind === 'projects') {   // the open project's files (projects themselves live in the gallery)
+    rows = projectOf(curProject).docs.map(d => `<button class="frow doc${d.cur ? ' on' : ''}" data-docname="${esc(d.t)}"><span class="ft">${esc(d.t)}</span><span class="h">${d.cur ? 'Open' : esc(d.when)}</span></button>`);
+    foot = `<button class="frow" data-new="file">${icon('plus', 14)}<span class="ft">New file</span></button><button class="frow" data-new="open">${icon('download', 14)}<span class="ft">Import…</span></button>`;
+  } else if (flyKind === 'sources') {
+    // Citing picks from the whole bibliography; otherwise this lists what this file cites.
+    const nCited = s => page.querySelectorAll(`.cite[data-src="${s.id}"]`).length;
+    rows = (citeMode ? SOURCES : SOURCES.filter(nCited)).map(s => { const n = nCited(s);
+      return `<button class="frow" data-src="${s.id}"><span class="ft">${esc(citeLabel(s))}<span class="fs">${esc(s.short || s.title || 'Untitled')}</span></span><span class="h">${citeMode ? 'Insert' : n > 1 ? n + '×' : ''}</span></button>`; });
+    empty = 'Nothing cited yet. Select text, then Cite.';
+    foot = citeMode ? `<button class="frow" data-new="source">${icon('plus', 14)}<span class="ft">Add source</span></button><span class="fsel">from Bibliography</span>`
+      : `<button class="frow" data-new="bib">${icon('research', 14)}<span class="ft">Open bibliography</span></button>`;
+  } else if (flyKind === 'history') {
+    // newest first, grouped by day; each row opens Compare (that version → the current text)
+    // two lines per row: name, then time · words; a dot says what kind (current, named, automatic)
+    const list = versionsOf(curFileId()), txt = (t, m) => `<span class="ft"><span class="vt">${t}</span><span class="vm">${m}</span></span>`;
+    rows = [`<button class="frow vcur" data-ver="cur" title="Compare with the last saved version"><span class="vdot"></span>${txt('Current text', `Now · ${fmt(htmlWords(page.innerHTML))} words`)}</button>`];
+    let day = '';
+    [...list].reverse().forEach((v, k, arr) => {
+      const d = dayLabel(v.at); if (d !== day) { rows.push(`<div class="fday">${d}</div>`); day = d; }
+      const w = htmlWords(v.html), prev = arr[k + 1], dw = prev ? w - htmlWords(prev.html) : 0;
+      rows.push(`<button class="frow ver${v.name ? ' named' : ''}" data-ver="${v.id}" title="Compare with the current text"><span class="vdot"></span>${txt(v.name ? esc(v.name) : 'Autosave', `${clock(v.at)} · ${fmt(w)} words`)}${dw ? `<span class="vd ${dw > 0 ? 'up' : 'dn'}">${dw > 0 ? '+' : '−'}${fmt(Math.abs(dw))}</span>` : ''}</button>`);
+    });
+    if (!list.length) rows.push('<div class="fempty">No saved versions yet. They’re taken as you work, or save one now.</div>');
+    foot = `<button class="frow" data-new="version">${icon('plus', 14)}<span class="ft">Save version</span></button><button class="frow" data-new="compare">${icon('columns', 14)}<span class="ft">Compare…</span></button>`;
+  }
+  const [ic, label] = FLY[flyKind];
+  const counted = ['bookmarks', 'ideas', 'sources'].includes(flyKind);
+  flyout.classList.toggle('hist', flyKind === 'history');
+  flyout.innerHTML = `<div class="fhead">${icon(ic, 15)}<span>${flyKind === 'sources' && citeMode ? 'Insert citation' : flyKind === 'projects' ? esc(curProject) : label}</span>${counted ? `<span class="count">${rows.length}</span>` : ''}</div>
+    <div class="flist">${rows.join('') || `<div class="fempty">${empty}</div>`}</div>${foot ? `<div class="ffoot">${foot}</div>` : ''}`;
+}
+function openFly(kind, btn, below) {
+  if (!board.hidden) closeBoard();
+  if (!bib.hidden) closeBib();
+  if (!stats.hidden) closeStats();
+  flyKind = kind; fillFlyout();
+  document.querySelectorAll('.rail [data-doc][aria-expanded]').forEach(b => b.setAttribute('aria-expanded', String(b === btn)));
+  $('#crumbBtn').classList.toggle('open', !!below);
+  const ar = app.getBoundingClientRect(), br = (below || btn).getBoundingClientRect();
+  flyout.hidden = false;
+  if (below) { flyout.style.left = (br.left - ar.left) + 'px'; flyout.style.setProperty('--y', (br.bottom - ar.top + 6) + 'px'); return; }
+  flyout.style.left = '';
+  flyout.style.setProperty('--y', Math.max(12, Math.min(br.top - ar.top - 8, ar.height - flyout.offsetHeight - 12)) + 'px');
+}
+function closeFly() { flyKind = null; citeMode = false; replaceChip = null; flyout.hidden = true; $('#crumbBtn').classList.remove('open'); document.querySelectorAll('.rail [data-doc][aria-expanded]').forEach(b => b.setAttribute('aria-expanded', 'false')); }
+const goTo = (el, off = 24) => doc.scrollTo({ top: docY(el) - off, behavior: window.matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+document.querySelector('.rail').addEventListener('click', e => {
+  const b = e.target.closest('[data-doc]'); if (!b) return;
+  const k = b.dataset.doc;
+  if (V2_FLY.includes(k) && !isV2()) return;            // v1: History was a tooltip only
+  if (FLY[k]) { flyKind === k && !citeMode ? closeFly() : (closeFly(), openFly(k, b)); return; }
+  closeFly();
+  if (k === 'comments') {
+    if (!board.hidden) closeBoard();
+    const show = app.classList.toggle('no-comments') === false;
+    b.setAttribute('aria-pressed', String(show));
+    layout(); drawSbarMarks();
+  }
+});
+flyout.addEventListener('click', e => {
+  const r = e.target.closest('.frow'); if (!r) return;
+  if (handleV2Row(r)) return;
+  if (flyKind === 'outline') goTo(page.querySelectorAll('h1,h2,h3')[+r.dataset.i]);
+  else if (flyKind === 'bookmarks') doc.scrollTo({ top: anchorY(page.querySelectorAll('.bm-a')[+r.dataset.i]) - doc.clientHeight / 3, behavior: 'smooth' });
+  else if (flyKind === 'ideas') { const id = r.dataset.link; selected = id; render(); goTo(anchorOf(id), doc.clientHeight / 3); }
+  closeFly();
+});
+document.addEventListener('mousedown', e => { if (flyKind && !e.target.closest('#flyout') && !e.target.closest('[data-doc][aria-expanded],[data-fly]') && !(ctxT?.kind === 'ver' && e.target.closest('#ctx'))) closeFly(); });
+/* Outline: drag a heading to move its whole section (the heading and everything up to the next heading of the same or higher level).
+   Alt Shift ↑ / ↓ in the text moves the section you're in. */
+const lvl = h => +h.tagName[1];
+function sectionOf(h) {
+  const nodes = [h]; let n = h.nextElementSibling;
+  while (n && !(/^H[1-3]$/.test(n.tagName) && lvl(n) <= lvl(h))) { nodes.push(n); n = n.nextElementSibling; }
+  return nodes;
+}
+function moveSection(h, beforeEl) {   // beforeEl null = to the end
+  if (!h || h.parentNode !== page) return false;
+  const nodes = sectionOf(h); if (beforeEl && nodes.includes(beforeEl)) return false;
+  const back = nodes[nodes.length - 1].nextElementSibling;
+  const place = (ref) => nodes.forEach(n => ref ? page.insertBefore(n, ref) : page.append(n));
+  place(beforeEl);
+  render(); updateDocNav(); onEdit(); if (flyKind === 'outline') fillFlyout();
+  toast(`Moved “${h.textContent.trim().slice(0, 40)}”`, () => { place(back && back.isConnected ? back : null); render(); updateDocNav(); onEdit(); if (flyKind === 'outline') fillFlyout(); });
+  return true;
+}
+let dragHead = null;
+flyout.addEventListener('dragstart', e => {
+  const r = e.target.closest('.frow[draggable]'); if (!r || flyKind !== 'outline') return;
+  dragHead = page.querySelectorAll('h1,h2,h3')[+r.dataset.i]; r.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragHead.textContent);
+});
+flyout.addEventListener('dragover', e => {
+  if (!dragHead) return; const r = e.target.closest('.frow[data-i]'); if (!r) return;
+  e.preventDefault(); const after = e.clientY > r.getBoundingClientRect().top + r.offsetHeight / 2;
+  flyout.querySelectorAll('.dropb,.dropa').forEach(x => x.classList.remove('dropb', 'dropa')); r.classList.add(after ? 'dropa' : 'dropb');
+});
+flyout.addEventListener('dragleave', e => { if (!flyout.contains(e.relatedTarget)) flyout.querySelectorAll('.dropb,.dropa').forEach(x => x.classList.remove('dropb', 'dropa')); });
+flyout.addEventListener('drop', e => {
+  if (!dragHead) return; e.preventDefault();
+  const r = flyout.querySelector('.dropb,.dropa'); flyout.querySelectorAll('.dropb,.dropa').forEach(x => x.classList.remove('dropb', 'dropa'));
+  if (!r) return;
+  const hs = [...page.querySelectorAll('h1,h2,h3')], t = hs[+r.dataset.i];
+  // dropping "after" a heading means after that heading's whole section
+  let before = r.classList.contains('dropa') ? (sectionOf(t).at(-1).nextElementSibling) : t;
+  if (t.tagName === 'H1' && !r.classList.contains('dropa')) return;   // nothing goes above the title
+  if (t.tagName === 'H1') before = hs[1] && hs[1] !== dragHead ? hs[1] : (sectionOf(dragHead).at(-1).nextElementSibling || null);
+  moveSection(dragHead, before);
+});
+flyout.addEventListener('dragend', () => { dragHead = null; flyout.querySelectorAll('.dragging').forEach(x => x.classList.remove('dragging')); });
+document.addEventListener('keydown', e => {
+  if (!(e.altKey && e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) || document.activeElement !== page) return;
+  const r = caretRange(); let b = r && topBlock(r.startContainer); if (!b) return;
+  while (b && !/^H[23]$/.test(b.tagName)) b = b.previousElementSibling;   // the heading of the section you're in
+  if (!b) return; e.preventDefault();
+  const L = lvl(b), sibs = [...page.querySelectorAll('h1,h2,h3')].filter(h => lvl(h) <= L && h !== b);
+  if (e.key === 'ArrowUp') { const prev = sibs.filter(h => h.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).pop(); if (prev && prev.tagName !== 'H1' && lvl(prev) === L) moveSection(b, prev); }
+  else { const next = sibs.find(h => b.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING); if (next && lvl(next) === L) moveSection(b, sectionOf(next).at(-1).nextElementSibling); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && flyKind) { e.stopImmediatePropagation(); closeFly(); } });
+
+/* ---------- line bookmarks ---------- */
+// A bookmark is a zero-width anchor (<i class="bm-a">) at the start of a line, so it travels with
+// the text. The gutter icon is drawn from the anchor's position: 30px left of the text column.
+const bmMarks = $('#bmMarks'), bmGhost = $('#bmGhost');
+bmGhost.insertAdjacentHTML('afterbegin', icon('bookmark', 16));
+const BM_GAP = 30;
+const toDocY = cy => cy - doc.getBoundingClientRect().top + doc.scrollTop;
+const textLeftClient = () => page.getBoundingClientRect().left + parseFloat(getComputedStyle(page).paddingLeft);
+// The line is the one holding the first character after the anchor. The anchor's own box is
+// unreliable: a zero-width box at a wrap point can sit at the end of the previous line.
+function anchorY(a) {
+  const w = document.createTreeWalker(a.parentElement.closest(BLOCK) || page, NodeFilter.SHOW_TEXT);
+  w.currentNode = a;
+  let n; while ((n = w.nextNode()) && !n.data.trim());
+  if (n) {
+    let i = 0; while (/\s/.test(n.data[i])) i++;
+    const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1);
+    const rc = r.getClientRects()[0];
+    if (rc) return toDocY((rc.top + rc.bottom) / 2);
+  }
+  return toDocY(a.getBoundingClientRect().top) - .4167 * parseFloat(getComputedStyle(a.parentElement).fontSize);
+}
+function lineAt(cy) {
+  let pt = caretAt(textLeftClient() + 1, cy);
+  if (pt && pt[0].nodeType === 1) {                 // e.g. the start of a comment span: use its first real character
+    const el = pt[0], start = el.childNodes[pt[1]] || el;
+    const w = document.createTreeWalker(el.closest(BLOCK) || el, NodeFilter.SHOW_TEXT);
+    w.currentNode = start; let n = start.nodeType === 3 ? start : w.nextNode();
+    while (n && !n.data.trim()) n = w.nextNode();
+    pt = n ? [n, n.data.search(/\S/)] : null;
+  }
+  if (!pt || pt[0].nodeType !== 3) return null;
+  const el = pt[0].parentElement;
+  if (!page.contains(el) || !el.closest(BLOCK) || el.closest('.meta')) return null;
+  const [n, o] = pt, r = document.createRange();
+  if (o < n.length) { r.setStart(n, o); r.setEnd(n, o + 1); } else if (o > 0) { r.setStart(n, o - 1); r.setEnd(n, o); } else return null;
+  const rs = r.getClientRects(), rect = rs[rs.length - 1];
+  if (!rect || cy < rect.top - 8 || cy > rect.bottom + 8) return null;
+  return { pt, y: toDocY((rect.top + rect.bottom) / 2) };
+}
+const bmOnLine = y => [...page.querySelectorAll('.bm-a')].find(a => Math.abs(anchorY(a) - y) < 6);
+function drawBookmarks() {
+  const x = textLeftClient() - doc.getBoundingClientRect().left - BM_GAP;
+  bmMarks.innerHTML = [...page.querySelectorAll('.bm-a')].map((a, i) => {
+    a.dataset.bm = 'b' + i;
+    return `<button class="bm set" tabindex="-1" data-bm="b${i}" style="left:${x}px;top:${anchorY(a)}px">${icon('bookmark', 16)}<span class="tip">Remove bookmark</span></button>`;
+  }).join('');
+  bmGhost.style.left = x + 'px';
+}
+function addBookmark([n, o]) {
+  if (!n.isConnected) return;
+  const a = document.createElement('i'); a.className = 'bm-a'; a.contentEditable = 'false';
+  const r = document.createRange(); r.setStart(n, o); r.collapse(true); r.insertNode(a);
+  drawSbarMarks();
+}
+function removeBookmark(a) { const p = a.parentNode; a.remove(); p.normalize(); drawSbarMarks(); }
+const hideGhost = () => { bmGhost.classList.remove('on', 'near'); bmGhost._pt = null; };
+doc.addEventListener('mousemove', e => {
+  if (e.buttons || mkDrag) return hideGhost();
+  const tl = textLeftClient(), pr = page.getBoundingClientRect();
+  if (e.clientX < tl - 50 || e.clientX > pr.right) return hideGhost();
+  const L = lineAt(e.clientY);
+  if (!L || bmOnLine(L.y)) return hideGhost();
+  bmGhost._pt = L.pt; bmGhost.style.top = L.y + 'px';
+  bmGhost.classList.add('on'); bmGhost.classList.toggle('near', e.clientX < tl);
+});
+doc.addEventListener('mouseleave', hideGhost);
+page.addEventListener('keydown', hideGhost);
+document.getElementById('bmLayer').addEventListener('mousedown', e => e.preventDefault());   // keep the caret where it was
+document.getElementById('bmLayer').addEventListener('click', e => {
+  const b = e.target.closest('.bm'); if (!b) return;
+  if (b === bmGhost) { if (bmGhost._pt) addBookmark(bmGhost._pt); hideGhost(); }
+  else { const a = page.querySelector(`.bm-a[data-bm="${b.dataset.bm}"]`); if (a) removeBookmark(a); }
+});
+// Ctrl+Alt+B toggles a bookmark on the caret's line
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey && e.altKey && e.key.toLowerCase() === 'b')) return;
+  const s = window.getSelection(); if (!s.rangeCount || !page.contains(s.focusNode)) return;
+  e.preventDefault();
+  const rc = s.getRangeAt(0).getClientRects()[0]; if (!rc) return;
+  const L = lineAt((rc.top + rc.bottom) / 2); if (!L) return;
+  const ex = bmOnLine(L.y); ex ? removeBookmark(ex) : addBookmark(L.pt);
+});
+
+/* ---------- essay rail (custom scrollbar) ---------- */
+const sbar = $('#sbar'), sbThumb = $('#sbThumb'), sbMarks = $('#sbMarks');
+let sbTimer, drag = null;
+const docY = el => el.getBoundingClientRect().top - doc.getBoundingClientRect().top + doc.scrollTop;
+function updateSbar() {
+  const H = sbar.clientHeight, sh = doc.scrollHeight, ch = doc.clientHeight;
+  sbar.hidden = sh <= ch + 1;
+  if (sbar.hidden) return;
+  const th = Math.max(24, ch / sh * H);
+  sbThumb.style.height = th + 'px';
+  sbThumb.style.top = (doc.scrollTop / (sh - ch)) * (H - th) + 'px';
+}
+function drawSbarMarks() {
+  const H = sbar.clientHeight, sh = doc.scrollHeight;
+  const ticks = [...page.querySelectorAll('h2,h3')].map(h =>
+    `<button class="sb-tick ${h.tagName.toLowerCase()}" tabindex="-1" data-y="${docY(h)}" title="${esc(h.textContent.trim())}" style="top:${docY(h) / sh * H}px"></button>`);
+  const dots = comments.filter(c => !c.resolved && anchorOf(c.id)).map(c =>
+    `<button class="sb-dot" tabindex="-1" data-id="${c.id}" title="${PEOPLE[c.author].name}: ${esc(c.body.slice(0, 60))}" style="--c:${PEOPLE[c.author].color};top:${docY(anchorOf(c.id)) / sh * H}px"></button>`);
+  const bms = [...page.querySelectorAll('.bm-a')].map(a =>
+    `<button class="sb-bm" tabindex="-1" data-y="${anchorY(a)}" title="Bookmark" style="top:${anchorY(a) / sh * H}px">${icon('bookmark', 10)}</button>`);
+  sbMarks.innerHTML = ticks.join('') + dots.join('') + bms.join('');
+  drawBookmarks();
+  updateDocNav();
+  updateSbar();
+}
+function pokeSbar() { sbar.classList.add('active'); clearTimeout(sbTimer); sbTimer = setTimeout(() => { if (!drag) sbar.classList.remove('active'); }, 900); }
+sbThumb.addEventListener('pointerdown', e => {
+  e.preventDefault(); e.stopPropagation();
+  drag = { y: e.clientY, top: doc.scrollTop };
+  sbThumb.classList.add('drag'); sbThumb.setPointerCapture(e.pointerId);
+});
+sbThumb.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const H = sbar.clientHeight, th = sbThumb.offsetHeight, range = doc.scrollHeight - doc.clientHeight;
+  doc.scrollTop = drag.top + (e.clientY - drag.y) * range / (H - th);
+});
+const endDrag = () => { if (!drag) return; drag = null; sbThumb.classList.remove('drag'); pokeSbar(); };
+sbThumb.addEventListener('pointerup', endDrag);
+sbThumb.addEventListener('pointercancel', endDrag);
+sbar.addEventListener('pointerdown', e => {
+  if (e.target === sbThumb) return;
+  const smooth = window.matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth';
+  const t = e.target.closest('.sb-tick,.sb-dot,.sb-bm');
+  if (t && t.classList.contains('sb-dot')) {
+    const c = comments.find(x => x.id === t.dataset.id);
+    doc.scrollTo({ top: docY(anchorOf(t.dataset.id)) - doc.clientHeight / 3, behavior: smooth });
+    if (c) { selected = c.id; render(); }
+    return;
+  }
+  const top = t ? +t.dataset.y - (t.classList.contains('sb-bm') ? doc.clientHeight / 3 : 24) : (e.clientY - sbar.getBoundingClientRect().top) / sbar.clientHeight * doc.scrollHeight - doc.clientHeight / 2;
+  doc.scrollTo({ top, behavior: smooth });
+});
+
+doc.addEventListener('scroll', () => { layout(); updateSbar(); pokeSbar(); selmenu.hidden = true; if (!typing) showTrail(); }, { passive: true });
+page.addEventListener('input', () => {
+  onEdit();
+  typing = true;
+  if (trailState !== 'hidden') setTrail('typing');
+  clearTimeout(hideTimer); clearTimeout(pauseTimer);
+  pauseTimer = setTimeout(() => { typing = false; showTrail(); }, 1500);
+  layout();
+  list.querySelectorAll('.thread[data-id]').forEach(th => {
+    const c = comments.find(x => x.id === th.dataset.id); if (!c || c.resolved) return;
+    const ob = th.querySelector('.orig[data-act]'); if (!ob) return;
+    const changed = anchorText(anchorOf(c.id)) !== c.original;
+    if (changed !== !!ob.querySelector('.cdot,.chg')) { ob.outerHTML = origBlock(c); layout(); }
+  });
+});
+
+/* =====================================================================
+   v2: navigation pass. Header with the file menu, find & replace, command palette,
+   projects, sources, version history, save as / export, focus mode, word goal.
+   Actions that would touch files only show a toast here.
+   ===================================================================== */
+const isV2 = () => document.body.classList.contains('v2');
+const isV3 = () => document.body.classList.contains('v3');
+const toastEl = $('#toast'), modal = $('#modal');
+let toastT;
+// toast(msg) informs; toast(msg, fn) also offers Undo: it stays 6s, and Ctrl Z while it shows does the same as the button
+let toastUndo = null;
+function toast(msg, undo) {
+  toastEl.textContent = msg; toastUndo = undo || null;
+  if (undo) { const b = document.createElement('button'); b.className = 'tundo'; b.textContent = 'Undo'; toastEl.append(b); }
+  toastEl.classList.toggle('act', !!undo); toastEl.classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(hideToast, undo ? 6000 : 2400);
+}
+function hideToast() { toastEl.classList.remove('on'); toastUndo = null; }
+function runUndo() { const f = toastUndo; if (!f) return false; hideToast(); f(); return true; }
+toastEl.addEventListener('mousedown', e => e.preventDefault());   // keep the caret where it was
+toastEl.addEventListener('click', e => { if (e.target.closest('.tundo')) runUndo(); });
+document.addEventListener('keydown', e => {
+  if (!toastUndo || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'z') return;
+  if (document.activeElement === page) return;   // typing in the page: Ctrl Z stays the text's own undo
+  e.preventDefault(); runUndo();
+}, true);
+// Sharing: everyone on the file shows as a face stack in the comments footer; Invite opens a small share card above it
+// perm: owner / edit / comment / view; pending: invited but not joined yet
+const SHARE = [{ k: 'you', perm: 'owner' }, { k: 'ana', perm: 'edit' }, { k: 'leo', perm: 'comment' }];
+const PERMS = { edit: ['Can edit', 'Change the text, comment and add notes'], comment: ['Can comment', 'Read and comment, not change the text'] };
+const escH = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const sharePerson = s => s.p ? s.p : s.k ? PEOPLE[s.k] : s.fid ? FRIEND_BY[s.fid] : { name: s.mail, ini: s.mail[0].toUpperCase(), color: 'var(--thread)' };
+// Steam version: friends come from the Steam friends list (Steamworks), sorted online first
+const FRIENDS = [
+  { id: 'mira', name: 'Mira Okafor', st: 'online', note: 'In Writing Editor', color: '#7EB2F0' },
+  { id: 'jonas', name: 'Jonas Berg', st: 'online', note: 'Online', color: '#E6D27C' },
+  { id: 'priya', name: 'Priya Nair', st: 'away', note: 'Away', color: '#F0A27E' },
+  { id: 'tom', name: 'Tom Reyes', st: 'offline', note: 'Last online 2 h ago', color: '#7DD3A8' },
+  { id: 'sun', name: 'Sun Park', st: 'offline', note: 'Last online 3 days ago', color: '#BFA3FF' }
+].map(f => ({ ...f, ini: f.name[0] }));
+const FRIEND_BY = Object.fromEntries(FRIENDS.map(f => [f.id, f]));
+let INVITE_MODE = 'steam', sfQ = '';
+const newRoomCode = () => { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 6; i++) s += A[Math.floor(Math.random() * A.length)]; return s.slice(0, 3) + '-' + s.slice(3); };
+let ROOM = newRoomCode();
+function drawFriends() {
+  const invited = new Set(SHARE.filter(s => s.fid).map(s => s.fid));
+  const list = FRIENDS.filter(f => !sfQ || f.name.toLowerCase().includes(sfQ));
+  const row = f => `<div class="sf${f.st === 'offline' ? ' off' : ''}"><span class="av" data-st="${f.st}" style="background:${f.color}">${f.ini}</span>
+    <span class="who"><b>${escH(f.name)}</b><span class="${f.note === 'In Writing Editor' ? 'inapp' : ''}">${f.note}</span></span>
+    ${invited.has(f.id) ? `<button class="sfinv done" disabled>${icon('check', 13)}Invited</button>` : `<button class="sfinv" data-fid="${f.id}">Invite</button>`}</div>`;
+  const on = list.filter(f => f.st !== 'offline'), off = list.filter(f => f.st === 'offline');
+  $('#sfl').innerHTML = !list.length ? `<div class="sfnone">No friends match “${escH(sfQ)}”</div>`
+    : (on.length ? `<div class="shsub">Online · ${on.length}</div>${on.map(row).join('')}` : '')
+    + (off.length ? `<div class="shsub">Offline · ${off.length}</div>${off.map(row).join('')}` : '');
+  drawRoom();
+}
+// the room code stays masked until revealed (safe while streaming); copying works without revealing; it re-masks when the card closes
+let roomShown = false;
+function drawRoom() {
+  const c = $('#rcode'), b = $('#rcShow');
+  b.hidden = SET?.maskCode === false;   // Settings › Sharing can turn masking off: then the code always shows and the eye goes away
+  if (b.hidden) { c.textContent = ROOM; c.classList.remove('masked'); return; }
+  c.textContent = roomShown ? ROOM : '•••-•••'; c.classList.toggle('masked', !roomShown);
+  b.innerHTML = icon(roomShown ? 'eyeoff' : 'eye', 14); b.setAttribute('aria-pressed', String(roomShown));
+  b.title = roomShown ? 'Hide' : 'Reveal'; b.setAttribute('aria-label', roomShown ? 'Hide room code' : 'Reveal room code');
+}
+function drawPeople() {
+  // the face stack shows the other people on the file (not you); three discs at most, the rest fold into "+N"
+  const others = SHARE.filter(s => s.k !== 'you'), shown = others.length > 3 ? 2 : 3;
+  $('#people').innerHTML = others.slice(0, shown).map(s => { const p = sharePerson(s); return `<span style="background:${p.color}" title="${escH(p.name)}">${escH(p.ini)}</span>`; }).join('')
+    + (others.length > shown ? `<span class="pmore" title="${others.slice(shown).map(s => escH(sharePerson(s).name)).join(', ')}">+${others.length - shown}</span>` : '');
+  $('#people').hidden = !others.length;
+  const rows = SHARE.map((s, i) => { const p = sharePerson(s), own = s.perm === 'owner';
+    return `<div class="shp${shMenuFor === s ? ' on' : ''}" data-si="${i}"><span class="av" style="background:${p.color}">${escH(p.ini)}</span>
+      <span class="nm">${escH(p.name)}${s.pending ? '<i class="pend">Invited</i>' : ''}</span>
+      ${own ? '<span class="rl">Owner</span>' : !canDo('owner') ? `<span class="rl">${PERMS[s.perm][0]}</span>` : `<button class="shrole" data-si="${i}" aria-haspopup="menu" aria-expanded="${shMenuFor === s}" title="Change what ${escH(p.name.split(' ')[0])} can do">${PERMS[s.perm][0]}${icon('chevron', 12)}</button>`}</div>`; }).join('');
+  $('#shlist').innerHTML = rows; $('#shlistS').innerHTML = rows;
+}
+/* ---------- per-person permissions: Can edit / Can comment, or remove from the file ---------- */
+var shMenuFor = null;   // var: drawPeople can run before this line
+const shmenu = document.createElement('div'); shmenu.className = 'menu shmenu'; shmenu.setAttribute('role', 'menu'); shmenu.hidden = true;
+function openShareMenu(s, x, y) {
+  const pop = sharepopS.hidden ? sharepopE : sharepopS, p = sharePerson(s), first = p.name.split(' ')[0];
+  shMenuFor = s; drawPeople();
+  shmenu.innerHTML = `<div class="ctxh">${escH(p.name)}${s.pending ? ' · invited' : ''}</div>
+    ${Object.entries(PERMS).map(([k, [l, d]]) => `<button class="mi perm" role="menuitemradio" aria-checked="${s.perm === k}" data-perm="${k}"><span class="pl"><b>${l}</b><span>${d}</span></span>${s.perm === k ? icon('check', 14) : ''}</button>`).join('')}
+    <div class="msep"></div>
+    <button class="mi danger" role="menuitem" data-shrm>${icon(s.pending ? 'x' : 'userminus', 14)}<span class="l">${s.pending ? 'Cancel invite' : `Remove ${escH(first)} from this file`}</span></button>`;
+  pop.append(shmenu); shmenu.hidden = false;
+  const pr = pop.getBoundingClientRect(), w = shmenu.offsetWidth, h = shmenu.offsetHeight;
+  shmenu.style.left = Math.max(8, Math.min(x - pr.left - w + 8, pr.width - w - 8)) + 'px';
+  shmenu.style.top = Math.max(8, y - pr.top - h - 6) + 'px';   // opens upward: the room code sits below
+  shmenu.querySelector('.mi')?.focus();
+}
+function closeShareMenu() { if (shmenu.hidden) return; shmenu.hidden = true; shMenuFor = null; drawPeople(); }
+function setPerm(s, perm) {
+  const old = s.perm; closeShareMenu(); if (old === perm) return;
+  s.perm = perm; drawPeople();
+  const nm = sharePerson(s).name.split(' ')[0];
+  toast(`${nm} ${perm === 'edit' ? 'can now edit' : 'can now comment'}`, () => { s.perm = old; drawPeople(); });
+}
+function removeShare(s) {
+  const i = SHARE.indexOf(s); if (i < 0) return; closeShareMenu();
+  SHARE.splice(i, 1); drawPeople(); if (!sharepopS.hidden) drawFriends();
+  const nm = sharePerson(s).name.split(' ')[0];
+  toast(s.pending ? `Invite to ${nm} cancelled` : `${nm} was removed from this file`, () => { SHARE.splice(Math.min(i, SHARE.length), 0, s); drawPeople(); if (!sharepopS.hidden) drawFriends(); });
+}
+['#shlist', '#shlistS'].forEach(sel => {
+  const el = $(sel);
+  el.addEventListener('click', e => {
+    const b = e.target.closest('.shrole'); if (!b) return;
+    const s = SHARE[+b.dataset.si]; if (shMenuFor === s) { closeShareMenu(); return; }
+    const r = b.getBoundingClientRect(); openShareMenu(s, r.right, r.top);
+  });
+  el.addEventListener('contextmenu', e => {
+    const row = e.target.closest('.shp[data-si]'); if (!row) return; const s = SHARE[+row.dataset.si];
+    e.preventDefault(); if (s.perm === 'owner' || !canDo('owner')) return; openShareMenu(s, e.clientX + 8, e.clientY);
+  });
+  el.addEventListener('scroll', closeShareMenu);
+});
+shmenu.addEventListener('click', e => {
+  const s = shMenuFor; if (!s) return;
+  const pb = e.target.closest('[data-perm]'); if (pb) { setPerm(s, pb.dataset.perm); return; }
+  if (e.target.closest('[data-shrm]')) removeShare(s);
+});
+shmenu.addEventListener('keydown', e => {
+  const items = [...shmenu.querySelectorAll('.mi')], i = items.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeShareMenu(); }
+});
+document.addEventListener('mousedown', e => { if (!shmenu.hidden && !shmenu.contains(e.target) && !e.target.closest('.shrole')) closeShareMenu(); });
+const sharepopE = $('#sharepop'), sharepopS = $('#sharepopS'), shareBtn = $('#shareBtn');
+const sharepop = { get hidden() { return sharepopE.hidden && sharepopS.hidden; } };
+function toggleShare(open = sharepop.hidden) {
+  const pop = INVITE_MODE === 'steam' ? sharepopS : sharepopE;
+  sharepopE.hidden = sharepopS.hidden = true; pop.hidden = !open; shareBtn.setAttribute('aria-expanded', String(open));
+  shmenu.hidden = true; shMenuFor = null;
+  if (!open) return;
+  drawPeople();
+  if (pop === sharepopS) { sfQ = ''; roomShown = false; $('#sfq').value = ''; drawFriends(); $('#sfq').focus(); }
+  else { $('#shmail').value = ''; $('#shmail').focus(); }
+}
+shareBtn.addEventListener('click', () => toggleShare());
+$('#people').addEventListener('click', () => toggleShare());
+document.addEventListener('mousedown', e => { if (!sharepop.hidden && !e.target.closest('.sharepop,#shareBtn,#people')) toggleShare(false); });
+[sharepopE, sharepopS].forEach(p => p.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); toggleShare(false); shareBtn.focus(); } }));
+$('#sfq').addEventListener('input', e => { sfQ = e.target.value.trim().toLowerCase(); drawFriends(); });
+$('#sfl').addEventListener('click', e => {
+  const b = e.target.closest('.sfinv[data-fid]'); if (!b) return;
+  const f = FRIEND_BY[b.dataset.fid];
+  SHARE.push({ fid: f.id, perm: invitePerm(), pending: true }); drawPeople(); drawFriends();
+  toast(`Invite sent to ${f.name.split(' ')[0]} on Steam`);
+});
+$('#rcCopy').addEventListener('click', () => { try { navigator.clipboard.writeText(ROOM); } catch (err) {} toast('Room code copied'); });
+$('#rcNew').addEventListener('click', () => { ROOM = newRoomCode(); drawRoom(); toast('New room code · the old one no longer works'); });
+$('#rcShow').addEventListener('click', () => { roomShown = !roomShown; drawRoom(); });
+
+// Join with code: the other half of room codes. Opens the shared file as a new project + tab.
+function openJoin() {
+  closeFly(); toggleFileMenu(false); sharepopE.hidden = sharepopS.hidden = true;
+  modal.innerHTML = `<div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-label="Join with code">
+    <h3>Join with code</h3>
+    <p class="dsub">Enter the room code a friend shared with you. You'll be able to read and comment.</p>
+    <input class="codein" id="joinCode" placeholder="ABC-123" maxlength="7" autocomplete="off" spellcheck="false" aria-label="Room code">
+    <div class="cerr" id="joinErr" role="alert"></div>
+    <div class="dact"><button class="cancel" data-close>Cancel</button><button class="post" id="joinGo" disabled>Join</button></div>
+  </div></div>`;
+  $('#joinCode').focus();
+}
+const JOINED = { name: 'Field Notes', color: '#7EB2F0', edited: 'Shared by Mira', docs: [{ t: 'Field Notes', when: 'Shared by Mira' }] };
+function doJoin() {
+  const inp = $('#joinCode'), code = inp.value;
+  if (code.length < 7) return;
+  if (code === ROOM) { inp.classList.add('bad'); $('#joinErr').textContent = 'That’s the code for your own file.'; return; }
+  const go = $('#joinGo'); go.disabled = true; go.textContent = 'Joining…';
+  setTimeout(() => {
+    closeModal();
+    if (!PROJECTS.some(p => p.name === JOINED.name)) PROJECTS.unshift({ ...JOINED });
+    if (app.classList.contains('at-gallery')) renderGallery();
+    openProject(JOINED.name);
+    toast('Joined Mira’s room · Field Notes');
+  }, 700);
+}
+modal.addEventListener('input', e => {
+  if (e.target.id !== 'joinCode') return;
+  const raw = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  e.target.value = raw.length > 3 ? raw.slice(0, 3) + '-' + raw.slice(3) : raw;
+  e.target.classList.remove('bad'); $('#joinErr').textContent = '';
+  $('#joinGo').disabled = raw.length < 6;
+});
+modal.addEventListener('keydown', e => { if (e.target.id === 'joinCode' && e.key === 'Enter') { e.preventDefault(); doJoin(); } });
+modal.addEventListener('click', e => { if (e.target.closest('#joinGo')) doJoin(); });
+$('#gJoin').addEventListener('click', openJoin);
+$('.gmain').addEventListener('scroll', e => e.target.classList.toggle('scrolled', e.target.scrollTop > 2), { passive: true });
+$('#bgrid').addEventListener('scroll', e => $('#board .bhead').classList.toggle('scrolled', e.target.scrollTop > 2), { passive: true });
+
+// The other end of a room code: the owner is asked before anyone gets in
+const JOINERS = {
+  friend: { name: 'Leo Tanaka', short: 'Leo', ini: 'L', color: '#4FD1C5', friend: true, note: 'Steam friend · Online' },
+  stranger: { name: 'leo_writes', short: 'leo_writes', ini: 'L', friend: false, note: 'Not on your Steam friends list' }
+};
+let jreqWho = null;
+function showJoinRequest(kind) {
+  // Settings › Sharing › "Steam friends only": someone not on your friends list never gets to ask
+  if (SET.joinFrom === 'Steam friends only' && !JOINERS[kind].friend) {
+    toast('Someone not on your Steam friends list tried your room code. Only friends can ask to join (Settings › Sharing).');
+    return;
+  }
+  const p = jreqWho = JOINERS[kind], el = $('#jreq');
+  el.className = 'jreq ' + (p.friend ? 'friend' : 'stranger');
+  el.innerHTML = `<div class="jtop">
+      <span class="av jav"${p.friend ? ` data-st="online" style="background:${p.color}"` : ''}>${p.friend ? p.ini : icon('person', 16)}</span>
+      <div class="jtx"><b>${escH(p.short)} wants to join you</b><span>${p.note}</span></div>
+    </div>
+    ${p.friend ? '' : '<div class="jwarn">They used your room code. Didn’t share it? <button data-j="newcode">Make a new code</button></div>'}
+    <div class="jact"><button class="cancel" data-j="no">Decline</button><button class="${p.friend ? 'post' : 'jbtn'}" data-j="yes">Let in</button></div>`;
+  el.hidden = false; el.style.animation = 'none'; el.offsetHeight; el.style.animation = '';
+  el.querySelector('[data-j="yes"]').focus({ preventScroll: true });
+}
+$('#jreq').addEventListener('click', e => {
+  const b = e.target.closest('[data-j]'); if (!b || !jreqWho) return;
+  const p = jreqWho; $('#jreq').hidden = true; jreqWho = null;
+  if (b.dataset.j === 'yes') {
+    if (!SHARE.some(s => s.p && s.p.name === p.name)) SHARE.push({ p: { name: p.name, ini: p.ini, color: p.friend ? p.color : 'var(--thread)' }, perm: 'comment' });
+    drawPeople(); toast(`${p.short} joined · they can read and comment`);
+  } else if (b.dataset.j === 'newcode') { ROOM = newRoomCode(); drawRoom(); toast('Declined · new room code made, the old one no longer works'); }
+  else toast(`Declined ${p.short}`);
+});
+$('#jreq').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); $('#jreq').querySelector('[data-j="no"]').click(); } });
+document.querySelectorAll('[data-jr]').forEach(b => b.addEventListener('click', () => showJoinRequest(b.dataset.jr)));
+// prototype switch: open this file as its owner, or as a guest who can edit or comment
+document.querySelectorAll('[data-acc]').forEach(b => b.addEventListener('click', () => setAccess(b.dataset.acc)));
+// prototype switch: go offline to see edits wait on this device, then back online to sync them
+document.querySelectorAll('[data-net]').forEach(b => b.addEventListener('click', () => setOnline(b.dataset.net === 'on')));
+// prototype switches: the owner going away (seen as a guest), and a guest's offline edits arriving (seen as the owner)
+document.querySelectorAll('[data-own]').forEach(b => b.addEventListener('click', () => setOwnerAway(b.dataset.own === 'away')));
+document.querySelector('[data-offrev]').addEventListener('click', () => showOfflineCard());
+// prototype switch: which invite card the footer opens
+document.querySelectorAll('[data-inv]').forEach(b => b.addEventListener('click', () => {
+  const wasOpen = !sharepop.hidden; INVITE_MODE = b.dataset.inv;
+  document.querySelectorAll('[data-inv]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  if (wasOpen || !app.classList.contains('at-gallery')) toggleShare(true);
+}));
+$('#shform').addEventListener('submit', e => {
+  e.preventDefault(); const m = $('#shmail').value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)) { $('#shmail').focus(); toast('Enter an email address'); return; }
+  if (SHARE.some(s => s.mail === m)) { toast('Already invited'); return; }
+  SHARE.push({ mail: m, perm: invitePerm(), pending: true }); drawPeople(); $('#shmail').value = ''; toast('Invite sent to ' + m);
+});
+$('#shCopy').addEventListener('click', () => {
+  try { navigator.clipboard.writeText('https://writing-editor.app/f/' + docTitle().toLowerCase().replace(/\W+/g, '-')); } catch (err) {}
+  toast('Link copied');
+});
+
+// Window controls. In the desktop app they drive the real window (desktop.js); in a plain browser, maximize
+// fills the page and minimize / close only say what they'd do.
+const D = window.DESKTOP?.native ? window.DESKTOP : null;
+const toggleMax = () => D ? D.toggleMaximize() : document.querySelector('.shell').classList.toggle('max');
+$('#winctl').addEventListener('click', e => {
+  const b = e.target.closest('[data-win]'); if (!b) return;
+  if (b.dataset.win === 'max') toggleMax();
+  else if (D) b.dataset.win === 'min' ? D.minimize() : D.close();
+  else toast(b.dataset.win === 'min' ? 'Minimized to the taskbar' : 'Saved and closed');
+});
+// Empty header space acts as the title bar: drag moves the window, double-click maximizes
+const TITLE_AREAS = '.chead,.bhead,.ghead,.ehead,.tabs,.wbar,.eacts,.rail,.rbrand,.gside,.nhead';
+$('#app').addEventListener('dblclick', e => { if (e.target.matches(TITLE_AREAS)) toggleMax(); });
+if (D) $('#app').addEventListener('mousedown', e => {
+  if (e.button === 0 && e.detail === 1 && e.target.matches(TITLE_AREAS)) D.startDrag();
+});
+// prototype switch: window buttons inline in each screen's top row, or in a thin window bar above everything
+function setHeader(v) {
+  $('#app').classList.toggle('wb', v === 'bar');
+  document.querySelectorAll('[data-hdr]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.hdr === v)));
+  if (typeof render === 'function') render();
+}
+document.querySelectorAll('[data-hdr]').forEach(b => b.addEventListener('click', () => setHeader(b.dataset.hdr)));
+setHeader('inline');
+const projBtn = $('[data-doc="projects"]'), srcBtn = $('[data-doc="sources"]'), histBtn = $('[data-doc="history"]');
+const docTitle = () => $('#docTitle').textContent;
+
+/* --- rows in the v2 flyouts --- */
+function handleV2Row(r) {
+  if (r.dataset.proj) { const p = r.dataset.proj; openProj.has(p) ? openProj.delete(p) : openProj.add(p); fillFlyout(); return true; }
+  if (r.dataset.docname) { closeFly(); if (!r.classList.contains('on')) toast(`Would open “${r.dataset.docname}”`); return true; }
+  if (r.dataset.new) {
+    const k = r.dataset.new; closeFly();
+    if (k === 'file') fileAction('new');
+    else if (k === 'open') pickImport();
+    else if (k === 'source') { showBib(); openAddSource(); }
+    else if (k === 'bib') showBib();
+    else if (k === 'version') openSaveVersion();
+    else if (k === 'compare') showCompare();
+    return true;
+  }
+  if (r.dataset.src) {
+    if (citeMode) insertCite(r.dataset.src);
+    else { closeFly(); showBib(r.dataset.src); return true; }
+    closeFly(); return true;
+  }
+  if (r.dataset.ver) { const id = curFileId(), v = r.dataset.ver; closeFly(); showCompare(v === 'cur' ? {} : { a: `v|${id}|${v}`, b: 'c|' + id }); return true; }
+  return false;
+}
+
+/* --- citations --- */
+function openCite() {
+  const s = window.getSelection();
+  const r = s.rangeCount && page.contains(s.anchorNode) ? s.getRangeAt(0).cloneRange() : (savedRange && savedRange.cloneRange());
+  if (!r) { toast('Put the cursor where the citation goes'); return; }
+  r.collapse(false); citeRange = r; selmenu.hidden = true;
+  closeFly(); openFly('sources', srcBtn); citeMode = true; fillFlyout();
+}
+function insertCite(id) {
+  const src = SOURCES.find(s => s.id === id); if (!src || !citeRange) return;
+  const c = document.createElement('span');
+  c.className = 'cite'; c.contentEditable = 'false'; c.dataset.src = id; c.dataset.label = citeLabel(src);
+  citeRange.insertNode(c); citeRange = null;
+  if (replaceChip) { replaceChip.remove(); replaceChip = null; }   // "Change source…" from the right-click menu
+  window.getSelection().removeAllRanges();
+  updateDocNav(); onEdit(); toast(`Cited ${citeLabel(src)}`);
+}
+// A citation chip opens its source in the bibliography.
+page.addEventListener('click', e => { const c = e.target.closest('.cite'); if (c) { closeFly(); showBib(c.dataset.src); } });
+
+/* --- file menu --- */
+// Two header menus: the project name (New file, Open, All projects) and the file name (this file only).
+const fileBtn = $('#fileBtn'), fileMenu = $('#fileMenu'), crumbBtn = $('#crumbBtn'), projMenu = $('#projMenu');
+function setMenu(menu, btn, open) {
+  menu.hidden = !open; btn.setAttribute('aria-expanded', String(open));
+  if (open) { closeFly(); menu.style.left = btn.offsetLeft + 'px'; }
+}
+function toggleFileMenu(open) {   // with no argument, toggles the file menu; false closes both
+  if (open === false) { setMenu(fileMenu, fileBtn, false); setMenu(projMenu, crumbBtn, false); return; }
+  setMenu(projMenu, crumbBtn, false); setMenu(fileMenu, fileBtn, open ?? fileMenu.hidden);
+}
+fileBtn.addEventListener('click', () => toggleFileMenu());
+crumbBtn.addEventListener('click', () => { const open = projMenu.hidden; setMenu(fileMenu, fileBtn, false); setMenu(projMenu, crumbBtn, open); });
+[fileMenu, projMenu].forEach(m => m.addEventListener('click', e => { const b = e.target.closest('[data-file]'); if (!b) return; toggleFileMenu(false); fileAction(b.dataset.file); }));
+document.addEventListener('mousedown', e => { if ((!fileMenu.hidden || !projMenu.hidden) && !e.target.closest('#fileMenu,#fileBtn,#projMenu,#crumbBtn,.tab.on')) toggleFileMenu(false); });
+function fileAction(k) {
+  if (k === 'new') isV3() ? openNewProject() : toast(`New file created in ${curProject}`);
+  else if (k === 'open') openPalette('open');
+  else if (k === 'sprint') openSprint();
+  else if (k === 'rename') startRename();
+  else if (k === 'duplicate') toast(`Duplicated as “${docTitle()} (copy)”`);
+  else if (k === 'saveas') openSaveAs(k);
+  else if (k === 'export') isV2() ? showExport() : openSaveAs(k);
+  else if (k === 'move') toast('Pick the project to move this file to');
+  else if (k === 'gallery') showGallery();
+  else if (k === 'print') printDoc();
+  else if (k === 'history') { closeFly(); openFly('history', histBtn); }
+  else if (k === 'savever') openSaveVersion();
+  else if (k === 'compare') showCompare();
+  else if (k === 'settings') openFileSettings();
+  else if (k === 'trash') isV4() ? galTrash([TABS.active === 'main' ? mainName() : TABS.active], true) : toast('Moved to Trash');
+}
+/* --- projects gallery (start screen) --- */
+const gallery = $('#gallery');
+let galleryQ = '';
+const LINES = [[92, 100, 84, 96, 70], [100, 88, 95, 60], [96, 100, 78, 90, 55], [88, 100, 92]];
+// Sections: "Pinned" is built in and always first; the user adds their own folder-like sections;
+// anything not filed sits under "Projects" at the end. A project lives in one section at a time.
+const GAL = {
+  sections: [{ id: 'pinned', name: 'Pinned', fixed: true }, { id: 'g1', name: 'Craft essays' }],
+  of: { 'The Case for Writing Slowly': 'pinned', 'On Rereading': 'pinned', 'Notes on Attention': 'g1', 'Killing the Intro': 'g1', 'The Cuts File': 'g1',
+        'Slow Craft': 'pinned', 'What to Cut': 'g1' },
+  names: {}, trash: new Set(), gone: new Set(), collapsed: new Set(), sel: new Set(), selMode: false, nextSec: 2, sort: { k: 'edited', dir: -1 },
+  view: 'home'   // 'home' = sections + projects; 'trash' = the Trash view (restore or delete for good)
+};
+const galName = it => GAL.names[it.key] || it.key;
+const galleryItems = () => allGalleryItems().filter(it => !GAL.trash.has(it.key));
+function allGalleryItems() {
+  const items = isV3()
+    ? singleProjects().map(p => ({ key: p.name, cover: p.name, color: p.color, meta: `${p.words ? fmt(p.words) + ' words · ' : ''}${p.edited}` }))
+    : PROJECTS.map(p => ({ key: p.name, cover: p.docs[0].t, color: p.color, meta: `${p.docs.length} ${p.docs.length === 1 ? 'file' : 'files'} · ${p.edited}`, extra: p.docs.map(d => d.t).join(' ') }));
+  return items.filter(it => !GAL.gone.has(it.key));
+}
+function renderGallery() {
+  const q = galleryQ.trim().toLowerCase(), m = s => !q || s.toLowerCase().includes(q);
+  const inTrash = GAL.view === 'trash';
+  gallery.classList.toggle('at-trash', inTrash);
+  gallery.classList.toggle('at-flat', GAL.view === 'all' || GAL.view === 'notes');
+  $('.ghead h1').textContent = { trash: 'Trash', all: 'All projects', notes: 'Notes' }[GAL.view] || 'Projects';
+  if (inTrash) { renderTrash(m); return; }
+  $('#gEmpty').hidden = true;
+  if (GAL.view === 'all') { renderAllProjects(m); return; }
+  if (GAL.view === 'notes') { renderGalNotes(m); return; }
+  $('#gEmpty').hidden = true;
+  // the New project card always stays first, whatever the search
+  const newCard = `<button class="card" data-gnew><span class="cover newc">${icon('plus', 20)}New project</span></button>`;
+  const shown = galleryItems().filter(it => m(`${galName(it)} ${it.cover} ${it.extra || ''}`));
+  let n = 0;
+  const card = it => `<button class="card${GAL.sel.has(it.key) ? ' picked' : ''}" data-proj="${esc(it.key)}" style="--p:${it.color}">
+      ${GAL.selMode ? `<span class="gchk">${GAL.sel.has(it.key) ? icon('check', 12) : ''}</span>` : ''}
+      <span class="cover"><span class="sheet"><span class="st">${esc(it.cover)}</span>${LINES[n++ % LINES.length].map(w => `<span class="ln" style="width:${w}%"></span>`).join('')}</span></span>
+      <span class="cmeta"><span class="n"><i></i><span class="nt">${esc(galName(it))}</span></span><span class="s">${esc(it.meta)}</span></span></button>`;
+  const secs = [...GAL.sections, { id: '', name: 'Projects', fixed: true }];
+  $('#ggrid').innerHTML = secs.map(sec => {
+    const mine = shown.filter(it => (GAL.sections.some(s => s.id === GAL.of[it.key]) ? GAL.of[it.key] : '') === sec.id);
+    const pinned = sec.id === 'pinned';
+    if (!mine.length && !pinned && (q || sec.id === '')) return '';      // hide empty sections while searching, and an empty "Projects"
+    const col = GAL.collapsed.has(sec.id);
+    const hint = !mine.length ? `<div class="gempty">${pinned ? 'Right-click a project and choose Pin to keep it here.' : 'Empty. Right-click a project and choose Move to.'}</div>` : '';
+    return `<section class="gsect${col ? ' col' : ''}" data-sec="${sec.id}">
+      <div class="gsech" data-sec="${sec.id}"><span class="tg">${icon('chevron', 14)}</span><span class="gi">${icon(pinned ? 'pin' : 'folder', 15)}</span>
+        <span class="gsn">${esc(sec.name)}</span><span class="gsc">${mine.length}</span>
+        ${sec.fixed ? '' : `<button class="lbtn" data-secmenu aria-label="Section options" aria-expanded="false">${icon('dots', 14)}</button>`}</div>
+      ${col ? '' : `<div class="ggrid">${pinned ? newCard : ''}${mine.map(card).join('')}${hint}</div>`}</section>`;
+  }).join('');
+  if (q.length >= 2 && isV3()) $('#ggrid').insertAdjacentHTML('beforeend', fileHitsHTML(galleryQ.trim()));
+  drawSelBar();
+  if (isV3()) return;
+  const recent = PROJECTS.flatMap(p => p.docs.map(d => ({ ...d, p }))).filter(d => m(d.t + ' ' + d.p.name)).slice(0, 6);
+  $('#glist').innerHTML = recent.map(d => `<button class="grow" data-proj="${esc(d.p.name)}" data-tofile style="--p:${d.p.color}"><span class="t">${icon('essays', 15)}${esc(d.t)}</span><span class="p"><i></i>${esc(d.p.name)}</span><span class="w">${esc(d.cur ? 'Just now' : d.when)}</span></button>`).join('') || '<div class="pnone" style="padding-left:0">Nothing matches.</div>';
+}
+// Search inside files: the gallery search also looks through every project's text and lists the matching
+// lines under the cards ("In your files"). A line opens that file with Find already on that match.
+function fileHTMLOf(key) {
+  const id = key === mainName() ? 'main' : key;
+  if (TABS.active === id || (id === 'main' && !TABS.active)) return page.innerHTML;
+  const t = tabOf(id) || TABS.cache[id];
+  return t?.html ?? (id === 'main' ? page.innerHTML : docHTML(key));
+}
+function fileHits(key, q) {
+  const box = document.createElement('div'); box.innerHTML = fileHTMLOf(key);
+  box.querySelectorAll('.meta,.fnotes').forEach(n => n.remove());
+  const ql = q.toLowerCase(), hits = []; let n = 0;
+  [...box.children].forEach(b => {
+    const t = b.textContent.replace(/\s+/g, ' '), tl = t.toLowerCase(); let i = tl.indexOf(ql);
+    while (i > -1) { hits.push({ t, i, n: n++ }); i = tl.indexOf(ql, i + ql.length); }
+  });
+  return hits;
+}
+function hitSnippet({ t, i }, len) {
+  let a = Math.max(0, i - 42), b = Math.min(t.length, i + len + 90);
+  if (a > 0) a = t.indexOf(' ', a) + 1 || a;
+  if (b < t.length) b = t.lastIndexOf(' ', b) > i + len ? t.lastIndexOf(' ', b) : b;
+  return `${a > 0 ? '…' : ''}${esc(t.slice(a, i))}<mark>${esc(t.slice(i, i + len))}</mark>${esc(t.slice(i + len, b))}${b < t.length ? '…' : ''}`;
+}
+function fileHitsHTML(q) {
+  const files = galleryItems().map(it => ({ it, hits: fileHits(it.key, q) })).filter(f => f.hits.length);
+  const total = files.reduce((s, f) => s + f.hits.length, 0);
+  const body = files.map(({ it, hits }) => `<div class="fhfile" style="--p:${it.color}">
+      <button class="fhname" data-fhit="${esc(it.key)}" data-i="0"><i></i><span class="nt">${esc(galName(it))}</span><span class="gsc">${hits.length} ${hits.length === 1 ? 'match' : 'matches'}</span></button>
+      ${hits.slice(0, 3).map(h => `<button class="fhline" data-fhit="${esc(it.key)}" data-i="${h.n}">${hitSnippet(h, q.length)}</button>`).join('')}
+      ${hits.length > 3 ? `<button class="fhmore" data-fhit="${esc(it.key)}" data-i="3">${hits.length - 3} more in this file</button>` : ''}</div>`).join('');
+  return `<section class="gsect fhits"><div class="gsech nocol"><span class="gi">${icon('search', 15)}</span><span class="gsn">In your files</span><span class="gsc">${total ? `${total} ${total === 1 ? 'match' : 'matches'}` : ''}</span></div>
+    ${body || `<p class="fhnone">No file contains “${esc(q)}”.</p>`}</section>`;
+}
+gallery.addEventListener('click', e => {
+  const b = e.target.closest('[data-fhit]'); if (!b) return;
+  e.stopPropagation();
+  const q = galleryQ.trim(), i = +b.dataset.i;
+  openProject(b.dataset.fhit);
+  closeFly(); findbar.hidden = false; fq.value = q; fi = i; runFind(true);
+}, true);
+// Trash: newest first; each card restores or deletes for good. Nothing opens from here.
+function renderTrash(m) {
+  const all = allGalleryItems(), items = [...GAL.trash].reverse().map(k => all.find(it => it.key === k)).filter(it => it && m(`${galName(it)} ${it.cover}`));
+  let n = 0;
+  $('#ggrid').innerHTML = `<p class="gtnote">${GAL.trash.size ? 'Projects here are deleted for good after 30 days.' : ''}</p>
+    <div class="ggrid">${items.map(it => `<div class="card tcard" data-tproj="${esc(it.key)}" style="--p:${it.color}">
+      <span class="cover"><span class="sheet"><span class="st">${esc(it.cover)}</span>${LINES[n++ % LINES.length].map(w => `<span class="ln" style="width:${w}%"></span>`).join('')}</span></span>
+      <span class="cmeta"><span class="n"><i></i><span class="nt">${esc(galName(it))}</span></span><span class="s">Deleted just now</span></span>
+      <span class="tact"><button class="sbtn" data-trestore>${icon('reopen', 13)}Restore</button><button class="lbtn danger" data-tgone aria-label="Delete forever" title="Delete forever">${icon('trash', 14)}</button></span></div>`).join('')
+    || `<div class="gempty">${GAL.trash.size ? 'Nothing in Trash matches.' : 'Trash is empty.'}</div>`}</div>`;
+  $('#gEmpty').hidden = !GAL.trash.size;
+  gselbar.hidden = true;
+}
+// All projects: one flat list you can sort (name, section, words, last edited); a row opens the project
+const parseWhen = s => {
+  const t = new Date(); t.setHours(12, 0, 0, 0);
+  if (/now|min ago|today/i.test(s)) return Date.now();
+  if (/yesterday/i.test(s)) return +t - 864e5;
+  const d = new Date(`${s.replace(/^Edited\s+/i, '')}, ${t.getFullYear()} 12:00`); if (isNaN(d)) return 0;
+  if (d > t) d.setFullYear(d.getFullYear() - 1); return +d;
+};
+function renderAllProjects(m) {
+  const secName = k => (GAL.sections.find(s => s.id === GAL.of[k]) || { name: 'Projects' }).name;
+  const items = singleProjects().filter(p => !GAL.trash.has(p.name) && !GAL.gone.has(p.name)).map(p => ({ k: p.name, name: GAL.names[p.name] || p.name, color: p.color, sec: secName(p.name), words: p.words || 0, edited: p.edited, at: parseWhen(p.edited) }))
+    .filter(it => m(`${it.name} ${it.sec}`));
+  const { k, dir } = GAL.sort, val = it => k === 'edited' ? it.at : k === 'words' ? it.words : it[k].toLowerCase();
+  items.sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * dir);
+  const th = (key, l) => `<button class="gath${k === key ? ' on' : ''}" data-gsort="${key}">${l}${k === key ? icon(dir > 0 ? 'chevup' : 'chevdown', 12) : ''}</button>`;
+  $('#ggrid').innerHTML = `<div class="galist"><div class="garow gahead">${th('name', 'Name')}${th('sec', 'Section')}${th('words', 'Words')}${th('edited', 'Edited')}</div>
+    ${items.map(it => `<button class="garow" data-proj="${esc(it.k)}" style="--p:${it.color}"><span class="gan"><i></i>${esc(it.name)}</span><span class="gas">${esc(it.sec)}</span><span class="gaw">${it.words ? fmt(it.words) : '–'}</span><span class="gae">${esc(it.edited.replace(/^Edited\s+/i, ''))}</span></button>`).join('')
+    || '<div class="gempty flat">No projects match.</div>'}</div>`;
+  gselbar.hidden = true;
+}
+// Notes: every note in one wall; a note opens in its project's Notes board
+function renderGalNotes(m) {
+  const shown = notes.filter(n => m(`${n.title} ${n.body}`));
+  if (SET?.noteSort === 'Oldest first') shown.reverse();
+  $('#ggrid').innerHTML = `<div class="gnotes">${shown.map((n, i) => {
+    const files = [...new Set([...(linksOf(n.id).length ? [mainName()] : []), ...n.ext.map(x => x.essay)])];
+    return `<div class="pi" role="button" tabindex="0" data-gnote="${n.id}" style="--n:${noteColor(n)};--r:${TILT[i % TILT.length]}deg">
+      <h3>${esc(n.title || 'Untitled')}</h3>${n.body ? `<p>${esc(n.body)}</p>` : ''}
+      <div class="pfoot">${files.length ? icon('link', 12) + `<span>${esc(files.length > 1 ? `${files[0]} +${files.length - 1}` : files[0])}</span>` : '<span>Not linked</span>'}<span class="when">${esc(n.when)}</span></div></div>`;
+  }).join('') || '<p class="gempty flat">No notes match.</p>'}</div>`;
+  gselbar.hidden = true;
+}
+gallery.addEventListener('click', e => {
+  const s = e.target.closest('[data-gsort]');
+  if (s) { const k = s.dataset.gsort; GAL.sort = { k, dir: GAL.sort.k === k ? -GAL.sort.dir : (k === 'name' || k === 'sec' ? 1 : -1) }; renderGallery(); return; }
+  const n = e.target.closest('[data-gnote]');
+  if (n) { e.stopPropagation(); openProject(mainName()); openNote(n.dataset.gnote, false); }
+}, true);
+gallery.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-gnote]')) { e.preventDefault(); e.target.click(); } });
+const GAL_VIEWS = { home: 'Recent', all: 'All projects', notes: 'Notes', trash: 'Trash' };
+function setGalView(v) {
+  GAL.view = v; GAL.selMode = false; GAL.sel.clear(); closeGctx();
+  gallery.querySelectorAll('.gnav button').forEach(b => b.toggleAttribute('aria-current', b.getAttribute('aria-label') === GAL_VIEWS[v]));
+  renderGallery(); gallery.querySelector('.gmain').scrollTop = 0;
+}
+function galRestore(keys) {
+  keys.forEach(k => GAL.trash.delete(k));
+  toast(keys.length > 1 ? `Restored ${keys.length} projects` : `Restored “${GAL.names[keys[0]] || keys[0]}”`);
+  renderGallery();
+}
+// Deleting for good always asks first, and says it can't be undone
+function confirmGone(keys) {
+  const one = keys.length === 1, name = one ? (GAL.names[keys[0]] || keys[0]) : '';
+  modal.innerHTML = `<div class="scrim"><div class="dialog" role="alertdialog" aria-modal="true" aria-label="Delete forever">
+    <h3>${one ? `Delete “${esc(name)}” forever?` : `Delete ${keys.length} projects forever?`}</h3>
+    <p class="dsub">${one ? 'The project, its notes and its version history' : 'These projects, their notes and their version history'} will be deleted. This can’t be undone.</p>
+    <div class="dact"><button class="cancel" data-close>Cancel</button><button class="post danger" data-gone>Delete forever</button></div></div></div>`;
+  modal.querySelector('[data-gone]').addEventListener('click', () => {
+    keys.forEach(k => { GAL.trash.delete(k); GAL.gone.add(k); delete GAL.of[k]; });
+    closeModal(); renderGallery(); toast(one ? `Deleted “${name}”` : `Deleted ${keys.length} projects`);
+  });
+  modal.querySelector('[data-close]').focus();
+}
+function showGallery() {
+  closeFly(); closeFind(); closeModal(); toggleFileMenu(false); hideDash(); hideBib(); hideStats(); hideExport();
+  GAL.view = 'home'; gallery.querySelectorAll('.gnav button').forEach(b => b.toggleAttribute('aria-current', b.getAttribute('aria-label') === 'Recent'));
+  if (!board.hidden) { app.classList.remove('notes'); board.hidden = true; openNoteId = null; nopen.innerHTML = ''; }
+  app.classList.remove('focus');
+  app.classList.add('at-gallery'); gallery.hidden = false; renderGallery();
+}
+// A project card opens the project's overview; a recent-file row goes straight to that file.
+// v3 sample data: every file from the v2 projects becomes a project of its own
+const singleProjects = () => PROJECTS.flatMap(p => p.docs.map(d => ({ name: d.cur ? mainName() : d.t, color: p.color, cur: d.cur,
+  edited: d.cur ? 'Edited 2 min ago' : d.when, words: d.cur ? mainWords() : d.words })));
+
+/* --- v4: tabs. Each open project (one file) is a tab; the page swaps its contents when you switch. --- */
+const isV4 = () => document.body.classList.contains('v4');
+const TABS = { list: [], active: null, cache: {} };   // list: {id, title, color}; cache keeps a closed tab's text
+const tabOf = id => TABS.list.find(t => t.id === id);
+const awayMain = () => isV4() && TABS.active !== 'main' && (tabOf('main') || TABS.cache.main);   // the page holds another file
+const mainName = () => awayMain() ? awayMain().title : docTitle();
+const mainWords = () => awayMain() ? awayMain().words : countWords();
+const DOC_TEXT = {
+  'On Rereading': ['What a second reading changes', ['The first time through a book I am mostly asking what happens. The second time I already know, and the question becomes how. The sentences slow down. The jokes land later and better.', 'I used to think rereading was a kind of laziness, a way of avoiding new books. Now it feels like the opposite: the only reading where I am not distracted by suspense.'], 'The reader changes', ['Most of what is different on a reread is me. A book I found cold at twenty reads as tender at forty, and the text has not moved a comma.']],
+  'Notes on Attention': ['Loose notes, not yet an argument', ['Attention is not a spotlight so much as a habit. You can practise it the way you practise scales, badly at first and then without noticing.', 'Writing is one of the few places where the practice leaves a record. The page shows exactly where my mind wandered.'], 'Reading aloud', ['The ear catches what the eye forgives. A sentence that looks fine on screen will trip the tongue, and the tongue is usually right.']]
+};
+function docHTML(title, blank) {
+  if (blank) return `<div class="meta" contenteditable="false">Draft</div><h1>${esc(title)}</h1><p class="tnew"></p>`;
+  const [sub, a, h2, b] = DOC_TEXT[title] || ['A draft', ['This file is only a stand-in for the prototype. The real file would open here with its own text, comments and bookmarks.', 'Switching tabs keeps each file where you left it: scroll position, edits and the words you added this session.'], 'Next', ['Pick up from here.']];
+  return `<div class="meta" contenteditable="false">Draft</div><h1>${esc(title)}</h1><p class="sub">${esc(sub)}</p>${a.map(p => `<p>${esc(p)}</p>`).join('')}<h2>${esc(h2)}</h2>${b.map(p => `<p>${esc(p)}</p>`).join('')}`;
+}
+function stashTab() {   // remember the active tab's text before the page changes
+  const t = tabOf(TABS.active); if (!t) return;
+  Object.assign(t, { html: page.innerHTML, title: docTitle(), base: baseline, scroll: doc.scrollTop, words: countWords() });
+  saveVersion(t.id, null, t.html);   // leaving a file takes an automatic version, if its text changed
+}
+function switchTab(id) {
+  const t = tabOf(id); if (!t) return;
+  if (id !== TABS.active && typeof RV !== 'undefined' && RV) { toast('Finish reviewing Ana’s changes first'); return; }
+  if (id !== TABS.active) {
+    if (typeof histFlush === 'function') histFlush();   // last keystrokes belong to the file being left
+    stashTab(); TABS.active = id;
+    closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; selected = null; composer = null;
+    page.innerHTML = t.html ?? docHTML(t.title, t.blank);
+    if (!(id in VLAST)) VLAST[id] = sig(page.innerHTML);
+    applySettings();   // this file's own goal, language and citation style
+    $('#docTitle').textContent = t.title;
+    baseline = t.base ?? countWords();
+    render(); updateWords(); updateDocNav();
+    doc.scrollTop = t.scroll || 0;
+    if (typeof histReset === 'function') histReset();   // the history now follows this file
+  }
+  renderTabs();
+}
+function openTab(name, blank) {
+  const id = name === mainName() ? 'main' : name;
+  if (!tabOf(id)) {
+    const p = singleProjects().find(x => x.name === name);
+    const t = TABS.cache[id] || { id, title: name, color: p ? p.color : '#BFA3FF', blank };
+    const at = TABS.list.indexOf(tabOf(TABS.active));
+    TABS.list.splice(at < 0 ? TABS.list.length : at + 1, 0, t);
+  }
+  switchTab(id);
+}
+function closeTab(id) {
+  const i = TABS.list.findIndex(t => t.id === id); if (i < 0) return;
+  if (id === TABS.active) stashTab();
+  TABS.cache[id] = TABS.list[i]; TABS.list.splice(i, 1);
+  if (id === TABS.active) {
+    const next = TABS.list[i] || TABS.list[i - 1];
+    if (next) { TABS.active = null; switchTab(next.id); }
+    else { TABS.active = null; showGallery(); }   // last tab closed: back to the projects
+    // keep the page holding the main file whenever it is closed, so v3 / v2 still find it
+  }
+  renderTabs();
+}
+// who else is in each open file right now (sample data; Steam presence in the real app). Keyed by tab id.
+const PRESENT = { main: [{ k: 'ana' }, { k: 'leo' }], 'Notes on Attention': [{ fid: 'mira' }], 'Field Notes': [{ fid: 'jonas' }, { fid: 'priya' }, { fid: 'mira' }] };
+function tabPresence(id) {
+  // two faces at most on a tab; a third person and beyond fold into "+N"
+  if (SET?.presence === false) return '';
+  const ps = (PRESENT[id] || []).map(sharePerson); if (!ps.length) return '';
+  const shown = ps.length > 2 ? 1 : 2, names = ps.map(p => p.name.split(' ')[0]);
+  const label = names.length === 1 ? `${names[0]} is here` : `${names.slice(0, -1).join(', ')} and ${names.at(-1)} are here`;
+  return `<span class="tpres" title="${escH(label)}" aria-label="${escH(label)}">${ps.slice(0, shown).map(p => `<span style="background:${p.color}">${escH(p.ini)}</span>`).join('')}${ps.length > shown ? `<span class="tpm">+${ps.length - shown}</span>` : ''}</span>`;
+}
+function renderTabs() {
+  const el = $('#tabs'); if (!el) return;
+  el.innerHTML = TABS.list.map(t => {
+    const on = t.id === TABS.active, title = on ? docTitle() : t.title;
+    return `<div class="tab${on ? ' on' : ''}" role="tab" aria-selected="${on}" draggable="true" data-tab="${esc(t.id)}" style="--p:${t.color}" title="${esc(title)}">
+      <i></i><span class="tt">${esc(title)}</span>${tabPresence(t.id)}<span class="tch">${icon('chevron', 13)}</span>
+      <button class="tx" data-tclose aria-label="Close ${esc(title)}">${icon('x', 12)}</button></div>`;
+  }).join('');
+  requestAnimationFrame(() => { tabsOverflow(); const on = el.querySelector('.tab.on'); if (on) revealTab(on); });
+}
+// overflow: keep the active tab in view, fade whichever edge hides tabs, and show the list button only when something is hidden
+function revealTab(t) {
+  const el = $('#tabs'), l = t.offsetLeft - el.offsetLeft, pad = 28;
+  if (l < el.scrollLeft + pad) el.scrollLeft = l - pad;
+  else if (l + t.offsetWidth > el.scrollLeft + el.clientWidth - pad) el.scrollLeft = l + t.offsetWidth - el.clientWidth + pad;
+}
+function tabsOverflow() {
+  const el = $('#tabs'), b = $('#tabList'); if (!el || !b) return;
+  const over = el.scrollWidth > el.clientWidth + 1;
+  el.classList.toggle('fl', over && el.scrollLeft > 2);
+  el.classList.toggle('fr', over && el.scrollLeft < el.scrollWidth - el.clientWidth - 2);
+  b.hidden = !over; if (!over) $('#tlistm').hidden = true;
+  b.innerHTML = `${TABS.list.length}${icon('chevron', 12)}`;
+}
+function tabListMenu(open) {
+  const m = $('#tlistm'), b = $('#tabList');
+  open = open ?? m.hidden; m.hidden = !open; b.setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  toggleFileMenu(false); $('#tctx').hidden = true;
+  m.innerHTML = `<div class="ctxh">Open files · ${TABS.list.length}</div>` + TABS.list.map(t => {
+    const on = t.id === TABS.active, title = on ? docTitle() : t.title;
+    return `<button class="mi${on ? ' on' : ''}" role="menuitem" data-tl="${esc(t.id)}" style="--p:${t.color}"><i></i><span class="l">${esc(title)}</span>${on ? icon('check', 13) : ''}</button>`;
+  }).join('');
+  m.style.left = Math.max(0, b.offsetLeft + b.offsetWidth - m.offsetWidth) + 'px';
+}
+$('#tabList').addEventListener('click', () => tabListMenu());
+$('#tlistm').addEventListener('click', e => { const r = e.target.closest('[data-tl]'); if (!r) return; tabListMenu(false); switchTab(r.dataset.tl); });
+document.addEventListener('mousedown', e => { if (!$('#tlistm').hidden && !e.target.closest('#tlistm,#tabList')) tabListMenu(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#tlistm').hidden) { e.stopImmediatePropagation(); tabListMenu(false); $('#tabList').focus(); } }, true);
+$('#tabs').addEventListener('scroll', tabsOverflow);
+// a plain mouse wheel scrolls the strip sideways
+$('#tabs').addEventListener('wheel', e => { const el = e.currentTarget; if (el.scrollWidth <= el.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; e.preventDefault(); el.scrollLeft += e.deltaY; }, { passive: false });
+window.addEventListener('resize', tabsOverflow);
+function tabFileMenu(tab) {   // the active tab stands in for the file name: it opens the file menu
+  const open = fileMenu.hidden;
+  setMenu(projMenu, crumbBtn, false); fileMenu.hidden = !open;
+  if (open) { closeFly(); $('#tctx').hidden = true; fileMenu.style.left = (tab.offsetLeft - $('#tabs').scrollLeft) + 'px'; }
+}
+function renameTab(id) {
+  switchTab(id);
+  const el = $(`.tab[data-tab="${CSS.escape(id)}"] .tt`); if (!el) return;
+  el.contentEditable = 'plaintext-only'; el.focus();
+  const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  const done = () => { el.removeEventListener('blur', done); const v = el.textContent.trim(); if (v) $('#docTitle').textContent = v; renderTabs(); };
+  el.addEventListener('blur', done);
+  el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); if (e.key === 'Escape') el.textContent = docTitle(); el.blur(); } });
+}
+function tabMenu(tab) {
+  const id = tab.dataset.tab, i = TABS.list.findIndex(t => t.id === id), m = $('#tctx');
+  m.innerHTML = `${mi('close', 'x', 'Close')}${mi('others', '', 'Close others')}${mi('right', '', 'Close tabs to the right')}${SEP}
+    ${mi('rename', 'pencil', 'Rename')}${mi('reveal', 'folder', 'Show in folder')}${mi('gallery', 'folderopen', 'Show in projects')}`;
+  m.querySelector('[data-c="others"]').disabled = TABS.list.length < 2;
+  m.querySelector('[data-c="right"]').disabled = i === TABS.list.length - 1;
+  m.querySelectorAll('.mi:disabled').forEach(b => b.style.opacity = '.4');
+  m.dataset.tab = id; toggleFileMenu(false); m.hidden = false;
+  m.style.left = (tab.offsetLeft - $('#tabs').scrollLeft) + 'px';
+}
+const tabsEl = $('#tabs');
+tabsEl.addEventListener('click', e => {
+  const tab = e.target.closest('.tab'); if (!tab || e.target.closest('.tt[contenteditable]')) return;
+  if (e.target.closest('[data-tclose]')) { closeTab(tab.dataset.tab); return; }
+  if (tab.classList.contains('on')) tabFileMenu(tab); else switchTab(tab.dataset.tab);
+});
+tabsEl.addEventListener('dblclick', e => { const tab = e.target.closest('.tab'); if (tab && !e.target.closest('[data-tclose]')) { fileMenu.hidden = true; renameTab(tab.dataset.tab); } });
+tabsEl.addEventListener('auxclick', e => { const tab = e.target.closest('.tab'); if (tab && e.button === 1) { e.preventDefault(); closeTab(tab.dataset.tab); } });
+tabsEl.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });   // no autoscroll on middle-click
+tabsEl.addEventListener('contextmenu', e => { const tab = e.target.closest('.tab'); if (!tab) return; e.preventDefault(); tabMenu(tab); });
+$('#tctx').addEventListener('click', e => {
+  const b = e.target.closest('[data-c]'); if (!b || b.disabled) return;
+  const m = $('#tctx'), id = m.dataset.tab, k = b.dataset.c; m.hidden = true;
+  const i = TABS.list.findIndex(t => t.id === id);
+  if (k === 'close') closeTab(id);
+  else if (k === 'others') TABS.list.filter(t => t.id !== id).map(t => t.id).forEach(closeTab);
+  else if (k === 'right') TABS.list.slice(i + 1).map(t => t.id).forEach(closeTab);
+  else if (k === 'rename') renameTab(id);
+  else if (k === 'reveal') toast('Opens the project’s folder on disk');
+  else if (k === 'gallery') showGallery();
+});
+document.addEventListener('mousedown', e => { const m = $('#tctx'); if (!m.hidden && !e.target.closest('#tctx')) m.hidden = true; });
+$('#tabAdd').addEventListener('click', () => openPalette('open'));
+// drag a tab to reorder; a thin accent line shows where it will land
+let dragTab = null;
+tabsEl.addEventListener('dragstart', e => { const tab = e.target.closest('.tab'); if (!tab) return; dragTab = tab.dataset.tab; tab.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragTab); });
+tabsEl.addEventListener('dragover', e => {
+  const tab = e.target.closest('.tab'); if (!dragTab || !tab) return; e.preventDefault();
+  const r = tab.getBoundingClientRect(), left = e.clientX < r.left + r.width / 2;
+  tabsEl.querySelectorAll('.dropl,.dropr').forEach(t => t.classList.remove('dropl', 'dropr'));
+  if (tab.dataset.tab !== dragTab) tab.classList.add(left ? 'dropl' : 'dropr');
+});
+tabsEl.addEventListener('drop', e => {
+  e.preventDefault(); const tab = e.target.closest('.tab'); if (!dragTab || !tab || tab.dataset.tab === dragTab) return;
+  const left = tab.classList.contains('dropl'), moved = tabOf(dragTab);
+  TABS.list.splice(TABS.list.indexOf(moved), 1);
+  TABS.list.splice(TABS.list.indexOf(tabOf(tab.dataset.tab)) + (left ? 0 : 1), 0, moved);
+  renderTabs();
+});
+tabsEl.addEventListener('dragend', () => { dragTab = null; renderTabs(); });
+function initTabs() {   // a few files already open, as if from the last session
+  if (TABS.list.length) return;
+  const sp = singleProjects(), col = n => (sp.find(p => p.name === n) || {}).color;
+  TABS.list = [{ id: 'main', title: docTitle(), color: col(docTitle()) }, { id: 'On Rereading', title: 'On Rereading', color: col('On Rereading') }, { id: 'Notes on Attention', title: 'Notes on Attention', color: col('Notes on Attention') }];
+  TABS.active = 'main';
+}
+function leaveTabs() {   // going back to v3 / v2: the page must hold the main file again
+  if (!TABS.list.length) return;
+  if (!tabOf('main') && TABS.cache.main) TABS.list.unshift(TABS.cache.main);
+  if (TABS.active !== 'main') switchTab('main');
+}
+
+function openProject(name, toFile) {
+  if (isV4()) {
+    app.classList.remove('at-gallery'); gallery.hidden = true;
+    openTab(name); render(); setNav('home'); return;
+  }
+  if (isV3()) {
+    const cur = singleProjects().find(p => p.cur);
+    if (name !== cur.name) toast(`Prototype: “${name}” would open here. Showing “${cur.name}”.`);
+    app.classList.remove('at-gallery'); gallery.hidden = true;
+    render(); setNav('home'); return;
+  }
+  if (name !== 'Slow Craft') toast(`Prototype: “${name}” would open here. Showing Slow Craft.`);
+  curProject = 'Slow Craft';
+  $('#projName').textContent = curProject;
+  app.classList.remove('at-gallery'); gallery.hidden = true;
+  render();
+  toFile ? setNav('home') : showDash();
+}
+
+/* --- project dashboard --- */
+const dash = $('#dash'), dwrap = $('#dwrap');
+const STATUS = { idea: ['Idea', 'var(--muted)'], draft: ['Draft', 'var(--leo)'], revising: ['Revising', 'var(--you)'], done: ['Done', 'var(--green)'] };
+const DASH = { goal: 6000, week: 2580 };
+const fmt = n => n.toLocaleString('en-US');
+function renderDash() {
+  const p = projectOf(curProject);
+  const files = p.docs.map(d => ({ ...d, words: d.cur ? countWords() : d.words || 0 }));
+  const total = files.reduce((s, f) => s + f.words, 0);
+  dwrap.innerHTML = `
+    <header class="dhead" style="--p:${p.color}">
+      <div class="dkick"><i></i>Edited ${esc(p.edited)}</div>
+      <h1>${esc(p.name)}</h1>
+    </header>
+    <div class="dprog">
+      <div class="row"><span><b>${fmt(total)}</b> of ${fmt(DASH.goal)} words</span><span>+${fmt(DASH.week)} this week</span></div>
+      <div class="bar"><i style="width:${Math.min(100, total / DASH.goal * 100)}%"></i></div>
+    </div>
+    <div class="dfiles">
+      <div class="dsec">${files.length} ${files.length === 1 ? 'file' : 'files'}<button data-d="new">${icon('plus', 14)}New file</button></div>
+      ${files.map((f, i) => { const [sl, sc] = STATUS[f.status || 'draft'];
+        return `<button class="frw${f.cur ? ' cur' : ''}" data-df="${i}"><span class="tt"><span class="t">${esc(f.t)}</span>
+          <span class="m" style="--sc:${sc}"><i></i>${sl} · ${fmt(f.words)} words · ${esc(f.cur ? 'Now' : f.when)}</span></span>
+          <span class="o">${f.cur ? 'Open' : 'Open →'}</span></button>`; }).join('')}
+    </div>
+    <div class="dsec">Notes<button data-d="notes">View all</button></div>
+    <div class="dnotes">${notes.slice(0, 4).map(n => `<button class="mini" data-dn="${n.id}" style="--n:${noteColor(n)}">${esc(n.title || 'Untitled')}</button>`).join('')}</div>`;
+}
+function showDash() {
+  closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; hideBib(); hideStats(); hideExport();
+  if (!board.hidden) { app.classList.remove('notes'); board.hidden = true; openNoteId = null; nopen.innerHTML = ''; }
+  app.classList.remove('focus'); app.classList.add('at-dash'); dash.hidden = false;
+  renderDash(); setNav('dash'); dash.scrollTop = 0;
+}
+function hideDash() { if (dash.hidden) return; app.classList.remove('at-dash'); dash.hidden = true; }
+function openFile() { hideDash(); setNav('home'); render(); }
+dash.addEventListener('click', e => {
+  const f = e.target.closest('[data-df]');
+  if (f) { const d = projectOf(curProject).docs[+f.dataset.df]; d.cur ? openFile() : toast(`Would open “${d.t}”`); return; }
+  const n = e.target.closest('[data-dn]'); if (n) { openNote(n.dataset.dn, false); return; }
+  const a = e.target.closest('[data-d]'); if (!a) return;
+  if (a.dataset.d === 'new') fileAction('new');
+  else if (a.dataset.d === 'notes') { openedFromEssay = false; showBoard(); }
+});
+function openNewProject() {
+  modal.innerHTML = `<div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-label="New project">
+    <h3>New project</h3>
+    <label class="fld">Name<input id="saName" value="Untitled project"></label>
+    <div class="dact"><button class="cancel" data-close>Cancel</button><button class="post" data-create>Create</button></div></div></div>`;
+  const n = $('#saName'); n.focus(); n.select();
+}
+modal.addEventListener('click', e => {
+  if (!e.target.closest('[data-create]')) return;
+  const name = $('#saName').value.trim() || 'Untitled project';
+  closeModal();
+  PROJECTS.unshift({ name, color: '#BFA3FF', edited: 'Just now', docs: [{ t: isV3() ? name : 'Untitled', when: 'Just now' }] });
+  if (isV4()) { app.classList.remove('at-gallery'); gallery.hidden = true; openTab(name, true); setNav('home');
+    const p = page.querySelector('.tnew'); if (p) { const r = document.createRange(); r.setStart(p, 0); r.collapse(true); page.focus(); getSelection().removeAllRanges(); getSelection().addRange(r); } }
+  else renderGallery();
+  toast(`Created “${name}”`);
+});
+gallery.addEventListener('click', e => {
+  if (e.target.closest('[data-gnew]') || e.target.closest('#gNew')) { openNewProject(); return; }
+  if (e.target.closest('#gOpen')) { pickImport(); return; }
+  const tc = e.target.closest('.tcard');
+  if (tc) { const k = tc.dataset.tproj; if (e.target.closest('[data-trestore]')) galRestore([k]); else if (e.target.closest('[data-tgone]')) confirmGone([k]); return; }
+  if (e.target.closest('#gEmpty')) { confirmGone([...GAL.trash]); return; }
+  const p = e.target.closest('[data-proj]');
+  if (p) {
+    if (p.classList.contains('card') && galCardClick(e, p)) return;   // selecting, not opening
+    openProject(p.dataset.proj, p.hasAttribute('data-tofile')); return;
+  }
+  const sm = e.target.closest('[data-secmenu]'); if (sm) { openSecMenu(sm, sm.closest('.gsech').dataset.sec); return; }
+  const sh = e.target.closest('.gsech');
+  if (sh && !sh.classList.contains('nocol') && !e.target.closest('.gsn[contenteditable]')) { const id = sh.dataset.sec; GAL.collapsed.has(id) ? GAL.collapsed.delete(id) : GAL.collapsed.add(id); renderGallery(); return; }
+  const nv = e.target.closest('.gnav button');
+  if (nv) { const nl = nv.getAttribute('aria-label');
+    const v = Object.keys(GAL_VIEWS).find(k => GAL_VIEWS[k] === nl); if (v) setGalView(v); }
+});
+$('#gq').addEventListener('input', e => { galleryQ = e.target.value; renderGallery(); });
+
+/* --- gallery: multiselect, menus, sections --- */
+const gctx = $('#gctx'), gselbar = $('#gselbar');
+let holdT = null, holdCard = null, skipClick = false, gctxT = null;
+function drawSelBar() {
+  gselbar.hidden = !GAL.selMode;
+  if (!GAL.selMode) return;
+  const keys = [...GAL.sel];
+  $('#gselN').textContent = `${keys.length} selected`;
+  gselbar.querySelector('.pl').textContent = keys.length && keys.every(k => GAL.of[k] === 'pinned') ? 'Unpin' : 'Pin';
+  gselbar.querySelectorAll('[data-gb="pin"],[data-gb="move"],[data-gb="trash"]').forEach(b => { b.disabled = !keys.length; b.style.opacity = keys.length ? '' : '.4'; });
+}
+function setSelMode(on) { GAL.selMode = on; if (!on) GAL.sel.clear(); renderGallery(); }
+function toggleSel(key) { GAL.sel.has(key) ? GAL.sel.delete(key) : GAL.sel.add(key); renderGallery(); }
+// Returns true when the click was a selection gesture rather than "open this project".
+function galCardClick(e, card) {
+  if (skipClick) { skipClick = false; return true; }
+  if (e.ctrlKey || e.metaKey) { GAL.selMode = true; toggleSel(card.dataset.proj); return true; }
+  if (GAL.selMode) { toggleSel(card.dataset.proj); return true; }
+  return false;
+}
+// Hold a card (~half a second) to start selecting; the cover sinks a little while you hold.
+gallery.addEventListener('pointerdown', e => {
+  const c = e.target.closest('.card[data-proj]'); if (!c || e.button !== 0) return;
+  skipClick = false; holdCard = c; c.classList.add('holding');
+  const x0 = e.clientX, y0 = e.clientY;
+  const cancel = ev => { if (ev && ev.type === 'pointermove' && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return; clearTimeout(holdT); holdCard?.classList.remove('holding'); holdCard = null; off(); };
+  const off = () => { gallery.removeEventListener('pointermove', cancel); gallery.removeEventListener('pointerup', cancel); gallery.removeEventListener('pointercancel', cancel); };
+  gallery.addEventListener('pointermove', cancel); gallery.addEventListener('pointerup', cancel); gallery.addEventListener('pointercancel', cancel);
+  holdT = setTimeout(() => {
+    const k = c.dataset.proj; off(); holdCard = null; skipClick = true;
+    GAL.selMode = true; GAL.sel.add(k); renderGallery();
+  }, 450);
+});
+// Actions on one or many projects
+function galPin(keys) {
+  const unpin = keys.every(k => GAL.of[k] === 'pinned');
+  keys.forEach(k => { if (unpin) delete GAL.of[k]; else GAL.of[k] = 'pinned'; });
+  toast(`${unpin ? 'Unpinned' : 'Pinned'} ${keys.length > 1 ? keys.length + ' projects' : '“' + (GAL.names[keys[0]] || keys[0]) + '”'}`);
+}
+function galMove(keys, sec) {
+  keys.forEach(k => { if (sec) GAL.of[k] = sec; else delete GAL.of[k]; });
+  const name = sec ? GAL.sections.find(s => s.id === sec).name : 'Projects';
+  toast(`Moved ${keys.length > 1 ? keys.length + ' projects' : 'to'} ${keys.length > 1 ? 'to ' : ''}${name}`);
+}
+// Trashing closes the project's tab if it's open; Undo puts it back (and reopens the tab when you trashed it from the editor)
+function galTrash(keys, fromEditor) {
+  const ids = keys.map(k => k === mainName() ? 'main' : k), open = keys.filter((k, i) => tabOf(ids[i]));
+  keys.forEach(k => GAL.trash.add(k));
+  ids.forEach(id => { if (tabOf(id)) closeTab(id); });
+  if (!gallery.hidden) renderGallery();
+  toast(keys.length > 1 ? `Moved ${keys.length} projects to Trash` : `Moved “${GAL.names[keys[0]] || keys[0]}” to Trash`, () => {
+    keys.forEach(k => GAL.trash.delete(k));
+    if (fromEditor && open.length) open.forEach(k => openProject(k)); else if (!gallery.hidden) renderGallery();
+  });
+}
+function newSection(thenMove) {
+  const id = 'g' + GAL.nextSec++; GAL.sections.push({ id, name: 'New section' });
+  if (thenMove) galMove(thenMove, id);
+  GAL.collapsed.delete(id); renderGallery(); renameSection(id);
+}
+function renameSection(id) {
+  const el = $(`.gsech[data-sec="${id}"] .gsn`); if (!el) return;
+  el.contentEditable = 'plaintext-only'; el.focus();
+  const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  const done = () => { const sec = GAL.sections.find(x => x.id === id); if (sec) sec.name = el.textContent.trim() || 'Untitled section'; el.removeEventListener('blur', done); renderGallery(); };
+  el.addEventListener('blur', done);
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); el.blur(); } });
+}
+function renameProject(key) {
+  const el = $(`.card[data-proj="${CSS.escape(key)}"] .nt`); if (!el) return;
+  el.parentElement.contentEditable = 'false'; el.contentEditable = 'plaintext-only'; el.focus();
+  const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  const done = () => { const v = el.textContent.trim(); if (v && v !== key) GAL.names[key] = v; el.removeEventListener('blur', done); renderGallery(); };
+  el.addEventListener('blur', done);
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); el.blur(); } });
+  el.addEventListener('click', e => e.stopPropagation());
+}
+// The menu: one project, several (when the right-clicked card is part of the selection), or a section
+function moveItems(keys) {
+  const cur = keys.length === 1 ? (GAL.of[keys[0]] || '') : null;
+  return `<div class="ctxh">Move to</div>${GAL.sections.filter(s => s.id !== 'pinned' && s.id !== cur).map(s => mi('mv:' + s.id, 'folder', esc(s.name))).join('')}
+    ${cur !== '' ? mi('mv:', 'folder', 'Projects (no section)') : ''}${mi('mvnew', 'plus', 'New section…')}`;
+}
+function openGctx(x, y, t, html) {
+  gctxT = t; gctx.innerHTML = html; gctx.hidden = false;
+  const gr = gallery.getBoundingClientRect(), w = gctx.offsetWidth, h = gctx.offsetHeight;
+  gctx.style.left = Math.min(x - gr.left + 2, gr.width - w - 8) + 'px';
+  gctx.style.top = Math.max(8, Math.min(y - gr.top + 2, gr.height - h - 8)) + 'px';
+}
+function closeGctx() { gctx.hidden = true; gctxT = null; gallery.querySelectorAll('[data-secmenu][aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false')); }
+function projectMenu(keys) {
+  const one = keys.length === 1, pinned = keys.every(k => GAL.of[k] === 'pinned');
+  return `${one ? '' : `<div class="ctxh">${keys.length} projects</div>`}
+    ${one ? mi('open', 'folderopen', 'Open') + mi('gcmp', 'columns', versionsOf(fidOf(keys[0])).length ? 'Compare versions' : 'Compare with…') : keys.length === 2 ? mi('gcmp2', 'columns', 'Compare these two') : ''}${mi('pin', 'pin', pinned ? 'Unpin' : 'Pin')}${SEP}${moveItems(keys)}${SEP}
+    ${one ? mi('rename', 'pencil', 'Rename') + mi('dup', 'copy', 'Duplicate') + mi('reveal', 'folder', 'Show in folder') + SEP : ''}
+    ${one ? mi('select', 'check', 'Select') : mi('clear', 'x', 'Clear selection')}${mi('trash', 'trash', 'Move to trash', '', 'danger')}`;
+}
+function openSecMenu(btn, id) {
+  btn.setAttribute('aria-expanded', 'true'); const r = btn.getBoundingClientRect();
+  openGctx(r.left, r.bottom + 4, { sec: id }, `${mi('srename', 'pencil', 'Rename section')}${SEP}${mi('sdel', 'trash', 'Delete section', '', 'danger')}`);
+}
+gallery.addEventListener('contextmenu', e => {
+  const c = e.target.closest('.card[data-proj]'), h = e.target.closest('.gsech'), tc = e.target.closest('.tcard');
+  if (tc) { e.preventDefault(); openGctx(e.clientX, e.clientY, { keys: [tc.dataset.tproj] }, `${mi('trestore', 'reopen', 'Restore')}${SEP}${mi('tgone', 'trash', 'Delete forever…', '', 'danger')}`); return; }
+  if (c) {
+    e.preventDefault(); clearTimeout(holdT); c.classList.remove('holding');
+    const k = c.dataset.proj;
+    const keys = GAL.selMode && GAL.sel.has(k) && GAL.sel.size > 1 ? [...GAL.sel] : [k];
+    openGctx(e.clientX, e.clientY, { keys }, projectMenu(keys));
+  } else if (h) {
+    const sec = GAL.sections.find(s => s.id === h.dataset.sec);
+    if (!sec || sec.fixed) return;
+    e.preventDefault(); openGctx(e.clientX, e.clientY, { sec: sec.id }, `${mi('srename', 'pencil', 'Rename section')}${SEP}${mi('sdel', 'trash', 'Delete section', '', 'danger')}`);
+  }
+});
+gctx.addEventListener('mousedown', e => e.preventDefault());
+gctx.addEventListener('click', e => {
+  const b = e.target.closest('[data-c]'); if (!b || !gctxT) return;
+  const k = b.dataset.c, t = gctxT; closeGctx();
+  const keys = t.keys || [];
+  if (k === 'trestore') { galRestore(keys); return; }
+  if (k === 'tgone') { confirmGone(keys); return; }
+  if (k === 'open') openProject(keys[0]);
+  else if (k === 'gcmp') { openProject(keys[0]); showCompare(); }
+  else if (k === 'gcmp2') { GAL.selMode = false; GAL.sel.clear(); openProject(keys[1]); showCompare({ a: 'c|' + fidOf(keys[0]), b: 'c|' + fidOf(keys[1]) }); }
+  else if (k === 'pin') galPin(keys);
+  else if (k.startsWith('mv:')) galMove(keys, k.slice(3));
+  else if (k === 'mvnew') { newSection(keys); }
+  else if (k === 'rename') { renameProject(keys[0]); return; }
+  else if (k === 'dup') toast(`Duplicated as “${GAL.names[keys[0]] || keys[0]} (copy)”`);
+  else if (k === 'reveal') toast('Opens the project’s folder on disk');
+  else if (k === 'select') { GAL.selMode = true; GAL.sel.add(keys[0]); }
+  else if (k === 'clear') { GAL.selMode = false; GAL.sel.clear(); }
+  else if (k === 'trash') { galTrash(keys); keys.forEach(x => GAL.sel.delete(x)); if (!GAL.sel.size) GAL.selMode = false; }
+  else if (k === 'srename') { renameSection(t.sec); return; }
+  else if (k === 'sdel') { const s = GAL.sections.find(x => x.id === t.sec); GAL.sections = GAL.sections.filter(x => x.id !== t.sec);
+    Object.keys(GAL.of).forEach(x => { if (GAL.of[x] === t.sec) delete GAL.of[x]; }); toast(`Deleted “${s.name}”. Its projects moved to Projects.`); }
+  if (k !== 'mvnew') renderGallery();
+});
+gselbar.addEventListener('click', e => {
+  const b = e.target.closest('[data-gb]'); if (!b) return;
+  const keys = [...GAL.sel], k = b.dataset.gb;
+  if (k === 'done') { setSelMode(false); return; }
+  if (!keys.length) return;
+  if (k === 'pin') { galPin(keys); renderGallery(); }
+  else if (k === 'move') { const r = b.getBoundingClientRect(); openGctx(r.left, r.top, { keys }, moveItems(keys));
+    const gr = gallery.getBoundingClientRect(); gctx.style.top = (r.top - gr.top - gctx.offsetHeight - 6) + 'px'; }
+  else if (k === 'trash') { galTrash(keys); GAL.sel.clear(); setSelMode(false); }
+});
+$('#gAddSec').addEventListener('click', () => newSection());
+document.addEventListener('mousedown', e => { if (!gctx.hidden && !gctx.contains(e.target)) closeGctx(); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || gallery.hidden) return;
+  if (!gctx.hidden) closeGctx(); else if (GAL.selMode) setSelMode(false);
+});
+$('#logo').addEventListener('click', () => { if (isV2()) showGallery(); });
+
+/* --- stats --- */
+// Figures about the text are measured live from the page; writing history (days, sessions, streak) is sample data.
+const stats = $('#stats');
+const STATS = {
+  goal: 1500, daily: 300, deadline: '', streak: 4, longest: 9,   // same word goal as the footer; daily goal + deadline are edited in Stats
+  days: [420, 0, 610, 890, 310, 0, 0, 520, 780, 0, 690, 410, 600, 187],   // last 14 days, oldest first
+  // day, words, minutes the app was open, minutes actually writing
+  sessions: [['Today', 187, 52, 25], ['Yesterday', 600, 95, 58], ['Sunday', 410, 64, 37], ['Saturday', 690, 120, 71]],
+  // writing sprints, newest first (sample history; new ones are added when a sprint ends)
+  sprints: [{ at: Date.now() - 864e5 - 3 * 36e5, min: 25, planned: 25, words: 412, target: 400, file: 'The Case for Writing Slowly' },
+    { at: Date.now() - 3 * 864e5, min: 15, planned: 15, words: 198, target: 0, file: 'On Rereading' },
+    { at: Date.now() - 4 * 864e5, min: 25, planned: 25, words: 361, target: 400, file: 'The Case for Writing Slowly' }]
+};
+const STOP = new Set('that this with from have they them their there then than what when where which while were will would could should about into your just like more most some such only also been being over very does done each make made much many other these those because before after again it\'s i\'m don\'t'.split(' '));
+function syllables(w) {
+  // rough English syllable count, good enough for a readability score
+  w = w.toLowerCase().replace(/[^a-z]/g, ''); if (!w) return 0; if (w.length <= 3) return 1;
+  w = w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, '');
+  const m = w.match(/[aeiouy]{1,2}/g); return m ? m.length : 1;
+}
+const READ_BANDS = [[90, 'Very easy', 'An 11-year-old could follow it.'], [80, 'Easy', 'Reads like conversation. Most readers from about age 12 will follow it.'],
+  [70, 'Fairly easy', 'Most readers aged 13 and up will follow it without effort.'], [60, 'Plain', 'Clear for readers aged 14–15 and up. Where most good essays land.'],
+  [50, 'Fairly difficult', 'Suits readers with some high-school education. Long sentences are doing the heavy lifting.'],
+  [30, 'Difficult', 'College level. Worth checking whether every long sentence earns its length.'], [-999, 'Very difficult', 'Academic density. Readers will have to slow down.']];
+function renderStats() {
+  const words = countWords(); STATS.goal = GOAL;
+  const blocks = [...page.querySelectorAll('p,h1,h2,h3,blockquote,li')].filter(b => !b.closest('.meta'));
+  const ps = [...page.querySelectorAll('p')].filter(p => !p.classList.contains('sub')).map(p => p.innerText.trim()).filter(Boolean);
+  const text = ps.join(' ');
+  const sentences = text.split(/(?<=[.!?])\s+/).map(s => s.trim()).filter(s => /\w/.test(s));
+  const sw = sentences.map(s => s.split(/\s+/).length);
+  const avgS = sw.length ? sw.reduce((a, b) => a + b, 0) / sw.length : 0;
+  const toks = (text.toLowerCase().match(/[a-z’']+/g) || []);
+  const avgL = toks.length ? toks.reduce((a, t) => a + t.replace(/[’']/g, '').length, 0) / toks.length : 0;
+  const syl = toks.reduce((a, t) => a + syllables(t), 0);
+  const flesch = toks.length && sw.length ? Math.round(Math.max(0, Math.min(100, 206.835 - 1.015 * avgS - 84.6 * (syl / toks.length)))) : 0;
+  const band = READ_BANDS.find(([min]) => flesch >= min);
+  const uniqPct = toks.length ? Math.round(new Set(toks).size / toks.length * 100) : 0;
+  const longPct = toks.length ? Math.round(toks.filter(t => t.length >= 7).length / toks.length * 100) : 0;
+  const chars = blocks.reduce((a, b) => a + b.innerText.length, 0);
+  const freq = {};
+  (text.toLowerCase().match(/[a-z’']{4,}/g) || []).map(w => w.replace(/’/g, "'")).filter(w => !STOP.has(w)).forEach(w => { freq[w] = (freq[w] || 0) + 1; });
+  const top = Object.entries(freq).filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]).slice(0, 10), topMax = top.length ? top[0][1] : 1;
+  const d = STATS.days, today = d[d.length - 1], week = d.slice(-7).reduce((a, b) => a + b, 0), prevWeek = d.slice(0, 7).reduce((a, b) => a + b, 0);
+  const max = Math.max(STATS.daily * 1.25, ...d);
+  const pct = Math.min(1, words / STATS.goal), C = 2 * Math.PI * 64;
+  const dur = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}`;
+  const tree = groups => groups.map(([l, v, subs]) => `<div class="grp"><div class="row"><span>${l}</span><b>${v}</b></div>${subs.map(([sl, sv]) => `<div class="row sub"><span>${sl}</span><b>${sv}</b></div>`).join('')}</div>`).join('');
+  // deadline: words a day still needed
+  const left = Math.max(0, STATS.goal - words);
+  let dl = 'No deadline. Add one to see the pace you need.';
+  if (STATS.deadline) {
+    // calendar days, counting today as a writing day: due today = 0, tomorrow = 1
+    const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+    const days = Math.round((new Date(STATS.deadline + 'T00:00') - t0) / 864e5), per = fmt(Math.ceil(left / (days + 1)));
+    dl = days < 0 ? 'That date has passed.' : !left ? '<b>Goal reached.</b> Anything more is a bonus.'
+      : days === 0 ? `It’s due today: <b>${fmt(left)} words</b> to go.`
+      : days === 1 ? `Due tomorrow: <b>${per} words a day</b>, today and tomorrow.`
+      : `<b>${per} words a day</b> gets you there in ${days + 1} days, today included.`;
+  }
+  // a row compared against the range typical for essays: [label, value, unit, lo, hi, scaleMax]
+  const cmp = ([l, v, u, lo, hi, mx]) => {
+    const t = v < lo ? 'Shorter than typical' : v > hi ? 'Longer than typical' : 'Typical for essays';
+    return `<div><span class="l">${l}</span><span class="v">${v}${u}</span><span class="m" style="--a:${lo / mx * 100}%;--b:${hi / mx * 100}%"><i style="left:${Math.min(100, v / mx * 100)}%"></i></span><span class="t${v > hi ? ' hi' : ''}">${t}</span></div>`;
+  };
+  const cmpP = ([l, v, lo, hi]) => {
+    const t = v < lo ? 'Below typical' : v > hi ? 'Above typical' : 'Typical for essays';
+    return `<div><span class="l">${l}</span><span class="v">${v}%</span><span class="m" style="--a:${lo}%;--b:${hi}%"><i style="left:${v}%"></i></span><span class="t">${t}</span></div>`;
+  };
+  const longest = sentences[sw.indexOf(Math.max(0, ...sw))] || '';
+  const dayName = i => new Date(Date.now() - (d.length - 1 - i) * 864e5).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const streakDots = d.slice(-7).map((v, i) => `<i class="${v >= SET.streak ? 'on' : ''}${i === 6 ? ' t' : ''}" title="${dayName(d.length - 7 + i)} · ${fmt(v)} words"></i>`).join('');
+  $('#stwrap').innerHTML = `
+    <div class="sthero">
+      <div class="ring" title="${fmt(words)} of ${fmt(STATS.goal)} words">
+        <svg width="150" height="150" viewBox="0 0 150 150"><circle class="trk" cx="75" cy="75" r="64" fill="none" stroke-width="9"/>
+          <circle class="val" cx="75" cy="75" r="64" fill="none" stroke-width="9" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}"/></svg>
+        <div class="in"><b>${Math.round(words / STATS.goal * 100)}%</b><span>${fmt(words)} / ${fmt(STATS.goal)}</span></div>
+      </div>
+      <div class="hfig">
+        <div><span class="k">Today</span><span class="v">+${fmt(today)}</span><span class="s${today >= STATS.daily ? ' up' : ''}">${today >= STATS.daily ? 'Daily goal met' : `${fmt(STATS.daily - today)} to your daily goal`}</span></div>
+        <div><span class="k">This week</span><span class="v">+${fmt(week)}</span><span class="s${week >= prevWeek ? ' up' : ''}">${week >= prevWeek ? '↑' : '↓'} ${fmt(Math.abs(week - prevWeek))} on last week</span></div>
+        <div><span class="k">Streak</span><span class="v">${STATS.streak} days</span><div class="sdots">${streakDots}</div></div>
+      </div>
+    </div>
+    <div class="goals" id="stGoals">
+      <label class="gcard"><span class="k">${icon('target', 13)}File goal</span><span class="gin"><input type="number" min="100" step="100" value="${STATS.goal}" data-g="goal"><span>words</span></span>
+        <span class="s">${left ? `<b>${fmt(left)}</b> words to go` : '<b>Reached.</b> Nice.'}</span></label>
+      <label class="gcard"><span class="k">${icon('pencil', 13)}Daily goal</span><span class="gin"><input type="number" min="50" step="50" value="${STATS.daily}" data-g="daily"><span>words a day</span></span>
+        <span class="s">Met on <b>${d.filter(v => v >= STATS.daily).length} of the last ${d.length}</b> days</span></label>
+      <div class="gcard"><span class="k">${icon('flag', 13)}Deadline</span><span class="gin"><input type="date" value="${STATS.deadline}" data-g="deadline" aria-label="Deadline"></span>
+        <span class="s">${dl}</span>${STATS.deadline ? '<button class="clr" data-g="clear">Clear deadline</button>' : ''}</div>
+    </div>
+    <div class="stsec"><h3>The last two weeks</h3>
+      <div class="chart">${d.map((v, i) => `<i class="${v >= STATS.daily ? 'hit' : ''}${i === d.length - 1 ? ' t' : ''}" style="height:${v ? Math.max(4, v / max * 100) : 0}%" title="${dayName(i)} · ${fmt(v)} words"></i>`).join('')}
+        <div class="gline" style="bottom:${STATS.daily / max * 100}%"><span>${fmt(STATS.daily)} a day</span></div></div>
+      <div class="daysl"><span>${dayName(0)}</span><span>Today</span></div></div>
+    <div class="stsec"><h3>This text</h3>
+      <div class="figs">
+        <div><b>${fmt(words)}</b><span>Words</span></div><div><b>${fmt(chars)}</b><span>Characters</span></div><div><b>${fmt(sentences.length)}</b><span>Sentences</span></div>
+        <div><b>${ps.length}</b><span>Paragraphs</span></div><div><b>${Math.max(1, Math.round(words / 230))} min</b><span>Reading time</span></div><div><b>${Math.max(1, Math.round(words / 150))} min</b><span>Read aloud</span></div>
+      </div></div>
+    <div class="stsec"><h3>Readability</h3>
+      <div class="rscore"><div class="num">${flesch}<small>${band[1]}</small></div>
+        <div><div class="scale" style="--v:${flesch}%"><b style="left:30%"></b><b style="left:60%"></b><i style="left:${flesch}%"></i></div><div class="scalel"><span>Dense</span><span>Plain</span><span>Very easy</span></div></div></div>
+      <p class="rsum">${band[2]}</p>
+      <div class="cmp">${[['Average word', +avgL.toFixed(1), ' letters', 4.2, 5, 7], ['Average sentence', Math.round(avgS), ' words', 15, 22, 40], ['Longest sentence', Math.max(0, ...sw), ' words', 25, 40, 70]].map(cmp).join('')}</div>
+      ${longest ? `<p class="longest" data-jump title="Show in the text"><small>Longest sentence · ${Math.max(0, ...sw)} words</small>${esc(longest)}</p>` : ''}
+    </div>
+    <div class="stsec"><h3>Vocabulary</h3>
+      <div class="cmp">${[['Different words', uniqPct, 40, 60], ['Long words (7+ letters)', longPct, 15, 25]].map(cmpP).join('')}</div>
+      <h3 style="margin-top:26px">Words you lean on</h3>
+      <p class="lean">${top.map(([w, n]) => `<span style="font-size:${13 + Math.round(n / topMax * 7)}px">${esc(w)}<small>${n}</small></span>`).join('') || '<span style="color:var(--muted)">Nothing repeats much yet.</span>'}</p>
+      <p class="stnote">Common short words are left out.</p></div>
+    <div class="stsec"><h3 class="sprh">Writing sprints<button class="sbtn" data-sprstart>${icon('clock', 13)}Start a sprint</button></h3>
+      ${STATS.sprints.length ? `<div class="sprlist">${STATS.sprints.slice(0, 5).map(r => { const hit = r.target && r.words >= r.target;
+        return `<div class="sprrow"><span class="d">${esc(whenLabel(r.at))}</span><span class="f">${esc(r.file)}</span><span class="m">${r.min} min</span><b>${fmt(r.words)}</b><span class="p">${Math.round(r.words / r.min)}/min</span><span class="g ${r.target ? (hit ? 'hit' : 'miss') : ''}">${r.target ? (hit ? icon('check', 12) + fmt(r.target) : fmt(r.target)) : '–'}</span></div>`; }).join('')}</div>
+        <p class="stnote">${(() => { const s = STATS.sprints, avg = Math.round(s.reduce((a, r) => a + r.words / r.min, 0) / s.length); return `${s.length} ${s.length === 1 ? 'sprint' : 'sprints'} so far, ${avg} words a minute on average. The last column is the word target.`; })()}</p>`
+        : '<p class="stnote">No sprints yet. Pick a time, write without stopping, and it shows up here.</p>'}</div>
+    <div class="stsec" style="margin-bottom:0"><h3>Recent sessions</h3>
+      <div class="tree">${tree(STATS.sessions.map(([day, w, open, act]) => [day, `${fmt(w)} words`,
+        [['Session time', dur(open)], ['Active time', dur(act)], ['Pace', `${Math.round(w / act * 60)} words an hour`]]]))}</div>
+      <p class="stnote">Session time runs while the file is open. Active time counts only while you’re writing, and pace is based on it.</p></div>`;
+  stats._longest = longest;
+}
+// goals edit in place; the file goal is the same number the footer shows
+$('#stwrap').addEventListener('change', e => {
+  const k = e.target.dataset.g; if (!k) return;
+  const keep = $('#stats .stscroll').scrollTop;
+  if (k === 'goal') { const v = Math.max(100, Math.round(+e.target.value || 0)); (FILESET[fileKey()] ||= {}).goal = GOAL = v; /* Stats edits this file's goal */ $('#goalOf').textContent = 'of ' + fmt(GOAL); updateWords(); }
+  else if (k === 'daily') STATS.daily = SET.daily = Math.max(50, Math.round(+e.target.value || 0));
+  else if (k === 'deadline') STATS.deadline = e.target.value;
+  renderStats(); $('#stats .stscroll').scrollTop = keep;
+});
+$('#stwrap').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.g) e.target.blur(); });
+$('#stwrap').addEventListener('click', e => {
+  if (e.target.closest('[data-g="clear"]')) { STATS.deadline = ''; renderStats(); return; }
+  if (e.target.closest('[data-sprstart]')) { openSprint(); return; }
+  if (e.target.closest('[data-jump]') && stats._longest) {
+    // find the sentence in the page and scroll to it
+    const needle = stats._longest.slice(0, 40), p = [...page.querySelectorAll('p')].find(x => x.innerText.includes(needle));
+    closeStats(); if (p) { doc.scrollTo({ top: docY(p) - doc.clientHeight / 3, behavior: 'smooth' }); p.classList.remove('flashp'); void p.offsetWidth; p.classList.add('flashp'); }
+  }
+});
+function showStats() {
+  closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; hideDash(); hideBib(); hideExport();
+  if (!board.hidden) { app.classList.remove('notes'); board.hidden = true; openNoteId = null; nopen.innerHTML = ''; }
+  app.classList.remove('focus'); app.classList.add('at-stats'); stats.hidden = false;
+  renderStats(); setNav('stats'); stats.querySelector('.stscroll').scrollTop = 0;
+}
+function hideStats() { if (stats.hidden) return; app.classList.remove('at-stats'); stats.hidden = true; }
+function closeStats() { hideStats(); setNav('home'); render(); }
+
+/* --- export --- */
+// A dedicated section: pick a format, then only the choices that format can carry. The preview on the left
+// is the file as it will come out: real page sizes and margins, paginated, scaled to fit.
+const exv = $('#export');
+const EX_FMTS = [
+  ['pdf', 'PDF', '.pdf', 'paged', 'Looks the same everywhere. Best for printing and sending a final copy.'],
+  ['docx', 'Word', '.docx', 'paged', 'Opens in Word and Google Docs with headings and styles intact, so others can keep editing.'],
+  ['odt', 'OpenDocument', '.odt', 'paged', 'For LibreOffice and other open editors. Keeps headings and styles.'],
+  ['rtf', 'Rich Text', '.rtf', 'paged', 'An older format almost any word processor can open. Keeps basic styling.'],
+  ['epub', 'EPUB', '.epub', 'reader', 'For e-readers. Text reflows to the screen, so there are no fixed pages or margins.'],
+  ['html', 'Web page', '.html', 'web', 'A single page you can post or open in any browser.'],
+  ['md', 'Markdown', '.md', 'src', 'Plain text with # headings and *emphasis*. Fonts, colours and page layout don\'t carry over.'],
+  ['txt', 'Plain text', '.txt', 'src', 'Just the words. No formatting at all.']
+];
+const EX_SIZES = { A4: [794, 1123], Letter: [816, 1056], A5: [559, 794] };
+const EX_MARGINS = { Narrow: 48, Normal: 76, Wide: 104 };
+const EX_FONTS = { Literata: 'var(--serif)', Georgia: "Georgia,'Times New Roman',serif", 'Times New Roman': "'Times New Roman',Times,serif", Poppins: 'var(--ui)', Mono: "ui-monospace,Consolas,'Courier New',monospace" };
+const EX_SPACING = { Single: 1.35, Relaxed: 1.6, Double: 2 };
+const EX_PAPER = [['White', '#FFFFFF', '#1D1D1F'], ['Cream', '#F6F0E2', '#2B261E'], ['Grey', '#ECECEC', '#1D1D1F'], ['Night', '#1B1D21', '#D9DADC']];
+const EX_HEAD = [['Ink', null], ['Violet', '#6C47FF'], ['Navy', '#27406E'], ['Sepia', '#7A5333'], ['Forest', '#2F6B4F']];
+const EX = { fmt: 'pdf', size: 'A4', margin: 'Normal', font: 'Literata', pt: 11, spacing: 'Relaxed', paper: 'White', head: 'Ink', title: true, nums: true, cmts: 'Leave out', bib: true, zoom: 'fit' };
+const exFmt = () => EX_FMTS.find(f => f[0] === EX.fmt);
+// comments: left out, numbered notes after the text, or (Word and OpenDocument) real comments in the margin, with replies
+const EX_REALCM = ['docx', 'odt'];
+const exCmMode = () => EX.cmts === 'In the margin' && !EX_REALCM.includes(EX.fmt) ? 'As notes' : EX.cmts;
+let exCmts = [];
+
+function exContent() {
+  // the document as it'll be written out: comments and idea marks become plain text (or numbered notes), citation chips become text
+  const src = page.cloneNode(true), notes = [], mode = exCmMode();
+  exCmts = [];
+  src.querySelectorAll('.meta, .mk').forEach(n => n.remove());
+  // footnotes always export; comments join the same numbered notes (in reading order) "As notes",
+  // or stay on their passage as real comments "In the margin" (resolved ones are left out either way)
+  src.querySelectorAll('sup.fn, .cm').forEach(n => {
+    if (n.matches('sup.fn')) { notes.push({ fn: n.dataset.note || '' }); n.replaceWith(Object.assign(document.createElement('sup'), { textContent: notes.length })); return; }
+    const c = comments.find(x => x.id === n.dataset.id && !x.resolved);
+    if (!c) return;
+    if (mode === 'As notes') { notes.push(c); n.after(Object.assign(document.createElement('sup'), { textContent: notes.length })); }
+    else if (mode === 'In the margin') { exCmts.push(c); n.className = 'xcm'; n.removeAttribute('style'); n.dataset.n = exCmts.length; }
+  });
+  src.querySelectorAll('hr.sbreak').forEach(n => n.replaceWith(Object.assign(document.createElement('p'), { className: 'xbreak', textContent: '*  *  *' })));
+  src.querySelectorAll('.cite').forEach(n => n.replaceWith(Object.assign(document.createElement('span'), { className: 'xcite', textContent: ` (${n.dataset.label})` })));
+  src.querySelectorAll('span:not(.xcite):not(.xcm)').forEach(n => n.replaceWith(...n.childNodes));
+  if (!EX.title) src.querySelectorAll('h1,.sub').forEach(n => n.remove());
+  const blocks = [...src.children].filter(n => n.textContent.trim());
+  const cited = [...new Set([...page.querySelectorAll('.cite')].map(c => c.dataset.src))].map(id => SOURCES.find(s => s.id === id)).filter(Boolean);
+  if (notes.length) {
+    blocks.push(Object.assign(document.createElement('h2'), { textContent: 'Notes' }));
+    notes.forEach((c, i) => { const p = document.createElement('p'); p.className = 'xnote'; p.innerHTML = 'fn' in c ? `${i + 1}.&ensp;${esc(c.fn)}` : `${i + 1}.&ensp;<b>${esc(PEOPLE[c.author].name)}:</b> ${esc(c.body)}`; blocks.push(p); });
+  }
+  if (EX.bib && cited.length) {
+    blocks.push(Object.assign(document.createElement('h2'), { textContent: 'Bibliography' }));
+    cited.sort((a, b) => (a.authors[0] || '').localeCompare(b.authors[0] || '')).forEach(s => { const p = document.createElement('p'); p.className = 'xnote'; p.innerHTML = bibEntry(s); blocks.push(p); });
+  }
+  return blocks;
+}
+function exSource(blocks) {
+  // what a .md / .txt file would actually contain
+  const md = EX.fmt === 'md', mk = s => md ? `<span class="xmk">${s}</span>` : '';
+  return blocks.map(b => {
+    const t = esc(b.textContent.replace(/\s+/g, ' ').trim());
+    if (b.tagName === 'H1') return md ? `${mk('#')} ${t}` : t.toUpperCase();
+    if (b.tagName === 'H2') return md ? `${mk('##')} ${t}` : t;
+    if (b.tagName === 'H3') return md ? `${mk('###')} ${t}` : t;
+    if (b.classList.contains('sub')) return md ? `${mk('*')}${t}${mk('*')}` : t;
+    if (md) return b.innerHTML.replace(/\s+/g, ' ').trim().replace(/<\/?(b|strong)>/g, '<span class="xmk">**</span>').replace(/<\/?(i|em)>/g, '<span class="xmk">*</span>').replace(/<sup>(\d+)<\/sup>/g, '<span class="xmk">[^$1]</span>').replace(/<(?!\/?span)[^>]+>/g, '');
+    return t;
+  }).join('\n\n');
+}
+function renderExport() {
+  const [, name, ext, kind, hint] = exFmt();
+  $('#exExt').textContent = ext;
+  // options: only what this format can carry
+  const seg = (k, opts) => `<div class="segc" role="group">${opts.map(o => `<button data-ex="${k}" data-v="${o}" aria-pressed="${EX[k] === o}">${o}</button>`).join('')}</div>`;
+  const sel = (k, opts) => `<select class="sinp" data-ex="${k}">${opts.map(o => `<option${EX[k] === o ? ' selected' : ''}>${o}</option>`).join('')}</select>`;
+  const tg = (k, l) => `<div class="exrow"><span>${l}</span><button class="tgl" role="switch" data-ex="${k}" aria-checked="${EX[k]}" aria-label="${l}"></button></div>`;
+  const sw = (k, list) => `<div class="exsw">${list.map(([n, c]) => `<button data-ex="${k}" data-v="${n}" style="--c:${c || EX_PAPER.find(p => p[0] === EX.paper)[2]}" aria-pressed="${EX[k] === n}" title="${n}" aria-label="${n}"></button>`).join('')}</div>`;
+  let h = `<div class="exsec"><h3>Format</h3><div class="exfmts">${EX_FMTS.map(([k, l, e]) => `<button class="exfmt" data-fmt="${k}" aria-pressed="${EX.fmt === k}"><b>${l}</b><small>${e}</small></button>`).join('')}</div><p class="exhint">${hint}</p></div>`;
+  if (kind === 'paged') h += `<div class="exsec"><h3>Page</h3><div class="exrow"><span>Size</span>${sel('size', Object.keys(EX_SIZES))}</div><div class="exrow"><span>Margins</span>${seg('margin', Object.keys(EX_MARGINS))}</div>${tg('nums', 'Page numbers')}</div>`;
+  if (kind !== 'src') h += `<div class="exsec"><h3>Text</h3><div class="exrow"><span>Font</span>${sel('font', Object.keys(EX_FONTS))}</div>
+    ${kind === 'reader' ? '' : `<div class="exrow"><span>Size</span><div class="step"><button data-exs="-1" aria-label="Smaller">−</button><span>${EX.pt} pt</span><button data-exs="1" aria-label="Larger">+</button></div></div>`}
+    <div class="exrow"><span>Line spacing</span>${seg('spacing', Object.keys(EX_SPACING))}</div></div>`;
+  if (kind === 'paged' || kind === 'web') h += `<div class="exsec"><h3>Colours</h3><div class="exrow"><span>Paper</span>${sw('paper', EX_PAPER.map(p => [p[0], p[1]]))}</div><div class="exrow"><span>Headings</span>${sw('head', EX_HEAD)}</div></div>`;
+  const real = EX_REALCM.includes(EX.fmt), cm = exCmMode(), open = comments.filter(c => !c.resolved && anchorOf(c.id)).length;
+  const cmHint = !open ? 'This file has no open comments.' : cm === 'In the margin' ? `${name} shows them as real comments, with their replies, so whoever opens the file can answer or resolve them.`
+    : cm === 'As notes' ? `Numbered after the text, with who wrote them.${real ? '' : ` ${name} can’t hold real comments.`}` : 'Resolved comments are always left out.';
+  h += `<div class="exsec"><h3>Include</h3>${tg('title', 'Title and subtitle')}
+    <div class="exrow"><span>Comments</span><div class="segc" role="group">${['Leave out', 'As notes', ...(real ? ['In the margin'] : [])].map(o => `<button data-ex="cmts" data-v="${o}" aria-pressed="${cm === o}">${o}</button>`).join('')}</div></div>
+    <p class="exhint excm">${cmHint}</p>${tg('bib', 'Bibliography')}</div>`;
+  const keep = $('#exOpts').scrollTop; $('#exOpts').innerHTML = h; $('#exOpts').scrollTop = keep;
+  exPreview();
+}
+function exPreview() {
+  const [, , , kind] = exFmt(), host = $('#exPages'), blocks = exContent();
+  host.style.zoom = 1; host.innerHTML = '';
+  if (kind === 'src') {
+    host.innerHTML = `<div class="xsrc">${exSource(blocks)}</div>`;
+    $('#exMeta').textContent = `${countWords().toLocaleString()} words`;
+    exZoom(); return;
+  }
+  const paper = EX_PAPER.find(p => p[0] === EX.paper), head = EX_HEAD.find(x => x[0] === EX.head)[1];
+  // reader and web ignore page size and colour choices the format can't keep
+  const [W, H] = kind === 'reader' ? [420, 640] : kind === 'web' ? [860, 0] : EX_SIZES[EX.size];
+  const M = kind === 'reader' ? 34 : kind === 'web' ? 72 : EX_MARGINS[EX.margin];
+  const vars = { '--xpaper': kind === 'reader' ? '#FBF8F1' : paper[1], '--xink': kind === 'reader' ? '#26231D' : paper[2], '--xfont': EX_FONTS[EX.font],
+    '--xsize': (kind === 'reader' ? 15 : EX.pt * 4 / 3) + 'px', '--xlh': EX_SPACING[EX.spacing] };
+  vars['--xhead'] = kind === 'reader' || !head ? vars['--xink'] : head;
+  const nums = kind === 'paged' && EX.nums, foot = nums ? 28 : 0;
+  // real comments: the page gets a markup margin on its right, the way Word and LibreOffice show them
+  const MW = kind === 'paged' && exCmts.length ? 230 : 0;
+  const newPage = () => {
+    const pg = document.createElement('div'); pg.className = 'xpg' + (kind === 'reader' ? ' reader' : kind === 'web' ? ' web' : '') + (MW ? ' withcm' : '');
+    Object.entries(vars).forEach(([k, v]) => pg.style.setProperty(k, v));
+    pg.style.width = W + MW + 'px'; pg.style.height = H ? H + 'px' : 'auto';
+    if (MW) pg.style.setProperty('--xpw', W + 'px');
+    const pc = document.createElement('div'); pc.className = 'xpc';
+    if (H) Object.assign(pc.style, { left: M + 'px', right: M + MW + 'px', top: M + 'px', bottom: (M + foot) + 'px' });
+    else Object.assign(pc.style, { position: 'static', padding: `${M}px ${M + 40}px` });
+    pg.append(pc); host.append(pg); return pc;
+  };
+  let pc = newPage();
+  if (H) {
+    // fill a page block by block; a block that doesn't fit starts the next page (a heading never sits alone at a page's foot)
+    blocks.forEach((b, i) => {
+      pc.append(b);
+      if (pc.scrollHeight > pc.clientHeight + 1 && pc.children.length > 1) {
+        const prev = pc.children[pc.children.length - 2], move = /^H[1-3]$/.test(prev.tagName) ? [prev, b] : [b];
+        pc = newPage(); pc.append(...move);
+      }
+    });
+  } else blocks.forEach(b => pc.append(b));
+  const pages = [...host.children];
+  if (nums) pages.forEach((p, i) => p.insertAdjacentHTML('beforeend', `<div class="xpn" style="bottom:${Math.round(M / 2)}px;left:0;width:${W}px">${i + 1}</div>`));
+  // one balloon per comment, level with its passage; balloons stack downward rather than overlap
+  if (MW) pages.forEach(pg => {
+    const top0 = pg.getBoundingClientRect().top; let last = 0;
+    pg.querySelectorAll('.xcm').forEach(a => {
+      const c = exCmts[a.dataset.n - 1]; if (!c) return;
+      const b = document.createElement('div'); b.className = 'xbal';
+      const who = r => esc(PEOPLE[r.author]?.name || 'Unknown');
+      b.innerHTML = `<b>${who(c)}</b><p>${esc(c.body)}</p>${(c.replies || []).map(r => `<div class="xrep"><b>${who(r)}</b><p>${esc(r.body)}</p></div>`).join('')}`;
+      pg.append(b);
+      const y = Math.max(a.getBoundingClientRect().top - top0 - 4, last + 6);
+      b.style.top = y + 'px'; b.style.left = W + 12 + 'px'; b.style.width = MW - 24 + 'px';
+      last = y + b.offsetHeight;
+    });
+  });
+  const cmN = MW ? ` · ${exCmts.length} ${exCmts.length === 1 ? 'comment' : 'comments'}` : '';
+  $('#exMeta').textContent = kind === 'web' ? 'One page' : kind === 'reader' ? `About ${pages.length} screens` : `${pages.length} ${pages.length === 1 ? 'page' : 'pages'} · ${EX.size}${cmN}`;
+  exZoom();
+}
+function exZoom() {
+  const host = $('#exPages'), first = host.firstElementChild; if (!first) return;
+  // Fit: a whole page in view, like a print preview (the web page only fits its width)
+  const pv = $('#exPv'), w = (pv.clientWidth - 48) / first.offsetWidth, h = (pv.clientHeight - 72) / first.offsetHeight;
+  host.style.zoom = EX.zoom === 'fit' ? Math.min(1, first.classList.contains('web') || first.classList.contains('xsrc') ? w : Math.min(w, h)).toFixed(3) : 1;
+}
+function showExport() {
+  closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; hideDash(); hideBib(); hideStats(); hideCompare();
+  if (!board.hidden) { app.classList.remove('notes'); board.hidden = true; openNoteId = null; nopen.innerHTML = ''; }
+  app.classList.remove('focus'); app.classList.add('at-exp'); exv.hidden = false;
+  EX.size = FILESET[fileKey()]?.size || SET.exSize || EX.size;   // File settings › Export page size, else Settings
+  $('#exName').value = docTitle(); setNav('export'); renderExport(); $('#exPv').scrollTop = 0;
+}
+function hideExport() { hideCompare(); if (exv.hidden) return; app.classList.remove('at-exp'); exv.hidden = true; }
+function closeExport() { hideExport(); setNav('home'); render(); }
+$('#exBack').addEventListener('click', closeExport);
+$('#exOpts').addEventListener('click', e => {
+  const f = e.target.closest('[data-fmt]'), b = e.target.closest('button[data-ex]'), s = e.target.closest('[data-exs]');
+  if (f) EX.fmt = f.dataset.fmt;
+  else if (b && b.classList.contains('tgl')) EX[b.dataset.ex] = !EX[b.dataset.ex];
+  else if (b) EX[b.dataset.ex] = b.dataset.v;
+  else if (s) EX.pt = Math.max(9, Math.min(16, EX.pt + +s.dataset.exs));
+  else return;
+  renderExport();
+});
+$('#exOpts').addEventListener('change', e => { const k = e.target.dataset.ex; if (k) { EX[k] = e.target.value; renderExport(); } });
+exv.querySelector('.exzoom').addEventListener('click', e => {
+  const b = e.target.closest('[data-exz]'); if (!b) return;
+  EX.zoom = b.dataset.exz; exv.querySelectorAll('[data-exz]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); exZoom();
+});
+window.addEventListener('resize', () => { if (!exv.hidden) exZoom(); });
+$('#exGo').addEventListener('click', () => {
+  const n = exCmMode() === 'In the margin' ? exCmts.length : 0;
+  toast(`Exported “${$('#exName').value.trim() || docTitle()}${exFmt()[2]}”${n ? ` with ${n} ${n === 1 ? 'comment' : 'comments'}` : ''}`);
+});
+
+/* --- settings --- */
+// App-wide preferences. One schema drives the category list, the rows and the search; most rows act on the editor live.
+const setv = $('#settings');
+var SET = {   // var, not const: some renderers run at load before this line, and read SET?.x with a fallback
+  font: 'Literata', size: 18, width: 'Medium', spacing: 'Relaxed', trail: true, typewriter: false, dim: 'Paragraph', mdkeys: true,
+  theme: 'Dark', accent: '#6C47FF', rail: app.classList.contains('wide') ? 'Extended' : 'Collapsed',
+  lang: 'English (US)', spell: true, quotes: true, dashes: true,
+  goal: 1500, daily: STATS.daily, idle: '2 min', streak: 100, sessionWords: true,
+  noteColor: 'Take turns', noteSort: 'Newest first',
+  name: 'You', marks: 'Corner marks', resolved: 'Collapse',
+  presence: true, joinFrom: 'Anyone with the code', maskCode: true,
+  style: 'Chicago author-date', library: '~/Writing/Library.bib',
+  folder: '~/Documents/Writing', versions: '90 days', backup: false,
+  exFmt: 'PDF', exSize: 'A4', exFont: 'Same as the editor', exFolder: '~/Documents/Writing/Exports',
+  zoomPct: Math.round(TZ.z * 100) + '%', motion: true, sendKey: 'Ctrl Enter', invitePerm: 'Comment', syncAgo: true,
+  impComments: 'Keep as comments', impTitle: true, sprMin: '25 min', sprFocus: true, sprLock: false
+};
+const ZOOMS = ['80%', '90%', '100%', '110%', '125%', '150%', '175%', '200%'];
+const FONTS = { Literata: "var(--serif)", Georgia: "Georgia,'Times New Roman',serif", Poppins: "var(--ui)", Mono: "ui-monospace,Consolas,'Courier New',monospace" };
+const WIDTHS = { Narrow: 620, Medium: 728, Wide: 860 }, SPACING = { Compact: 1.55, Relaxed: 1.75, Airy: 1.95 };
+const ACCENTS = ['#6C47FF', '#3E7BFA', '#1FA97A', '#E0833A', '#D9486B', '#8A8F98'];
+const KEYS = [['Command palette', 'Ctrl K'], ['Open a project', 'Ctrl O'], ['New project', 'Ctrl N'], ['Find and replace', 'Ctrl F'], ['Focus mode', 'Ctrl Shift F'], ['Comment on selection', 'Ctrl Alt M'], ['Writing sprint', 'Ctrl Alt S'],['Export', 'Ctrl E'], ['Close tab', 'Ctrl W'], ['Next tab', 'Ctrl Tab'], ['Previous tab', 'Ctrl Shift Tab'], ['Expand or collapse the sidebar', 'Ctrl \\'], ['Settings', 'Ctrl ,'], ['Keyboard shortcuts', 'Ctrl /'], ['Bigger text', 'Ctrl +'], ['Smaller text', 'Ctrl −'], ['Text size back to 100%', 'Ctrl 0']];
+// [id, title, icon, intro, rows]; a row is [key, label, hint, control]
+const SETTINGS = [
+  ['writing', 'Writing', 'pencil', 'How the page looks while you write.', [
+    ['preview'],
+    ['font', 'Font', 'The typeface of your text. The interface keeps its own.', ['select', Object.keys(FONTS)]],
+    ['size', 'Text size', '', ['step', 14, 24, 1, 'px']],
+    ['zoomPct', 'Zoom on this screen', 'Only you see it, and lines keep their length. Ctrl + and Ctrl − change it while you write.', ['select', ZOOMS]],
+    ['width', 'Line width', 'How wide the writing column gets.', ['seg', Object.keys(WIDTHS)]],
+    ['spacing', 'Line spacing', '', ['seg', Object.keys(SPACING)]],
+    ['trail', 'Heading trail', 'Shows where you are (H1 › H2 › H3) when you scroll past a heading.', ['toggle']],
+    ['typewriter', 'Typewriter scrolling', 'Keeps the line you’re writing in the middle of the screen.', ['toggle']],
+    ['dim', 'Focus mode keeps bright', 'Everything else fades while you write.', ['seg', ['Paragraph', 'Sentence', 'Everything']]],
+    ['mdkeys', 'Typing shortcuts', '# heading, ## subheading, > quote, - list, 1. numbered list, **bold**, *italic*, --- then Enter for a section break.', ['toggle']]]],
+  ['look', 'Appearance', 'palette', '', [
+    ['theme', 'Theme', '', ['seg', ['Light', 'Dark', 'Darker']]],
+    ['accent', 'Accent colour', 'Used for selection, the caret, links and your own comments.', ['swatch']],
+    ['rail', 'Sidebar', 'Extended shows a label beside every icon. Same in the gallery and the editor. Ctrl \\ switches it anywhere.', ['seg', ['Collapsed', 'Extended']]],
+    ['motion', 'Animations', 'Panels sliding, spinners and fades. Off makes everything appear at once.', ['toggle']]]],
+  ['lang', 'Language', 'spellcheck', '', [
+    ['lang', 'Spelling language', 'Each file can override this in File settings.', ['select', ['English (US)', 'English (UK)', 'Español', 'Français', 'Deutsch']]],
+    ['spell', 'Check spelling as you type', '', ['toggle']],
+    ['quotes', 'Smart quotes', 'Turns "straight" quotes into “curly” ones.', ['toggle']],
+    ['dashes', 'Em dashes', 'Two hyphens become —.', ['toggle']]]],
+  ['goals', 'Goals & stats', 'target', '', [
+    ['goal', 'Word goal for new projects', 'Shown in the footer and in Stats.', ['num', 100, 100000, 'words']],
+    ['daily', 'Daily goal', 'The dashed line on the Stats chart. You can also change it from Stats.', ['num', 50, 20000, 'words a day']],
+    ['idle', 'Active time pauses after', 'Stats only counts time you’re actually writing. After this long without typing, the clock stops.', ['select', ['1 min', '2 min', '5 min', '10 min']]],
+    ['streak', 'A day counts toward your streak at', '', ['num', 1, 5000, 'words']],
+    ['sessionWords', 'Show this session’s words in the footer', 'The green +187 next to the word count.', ['toggle']],
+    ['sprMin', 'Writing sprints start at', 'You can still pick another length each time.', ['seg', ['10 min', '15 min', '25 min', '45 min']]],
+    ['sprFocus', 'Turn on focus mode for sprints', '', ['toggle']],
+    ['sprLock', 'Keep the app in front during sprints', 'Stays on top of every other window, and Alt Tab won’t switch away. To leave, pause or end the sprint.', ['toggle']]]],
+  ['comments', 'Comments', 'message', '', [
+    ['name', 'Your name', 'Shown on your comments and notes.', ['text']],
+    ['marks', 'Mark commented text with', '', ['seg', ['Corner marks', 'Dotted underline']]],
+    ['resolved', 'Resolved comments', '', ['seg', ['Collapse', 'Hide']]],
+    ['sendKey', 'Post comments and replies with', '', ['seg', ['Ctrl Enter', 'Enter']]]]],
+  ['share', 'Sharing', 'userplus', 'Files are shared through Steam. People join with your room code or an invite.', [
+    ['invitePerm', 'People you invite can', 'Where each invite starts. Change it for anyone from the file’s share panel.', ['seg', ['Edit', 'Comment']]],
+    ['presence', 'Show who’s in each file on its tab', 'Small faces after the tab’s name.', ['toggle']],
+    ['joinFrom', 'Who can ask to join with your code', 'You always decide who gets in.', ['seg', ['Anyone with the code', 'Steam friends only']]],
+    ['maskCode', 'Hide the room code until revealed', 'Keeps it off screen while you stream or share your screen.', ['toggle']]]],
+  ['notes', 'Notes', 'sticky', '', [
+    ['noteColor', 'Colour for new notes', '', ['select', ['Take turns', 'Lemon', 'Peach', 'Mint', 'Sky', 'Lilac']]],
+    ['noteSort', 'Order on the wall', '', ['seg', ['Newest first', 'Oldest first']]]]],
+  ['cite', 'Citations', 'book', '', [
+    ['style', 'Citation style', 'Used for chips in the text and the bibliography.', ['select', ['Chicago author-date', 'Chicago notes', 'MLA', 'APA']]],
+    ['library', 'Bibliography library', 'Sources are shared by every project.', ['path']]]],
+  ['export', 'Export', 'download', 'Where Export starts. You can change all of it for each file.', [
+    ['exFmt', 'Format', '', ['select', EX_FMTS.map(f => f[1])]],
+    ['exSize', 'Page size', 'For PDF, Word, OpenDocument and Rich Text.', ['seg', Object.keys(EX_SIZES)]],
+    ['exFont', 'Font', '', ['select', ['Same as the editor', ...Object.keys(EX_FONTS)]]],
+    ['exFolder', 'Save exports to', '', ['path']]]],
+  ['files', 'Files & saving', 'folder', 'Everything saves as you type, on this device first and then to your account. Offline, changes wait and sync when you’re back.', [
+    ['folder', 'Projects folder', 'Where new projects are created.', ['path']],
+    ['versions', 'Keep version history for', '', ['select', ['30 days', '90 days', '1 year', 'Forever']]],
+    ['syncAgo', 'Show when it last synced', 'The “· 2 minutes ago” after Saved in the footer.', ['toggle']],
+    ['backup', 'Back up to a second folder', 'A copy of every project, updated once a day.', ['toggle']]]],
+  ['import', 'Importing', 'upload', 'Markdown, plain text, Word, OpenDocument and web pages. Drop files on the gallery or use Open….', [
+    ['impComments', 'Comments in Word and OpenDocument files', 'Kept as comments, with their replies, on the passage they were about.', ['seg', ['Keep as comments', 'Leave out']]],
+    ['impTitle', 'Name the file after its first heading', 'Off uses the file’s name instead.', ['toggle']]]],
+  ['keys', 'Shortcuts', 'keyboard', 'Click a shortcut, then press the new keys.', KEYS.map(([l, k]) => ['key:' + l, l, '', ['key', k]])]
+];
+let setFrom = null, setQ = '', recKey = null;
+function setControl(k, c) {
+  const v = SET[k], [type] = c;
+  if (type === 'toggle') return `<button class="tgl" role="switch" aria-checked="${!!v}" data-sk="${k}" aria-label="Toggle"></button>`;
+  if (type === 'seg') return `<div class="segc" role="group">${c[1].map(o => `<button data-sk="${k}" data-sv="${esc(o)}" aria-pressed="${v === o}">${esc(o)}</button>`).join('')}</div>`;
+  if (type === 'select') return `<select class="sinp" data-sk="${k}">${c[1].map(o => `<option${v === o ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  if (type === 'step') return `<div class="step"><button data-sk="${k}" data-sd="-1" aria-label="Smaller">−</button><span>${v} ${c[4]}</span><button data-sk="${k}" data-sd="1" aria-label="Larger">+</button></div>`;
+  if (type === 'num') return `<input class="sinp num" type="number" min="${c[1]}" max="${c[2]}" value="${v}" data-sk="${k}"><span class="sunit">${c[3]}</span>`;
+  if (type === 'text') return `<input class="sinp" value="${esc(v)}" data-sk="${k}" style="width:180px">`;
+  if (type === 'swatch') return `<div class="swatches">${ACCENTS.map(a => `<button style="--c:${a}" data-sk="${k}" data-sv="${a}" aria-pressed="${v === a}" aria-label="${a}"></button>`).join('')}</div>`;
+  if (type === 'path') return `<span class="spath" title="${esc(v)}">${esc(v)}</span><button class="sbtn" data-spath="${k}">Change…</button>`;
+  if (type === 'key') return `<button class="kbtn" data-skey="${esc(k)}"><kbd class="${recKey === k ? 'rec' : ''}">${recKey === k ? 'Press keys…' : esc(c[1])}</kbd></button>`;
+  return '';
+}
+function renderSettings() {
+  const q = setQ.trim().toLowerCase(), m = (...s) => !q || s.join(' ').toLowerCase().includes(q);
+  const html = SETTINGS.map(([id, title, , intro, rows]) => {
+    const shown = rows.filter(r => r[0] === 'preview' ? !q : m(title, r[1], r[2]));
+    if (!shown.length) return '';
+    return `<section class="sgrp" id="set-${id}"><h3>${title}</h3>${intro && !q ? `<p>${intro}</p>` : ''}${shown.map(([k, l, h, c]) => k === 'preview'
+      ? `<div class="sprev"><div class="w" style="font-family:${FONTS[SET.font]};font-size:${SET.size}px;line-height:${SPACING[SET.spacing]};max-width:${Math.round(WIDTHS[SET.width] * .62)}px"><h4>The Case for Writing Slowly</h4><p>Most of what I write begins as a mess. A sentence arrives half-formed, then another that contradicts it.</p></div></div>`
+      : `<div class="srow"><div class="sl"><b>${esc(l)}</b>${h ? `<small>${esc(h)}</small>` : ''}</div><div class="sc">${setControl(k, c)}</div></div>`).join('')}</section>`;
+  }).join('');
+  $('#setwrap').innerHTML = html || `<div class="snone">No settings match “${esc(setQ)}”.</div>`;
+  $('#setnav').innerHTML = SETTINGS.map(([id, title, ic]) => `<button data-sgo="${id}">${icon(ic, 16)}${title}</button>`).join('');
+  spySettings();
+}
+function spySettings() {   // highlight the category whose section is at the top
+  const sc = $('#setscroll'), top = sc.getBoundingClientRect().top + 40;
+  let cur = null; sc.querySelectorAll('.sgrp').forEach(s => { if (s.getBoundingClientRect().top <= top) cur = s.id.slice(4); });
+  cur = cur || sc.querySelector('.sgrp')?.id.slice(4);
+  if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2) cur = sc.querySelector('.sgrp:last-child')?.id.slice(4) || cur;
+  $('#setnav').querySelectorAll('button').forEach(b => b.setAttribute('aria-current', String(b.dataset.sgo === cur)));
+}
+// What each setting does to the editor right now
+function applySettings() {
+  const root = document.documentElement.style;
+  // text zoom (Ctrl + / −) is yours only: it scales the size and the column together, so lines keep their length
+  page.style.fontFamily = FONTS[SET.font]; page.style.fontSize = SET.size * TZ.z + 'px';
+  page.style.maxWidth = `min(${Math.round(WIDTHS[SET.width] * TZ.z)}px, 88%)`; page.style.lineHeight = SPACING[SET.spacing];   // zoomed text still keeps a margin either side
+  const zc = $('#zoomChip'); if (zc) { zc.hidden = TZ.z === 1; zc.textContent = Math.round(TZ.z * 100) + '%'; zc.nextElementSibling.hidden = zc.hidden; }
+  const a = SET.accent, th = SET.theme, lt = th === 'Light';
+  document.documentElement.classList.toggle('light', lt);
+  document.querySelectorAll('[data-theme-btn]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeBtn === th)));
+  root.setProperty('--brand', a); root.setProperty('--brand-text', lt ? `color-mix(in srgb, ${a} 82%, black)` : `color-mix(in srgb, ${a} 55%, white)`);
+  root.setProperty('--brand-wash', `color-mix(in srgb, ${a} ${lt ? 12 : 20}%, transparent)`); root.setProperty('--select', `color-mix(in srgb, ${a} ${lt ? 22 : 32}%, transparent)`);
+  // Darker overrides a few dark tokens inline; Dark and Light come from the stylesheet (:root / :root.light)
+  [['--bg', '#060708'], ['--panel', '#101215'], ['--editor', '#0A0B0D'], ['--raised', '#181A1F'], ['--line', '#1A1D22']]
+    .forEach(([k, d]) => th === 'Darker' ? root.setProperty(k, d) : root.removeProperty(k));
+  document.body.classList.toggle('marks-underline', SET.marks === 'Dotted underline');
+  app.classList.toggle('no-trail', !SET.trail);
+  page.spellcheck = SET.spell;
+  GOAL = FILESET[fileKey()]?.goal || SET.goal; $('#goalOf').textContent = 'of ' + fmt(GOAL);
+  $('#langLabel').textContent = FILESET[fileKey()]?.lang || SET.lang || 'English (US)';
+  $('#session').style.display = SET.sessionWords ? '' : 'none';
+  STATS.daily = SET.daily;
+  document.body.classList.toggle('hide-resolved', SET.resolved === 'Hide');
+  app.classList.toggle('typewriter', SET.typewriter);
+  page.querySelectorAll('.cite').forEach(c => { const s = srcOf(c.dataset.src); if (s) c.dataset.label = citeLabel(s); });   // chips follow the citation style
+  $('#bstyle').textContent = citeStyle();
+  updateFocusDim();
+  document.body.classList.toggle('no-motion', !SET.motion);
+  const ago = $('#saveAgo'); if (ago) ago.style.display = SET.syncAgo ? '' : 'none';
+  if (typeof ACCESS !== 'undefined') drawShareSubs();
+  drawFootnotes(true);   // the notes under the essay follow the text's width and size
+  updateWords(); render();
+}
+// settings that reach into other screens: run when one of them changes
+function settingChanged(k) {
+  if (k === 'zoomPct') { const z = parseInt(SET.zoomPct) / 100; if (TZ.steps.includes(z) && z !== TZ.z) { TZ.z = z; try { localStorage.setItem('we-zoom', String(z)); } catch {} applySettings(); updateDocNav(); } }
+  else if (k === 'rail' && (SET.rail === 'Extended') !== app.classList.contains('wide')) setRail(SET.rail === 'Extended');
+  else if (k === 'presence') renderTabs();
+  else if (k === 'maskCode') drawRoom();
+  else if (k === 'noteSort') renderGrid();
+  else if (k === 'style' && !bib.hidden) { renderBibTable(); renderBibPane(); }
+  else if (k === 'exFmt') EX.fmt = EX_FMTS.find(f => f[1] === SET.exFmt)[0];
+  else if (k === 'exSize') EX.size = SET.exSize;
+  else if (k === 'exFont') EX.font = EX_FONTS[SET.exFont] ? SET.exFont : (EX_FONTS[SET.font] ? SET.font : 'Literata');
+  if (k.startsWith('ex') && !$('#export').hidden) renderExport();
+}
+function showSettings(go) {
+  closeFly(); closeFind(); toggleFileMenu(false); closeModal(); selmenu.hidden = true;
+  if (setv.hidden) setFrom = document.activeElement;
+  setv.hidden = false; setQ = ''; $('#setq').value = ''; recKey = null; renderSettings();
+  const sc = $('#setscroll'); sc.scrollTop = go ? secTop(go) : 0; spySettings();
+}
+const secTop = id => { const sc = $('#setscroll'); return sc.scrollTop + $('#set-' + id).getBoundingClientRect().top - sc.getBoundingClientRect().top - 8; };
+function closeSettings() { setv.hidden = true; recKey = null; if (setFrom && setFrom.isConnected) setFrom.focus?.(); }
+$('#setBack').addEventListener('click', closeSettings);
+$('#setX').addEventListener('click', closeSettings);
+setv.addEventListener('mousedown', e => { if (e.target === setv && setv.classList.contains('float')) closeSettings(); });   // click the dimmed page to close
+// Prototype bar theme switch mirrors Settings › Appearance › Theme
+document.querySelectorAll('[data-theme-btn]').forEach(b => b.addEventListener('click', () => {
+  SET.theme = b.dataset.themeBtn; applySettings(); if (!setv.hidden) renderSettingsKeep();
+}));
+$('#setq').addEventListener('input', e => { setQ = e.target.value; renderSettings(); $('#setscroll').scrollTop = 0; });
+$('#setscroll').addEventListener('scroll', spySettings);
+$('#setnav').addEventListener('click', e => { const b = e.target.closest('[data-sgo]'); if (b) $('#setscroll').scrollTo({ top: secTop(b.dataset.sgo), behavior: 'smooth' }); });
+setv.addEventListener('click', e => {
+  const t = e.target.closest('.tgl'); if (t) { SET[t.dataset.sk] = !SET[t.dataset.sk]; t.setAttribute('aria-checked', SET[t.dataset.sk]); applySettings(); settingChanged(t.dataset.sk); return; }
+  const sv = e.target.closest('[data-sv]'); if (sv) { SET[sv.dataset.sk] = sv.dataset.sv; applySettings(); settingChanged(sv.dataset.sk); renderSettingsKeep(); return; }
+  const sd = e.target.closest('[data-sd]'); if (sd) { const k = sd.dataset.sk; SET[k] = Math.max(14, Math.min(24, SET[k] + +sd.dataset.sd)); applySettings(); renderSettingsKeep(); return; }
+  const sp = e.target.closest('[data-spath]'); if (sp) { toast('Opens the system folder picker'); return; }
+  const kb = e.target.closest('[data-skey]'); if (kb) { recKey = recKey === kb.dataset.skey ? null : kb.dataset.skey; renderSettingsKeep(); }
+});
+setv.addEventListener('change', e => {
+  const k = e.target.dataset.sk; if (!k) return;
+  SET[k] = e.target.type === 'number' ? Math.max(+e.target.min, Math.min(+e.target.max, +e.target.value || +e.target.min)) : e.target.value;
+  applySettings(); settingChanged(k); renderSettingsKeep();
+});
+function renderSettingsKeep() { const sc = $('#setscroll'), y = sc.scrollTop; renderSettings(); sc.scrollTop = y; spySettings(); }
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey && e.key === ',') { e.preventDefault(); setv.hidden ? showSettings() : closeSettings(); return; }
+  if (setv.hidden) return;
+  if (recKey) {   // recording a new shortcut
+    e.preventDefault(); e.stopPropagation();
+    if (e.key === 'Escape') { recKey = null; renderSettingsKeep(); return; }
+    if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
+    const combo = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.key.length === 1 ? e.key.toUpperCase() : e.key].filter(Boolean).join(' ');
+    const row = KEYS.find(([l]) => 'key:' + l === recKey); if (row) row[1] = combo;
+    const s = SETTINGS.find(x => x[0] === 'keys'); s[4] = KEYS.map(([l, k]) => ['key:' + l, l, '', ['key', k]]);
+    recKey = null; renderSettingsKeep(); toast(`${row[0]} is now ${combo}`); return;
+  }
+  if (e.key === 'Escape' && !e.target.closest?.('input,select')) { e.preventDefault(); e.stopPropagation(); closeSettings(); }
+}, true);
+document.querySelectorAll('.rail [aria-label="Settings"], .gset:not(.gtog)').forEach(b => b.addEventListener('click', () => showSettings()));
+$('#statsBack').addEventListener('click', closeStats);
+
+/* --- bibliography (database view) --- */
+const bib = $('#bib');
+const SRC_TYPES = { book: ['Book', 'book'], article: ['Journal article', 'essays'], thesis: ['Thesis', 'scroll'], web: ['Web page', 'globe'] };
+const SRC_FIELDS = {
+  book: [['publisher', 'Publisher'], ['place', 'Place'], ['pages', '# of Pages'], ['isbn', 'ISBN']],
+  article: [['pub', 'Publication'], ['volume', 'Volume'], ['issue', 'Issue'], ['pages', 'Pages'], ['doi', 'DOI']],
+  thesis: [['university', 'University'], ['place', 'Place'], ['thesisType', 'Type']],
+  web: [['site', 'Website'], ['url', 'URL'], ['accessed', 'Accessed']]
+};
+const SRC_TAIL = [['short', 'Short title'], ['lang', 'Language'], ['url', 'URL'], ['call', 'Call number'], ['extra', 'Extra']];
+let bibSel = null, bibQ = '', bibSort = { k: 'title', dir: 1 }, nextSrc = 9;
+const srcOf = id => SOURCES.find(s => s.id === id);
+const citesOf = id => [...page.querySelectorAll(`.cite[data-src="${id}"]`)];
+// Chicago bibliography entry (HTML for the preview; textContent of it is what gets copied)
+// a bibliography entry in the chosen style (Chicago both ways shares one entry format)
+function bibEntry(s) {
+  const st = citeStyle(), a = (s.authors || []).filter(x => x.trim()), yr = s.year || 'n.d.', T = esc(s.title || 'Untitled');
+  if (st === 'APA') {
+    const who = a.map(x => { const [last, first = ''] = x.split(',').map(t => t.trim()); return first ? `${last}, ${first.split(/\s+/).map(w => w[0] + '.').join(' ')}` : last; }).join(', ');
+    const lead = `${who ? esc(who) + ' ' : ''}(${yr}). `;
+    if (s.type === 'article') return `${lead}${T}. ${s.pub ? `<i>${esc(s.pub)}</i>${s.volume ? `, <i>${esc(s.volume)}</i>` : ''}${s.issue ? `(${esc(s.issue)})` : ''}${s.pages ? ', ' + esc(s.pages) : ''}.` : ''}`;
+    if (s.type === 'web') return `${lead}<i>${T}</i>. ${s.site ? esc(s.site) + '. ' : ''}${s.url ? esc(s.url) : ''}`;
+    return `${lead}<i>${T}</i>. ${s.publisher ? esc(s.publisher) + '.' : ''}`;
+  }
+  if (st === 'MLA') {
+    const who = a.length ? esc(a.length > 2 ? a[0] + ', et al' : a.join(', and ')) + '. ' : '';
+    if (s.type === 'article') return `${who}“${T}.” ${s.pub ? `<i>${esc(s.pub)}</i>, ` : ''}${s.volume ? 'vol. ' + esc(s.volume) + ', ' : ''}${s.issue ? 'no. ' + esc(s.issue) + ', ' : ''}${yr}${s.pages ? ', pp. ' + esc(s.pages) : ''}.`;
+    if (s.type === 'web') return `${who}“${T}.” ${s.site ? `<i>${esc(s.site)}</i>, ` : ''}${s.url ? esc(s.url) + '.' : ''}`;
+    return `${who}<i>${T}</i>. ${s.publisher ? esc(s.publisher) + ', ' : ''}${yr}.`;
+  }
+  return chicago(s);
+}
+function chicago(s) {
+  const a = (s.authors || []).filter(x => x.trim());
+  const who = a.length ? a.map((x, i) => i ? x.split(',').reverse().map(t => t.trim()).join(' ') : x).join(', ').replace(/, et al\.$/, ' et al.') + '. ' : '';
+  const yr = s.year || 'n.d.', T = esc(s.title || 'Untitled');
+  if (s.type === 'article') return `${esc(who)}“${T}.” ${s.pub ? `<i>${esc(s.pub)}</i>${s.volume ? ' ' + esc(s.volume) : ''}${s.issue ? ', no. ' + esc(s.issue) : ''} ` : ''}(${yr})${s.pages ? ': ' + esc(s.pages) : ''}.`;
+  if (s.type === 'thesis') return `${esc(who)}“${T}.” ${esc(s.thesisType || 'Thesis')}${s.university ? ', ' + esc(s.university) : ''}, ${yr}.`;
+  if (s.type === 'web') return `${esc(who)}“${T}.” ${s.site ? esc(s.site) + '. ' : ''}${s.url ? esc(s.url) + '.' : ''}`;
+  return `${esc(who)}<i>${T}</i>. ${s.place ? esc(s.place) + ': ' : ''}${s.publisher ? esc(s.publisher) + ', ' : ''}${yr}.`;
+}
+function renderBibTable() {
+  const q = bibQ.trim().toLowerCase();
+  const key = { title: s => (s.title || '').toLowerCase(), creator: s => s.au.toLowerCase(), year: s => s.year || 0, cited: s => citesOf(s.id).length }[bibSort.k];
+  const list = SOURCES.filter(s => !q || `${s.title} ${(s.authors || []).join(' ')} ${s.year || ''}`.toLowerCase().includes(q))
+    .sort((a, b) => (key(a) > key(b) ? 1 : key(a) < key(b) ? -1 : 0) * bibSort.dir);
+  const th = (k, l, r) => `<button data-sort="${k}" class="${r ? 'r ' : ''}${bibSort.k === k ? 'on' + (bibSort.dir < 0 ? ' desc' : '') : ''}">${l}${bibSort.k === k ? icon('chevron', 11) : ''}</button>`;
+  $('#bth').innerHTML = th('title', 'Title') + th('creator', 'Creator') + th('year', 'Year', 1) + th('cited', 'Cited', 1);
+  $('#btb').innerHTML = list.map(s => { const n = citesOf(s.id).length;
+    return `<button class="btr${s.id === bibSel ? ' on' : ''}" role="option" aria-selected="${s.id === bibSel}" data-sid="${s.id}"><span class="t">${icon(SRC_TYPES[s.type][1], 15)}<span>${esc(s.title || 'Untitled source')}</span>${s.pdf ? '<em>PDF</em>' : ''}</span>
+      <span class="c">${esc(s.au)}</span><span class="r">${s.year || '—'}</span><span class="r${n ? ' cited' : ''}">${n || ''}</span></button>`; }).join('') || '<div class="pnone" style="padding-left:32px">Nothing matches.</div>';
+  $('#bcount').textContent = SOURCES.length;
+  const cited = SOURCES.filter(s => citesOf(s.id).length).length;
+  $('#bstat').textContent = `${SOURCES.length} sources · ${cited} cited in this file`;
+}
+function renderBibPane() {
+  const s = srcOf(bibSel), box = $('#sinfo');
+  if (!s) { box.className = 'sempty'; box.innerHTML = 'Select a source to see its details.'; $('#shead').textContent = 'Source'; $('#stools').innerHTML = ''; return; }
+  box.className = 'sinfo';
+  $('#shead').innerHTML = `${icon(SRC_TYPES[s.type][1], 15)}${SRC_TYPES[s.type][0]}`;
+  $('#stools').innerHTML = `<button class="lbtn" data-sa="remove" aria-label="Remove from bibliography" title="Remove from bibliography">${icon('trash', 14)}</button>`;
+  const ed = (f, v, ph = '') => `<dd contenteditable="plaintext-only" spellcheck="false" data-f="${f}" data-ph="${ph}">${esc(v == null ? '' : String(v))}</dd>`;
+  const own = SRC_FIELDS[s.type], tail = SRC_TAIL.filter(([k]) => !own.some(([o]) => o === k));
+  const n = citesOf(s.id).length;
+  box.innerHTML = `
+    <h3 class="stitle" contenteditable="plaintext-only" spellcheck="false" data-f="title" data-ph="Title">${esc(s.title || '')}</h3>
+    <dl class="sfields">
+      <dt>Item type</dt><dd><select class="ssel" data-f="type" aria-label="Item type">${Object.entries(SRC_TYPES).map(([k, [l]]) => `<option value="${k}"${k === s.type ? ' selected' : ''}>${l}</option>`).join('')}</select></dd>
+      <dt>Author</dt>${ed('authors', (s.authors || []).join('\n'), 'Last, First · one per line')}
+      <dt>Date</dt>${ed('year', s.year, 'Year')}
+      ${own.concat(tail).map(([k, l]) => `<dt>${l}</dt>${ed(k, s[k])}`).join('')}
+      <dt>Date added</dt><dd class="ro">${esc(s.added || 'Today')}</dd>
+    </dl>
+    <div class="ssec">Citation · ${esc(citeStyle().replace('Chicago author-date', 'Chicago'))}</div>
+    <p class="scite" id="scite">${bibEntry(s)}</p>
+    <div class="sacts"><button class="sbtn" data-sa="copy">${icon('copy', 13)}Copy</button><button class="sbtn" data-sa="show"${n ? '' : ' disabled'}>${icon('arrowright', 13)}${n ? `Show in text · ${n}` : 'Not cited in this file'}</button></div>`;
+}
+function showBib(id) {
+  closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; hideDash(); hideStats(); hideExport();
+  if (!board.hidden) { app.classList.remove('notes'); board.hidden = true; openNoteId = null; nopen.innerHTML = ''; }
+  app.classList.remove('focus'); app.classList.add('at-bib'); bib.hidden = false;
+  if (id) bibSel = id; else if (!bibSel) bibSel = SOURCES[0]?.id || null;
+  renderBibTable(); renderBibPane(); setNav('bib');
+  $('#btb .btr.on')?.scrollIntoView({ block: 'nearest' });
+}
+function hideBib() { if (bib.hidden) return; app.classList.remove('at-bib'); bib.hidden = true; }
+function closeBib() { hideBib(); setNav('home'); render(); }
+$('#bibBack').addEventListener('click', closeBib);
+$('#bq').addEventListener('input', e => { bibQ = e.target.value; renderBibTable(); });
+$('#bth').addEventListener('click', e => { const b = e.target.closest('[data-sort]'); if (!b) return; const k = b.dataset.sort;
+  bibSort = { k, dir: bibSort.k === k ? -bibSort.dir : (k === 'year' || k === 'cited' ? -1 : 1) }; renderBibTable(); });
+$('#btb').addEventListener('click', e => { const r = e.target.closest('.btr'); if (!r) return; bibSel = r.dataset.sid; renderBibTable(); renderBibPane(); });
+$('#btb').addEventListener('keydown', e => {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  const rows = [...$('#btb').querySelectorAll('.btr')], i = rows.findIndex(r => r.dataset.sid === bibSel);
+  const nx = rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]; if (!nx) return;
+  e.preventDefault(); bibSel = nx.dataset.sid; renderBibTable(); renderBibPane(); $('#btb .btr.on')?.focus();
+});
+// Edits save as you type; the list, the citation preview and any chips in the text follow along.
+$('#sinfo').addEventListener('input', e => {
+  const f = e.target.dataset.f, s = srcOf(bibSel); if (!f || !s || f === 'type') return;
+  const v = e.target.innerText.trim();
+  if (f === 'authors') s.authors = v.split('\n').map(x => x.trim()).filter(Boolean);
+  else if (f === 'year') s.year = /^\d{1,4}$/.test(v) ? +v : v;
+  else s[f] = v;
+  s.au = shortAu(s);
+  citesOf(s.id).forEach(c => { c.dataset.label = citeLabel(s); });
+  $('#scite').innerHTML = bibEntry(s); renderBibTable();
+});
+$('#sinfo').addEventListener('change', e => { if (e.target.dataset.f === 'type') { srcOf(bibSel).type = e.target.value; renderBibTable(); renderBibPane(); } });
+$('#sinfo').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.f && e.target.dataset.f !== 'authors') { e.preventDefault(); e.target.blur(); } });
+$('#baside').addEventListener('click', e => {
+  const a = e.target.closest('[data-sa]'); if (!a) return; const s = srcOf(bibSel);
+  if (a.dataset.sa === 'copy') { const t = document.createElement('div'); t.innerHTML = bibEntry(s); try { navigator.clipboard.writeText(t.textContent); } catch (er) {} toast('Citation copied'); }
+  else if (a.dataset.sa === 'show') { const c = citesOf(s.id)[0]; closeBib(); if (c) doc.scrollTo({ top: docY(c) - doc.clientHeight / 3, behavior: 'smooth' }); }
+  else if (a.dataset.sa === 'remove') {
+    if (citesOf(s.id).length) { toast('Cited in this file. Remove those citations first.'); return; }
+    const i = SOURCES.indexOf(s); SOURCES.splice(i, 1);
+    bibSel = (SOURCES[i] || SOURCES[i - 1] || {}).id || null; renderBibTable(); renderBibPane(); updateDocNav(); toast('Removed from bibliography');
+  }
+});
+// Add source: paste an ISBN, DOI or URL (the real app would look it up), or start blank with a type.
+function openAddSource() {
+  modal.innerHTML = `<div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-label="Add source">
+    <h3>Add source</h3>
+    <label class="fld">ISBN, DOI or URL<input id="srcId" placeholder="978-…, 10.…/… or https://…" autocomplete="off"></label>
+    <div class="fld">Or start blank as<div class="pick" id="srcPick">${Object.entries(SRC_TYPES).map(([k, [l]], i) => `<button data-t="${k}" aria-pressed="${i === 0}">${l}</button>`).join('')}</div></div>
+    <div class="dact"><button class="cancel" data-close>Cancel</button><button class="post" data-addsrc>Add</button></div></div></div>`;
+  $('#srcId').focus();
+}
+$('#addSrc').addEventListener('click', openAddSource);
+modal.addEventListener('click', e => {
+  if (!e.target.closest('[data-addsrc]')) return;
+  const idv = $('#srcId').value.trim();
+  let type = $('#srcPick [aria-pressed="true"]').dataset.t, extra = {};
+  if (/^https?:\/\//i.test(idv)) { type = 'web'; extra.url = idv; }
+  else if (/^10\.\S+\/\S+/.test(idv)) { type = 'article'; extra.doi = idv; }
+  else if (/^[\d-]{10,17}x?$/i.test(idv)) { type = 'book'; extra.isbn = idv; }
+  const s = { id: 's' + nextSrc++, type, authors: [], title: '', added: 'Today', ...extra }; s.au = shortAu(s);
+  SOURCES.unshift(s); closeModal(); bibSel = s.id; bibQ = ''; $('#bq').value = '';
+  renderBibTable(); renderBibPane();
+  if (idv) toast(`Prototype: would look up ${idv} and fill in the fields`);
+  $('#sinfo .stitle')?.focus();
+});
+
+function startRename() {
+  if (isV4()) { renameTab(TABS.active); return; }
+  const span = $('#docTitle'), inp = document.createElement('input');
+  inp.className = 'rename'; inp.value = span.textContent; inp.setAttribute('aria-label', 'File name');
+  fileBtn.hidden = true; fileBtn.after(inp); inp.focus(); inp.select();
+  const done = save => { if (!inp.isConnected) return; if (save && inp.value.trim()) span.textContent = inp.value.trim(); inp.remove(); fileBtn.hidden = false; };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') done(true); if (e.key === 'Escape') { e.stopPropagation(); done(false); } });
+  inp.addEventListener('blur', () => done(true));
+}
+
+/* --- modals: save as / export, command palette --- */
+function closeModal() { modal.innerHTML = ''; pal = null; }
+function openSaveAs(mode) {
+  const ex = mode === 'export';
+  const fmts = ex ? ['PDF', 'Word (.docx)', 'Markdown', 'Plain text', 'HTML'] : ['Writing Editor', 'Markdown', 'Word (.docx)', 'Plain text'];
+  modal.innerHTML = `<div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-label="${ex ? 'Export' : 'Save as'}">
+    <h3>${ex ? 'Export' : 'Save as'}</h3>
+    <label class="fld">Name<input id="saName" value="${esc(docTitle() + (ex ? '' : ' (copy)'))}"></label>
+    ${ex ? '' : `<div class="fld">Project<div class="pick">${PROJECTS.map((p, i) => `<button aria-pressed="${i === 0}">${esc(p.name)}</button>`).join('')}</div></div>`}
+    <div class="fld">Format<div class="pick">${fmts.map((f, i) => `<button aria-pressed="${i === 0}">${f}</button>`).join('')}</div></div>
+    ${ex ? '<div class="dopts"><label class="chk"><input type="checkbox"> Include comments</label><label class="chk"><input type="checkbox" checked> Include bibliography</label></div>' : ''}
+    <div class="dact"><button class="cancel" data-close>Cancel</button><button class="post" data-ok="${mode}">${ex ? 'Export' : 'Save'}</button></div>
+  </div></div>`;
+  const n = $('#saName'); n.focus(); n.select();
+}
+modal.addEventListener('click', e => {
+  if (e.target.matches('.scrim') || e.target.closest('[data-close]')) { closeModal(); return; }
+  const pk = e.target.closest('.pick button');
+  if (pk) { pk.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === pk))); return; }
+  const ok = e.target.closest('[data-ok]');
+  if (ok) {
+    const fmt = modal.querySelectorAll('.pick')[ok.dataset.ok === 'export' ? 0 : 1].querySelector('[aria-pressed="true"]').textContent;
+    const name = $('#saName').value.trim() || docTitle();
+    closeModal(); toast(ok.dataset.ok === 'export' ? `Exported “${name}” as ${fmt}` : `Saved “${name}” as ${fmt}`);
+  }
+  const row = e.target.closest('.pr'); if (row && pal) runPal(palFlat()[+row.dataset.i]);
+});
+modal.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'saName' || e.target.id === 'srcId')) modal.querySelector('[data-ok],[data-create],[data-addsrc]')?.click(); });
+
+const COMMANDS = [
+  { k: 'new', l: 'New file', ic: 'plus', h: 'Ctrl N' }, { k: 'open', l: 'Open…', ic: 'folderopen', h: 'Ctrl O' }, { k: 'join', l: 'Join with code…', ic: 'join', h: '' },
+  { k: 'import', l: 'Import a file…', ic: 'upload', h: '' }, { k: 'sprint', l: 'Start a writing sprint', ic: 'clock', h: '' },
+  { k: 'saveas', l: 'Save as…', ic: 'save', h: 'Ctrl Shift S' }, { k: 'export', l: 'Export…', ic: 'download', h: 'Ctrl E' },
+  { k: 'print', l: 'Print', ic: 'printer', h: 'Ctrl P' }, { k: 'find', l: 'Find and replace', ic: 'find', h: 'Ctrl F' },
+  { k: 'cite', l: 'Insert citation', ic: 'book', h: '' }, { k: 'focus', l: 'Focus mode', ic: 'focus', h: 'Ctrl Shift F' },
+  { k: 'history', l: 'Version history', ic: 'history', h: '' }, { k: 'savever', l: 'Save a version…', ic: 'plus', h: '' }, { k: 'compare', l: 'Compare versions or files', ic: 'columns', h: '' },{ k: 'comments', l: 'Show or hide comments', ic: 'message', h: '' },
+  { k: 'notes', l: 'Go to Notes', ic: 'sticky', h: '' }, { k: 'goal', l: 'Set word goal', ic: 'target', h: '' },
+  { k: 'rename', l: 'Rename file', ic: 'pencil', h: '' }, { k: 'gallery', l: 'All projects', ic: 'folder', h: '' },
+  { k: 'bib', l: 'Open Bibliography', ic: 'research', h: '' }, { k: 'stats', l: 'Open Stats', ic: 'stats', h: '' },
+  { k: 'fn', l: 'Insert footnote', ic: 'plus', h: 'Ctrl Alt F' }, { k: 'sbreak', l: 'Insert section break', ic: 'dots', h: '' },
+  { k: 'fileset', l: 'File settings…', ic: 'settings', h: '' }, { k: 'rail', l: 'Expand or collapse the sidebar', ic: 'panel', h: 'Ctrl \\' },
+  { k: 'prefs', l: 'Settings', ic: 'settings', h: 'Ctrl ,' }, { k: 'keys', l: 'Keyboard shortcuts', ic: 'keyboard', h: 'Ctrl /' },
+  { k: 'zin', l: 'Bigger text', ic: 'plus', h: 'Ctrl +' }, { k: 'zout', l: 'Smaller text', ic: 'heading', h: 'Ctrl −' }
+];
+let pal = null;
+function palGroups() {
+  const q = pal.q.trim().toLowerCase(), m = s => !q || s.toLowerCase().includes(q);
+  const v3 = isV3(), p0 = projectOf(curProject);   // v2: the editor works inside one project; v3: projects are the files
+  const inTab = n => { const t = TABS.list.find(x => (x.id === 'main' ? mainName() : x.id) === n); return t && (t.id === TABS.active ? 'Open now' : 'In a tab'); };
+  const docs = (v3 ? singleProjects().map(p => isV4() ? { doc: true, l: p.name, h: inTab(p.name) || p.edited, ic: 'essays' } : { doc: true, l: p.name, h: p.cur ? '' : p.edited, ic: 'essays', cur: p.cur })
+    : p0.docs.map(d => ({ doc: true, l: d.t, h: d.when, ic: 'essays', cur: d.cur }))).filter(d => m(d.l));
+  const heads = [...page.querySelectorAll('h1,h2,h3')].map(h => ({ head: h, l: h.textContent.trim(), h: 'Heading', ic: 'heading' })).filter(x => q && m(x.l));
+  const cmds = v3 ? COMMANDS.filter(c => c.k !== 'dash').map(c => c.k === 'new' ? { ...c, l: 'New project' } : c) : COMMANDS;
+  if (pal.mode === 'open') return [['', [{ k: 'new', l: v3 ? 'New project' : 'New file', ic: 'plus', h: 'Ctrl N' }, { k: 'import', l: 'Import a file…', ic: 'upload', h: '.md .txt .docx .odt .html' }].filter(c => m(c.l))], [v3 ? 'Projects' : curProject, docs], ['Shared with you', [{ k: 'join', l: 'Join with code…', ic: 'join', h: '' }].filter(c => m(c.l) || m('room code'))]];
+  const [all, recent] = v3 ? ['Projects', 'Recent projects'] : ['Files', 'Recent files'];
+  return q ? [['Commands', cmds.filter(c => m(c.l))], [all, docs], ['In this file', heads]] : [['Commands', cmds], [recent, docs.slice(0, 3)]];
+}
+const palFlat = () => palGroups().flatMap(g => g[1]);
+function drawPal() {
+  let i = 0;
+  const groups = palGroups().filter(g => g[1].length);
+  const n = groups.reduce((a, g) => a + g[1].length, 0);
+  pal.idx = Math.max(0, Math.min(pal.idx, n - 1));
+  $('#plist').innerHTML = groups.map(([g, items]) => (g ? `<div class="pgrp">${g}</div>` : '') + items.map(it => {
+    const j = i++;
+    return `<button class="pr${j === pal.idx ? ' on' : ''}" data-i="${j}">${icon(it.ic, 15)}<span class="l">${esc(it.l)}</span><span class="h">${it.cur ? 'Open now' : esc(it.h || '')}</span></button>`;
+  }).join('')).join('') || '<div class="pnone">Nothing matches.</div>';
+  $('#plist .pr.on')?.scrollIntoView({ block: 'nearest' });
+}
+let palRange = null;   // where the caret was in the text, for commands that insert something
+function openPalette(mode) {
+  const s0 = getSelection(); palRange = s0.rangeCount && page.contains(s0.anchorNode) && gallery.hidden ? s0.getRangeAt(0).cloneRange() : null;
+  closeFly(); toggleFileMenu(false);
+  pal = { mode, q: '', idx: 0 };
+  const what = isV3() ? 'project' : 'file';
+  modal.innerHTML = `<div class="scrim"><div class="palette" role="dialog" aria-modal="true" aria-label="${mode === 'open' ? 'Open' : 'Command palette'}">
+    <div class="pin">${icon(mode === 'open' ? 'folderopen' : 'search', 16)}<input id="pq2" autocomplete="off" placeholder="${mode === 'open' ? `Open a ${what}…` : `Search ${what}s, headings or commands…`}"><kbd>Esc</kbd></div>
+    <div class="plist" id="plist"></div>
+    <div class="pkeys"><span>↑ ↓ to move</span><span>Enter to ${mode === 'open' ? 'open' : 'run'}</span><span>Ctrl O lists ${what}s only</span></div></div></div>`;
+  drawPal(); $('#pq2').focus();
+}
+modal.addEventListener('input', e => { if (e.target.id === 'pq2' && pal) { pal.q = e.target.value; pal.idx = 0; drawPal(); } });
+modal.addEventListener('keydown', e => {
+  if (e.target.id !== 'pq2' || !pal) return;
+  const n = palFlat().length;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); pal.idx = (pal.idx + (e.key === 'ArrowDown' ? 1 : -1) + n) % Math.max(n, 1); drawPal(); }
+  else if (e.key === 'Enter') { e.preventDefault(); runPal(palFlat()[pal.idx]); }
+});
+function runPal(it) {
+  if (!it) return;
+  closeModal();
+  if (it.doc) { if (isV4()) { openProject(it.l); return; } toast(it.cur ? 'Already open' : `Would open “${it.l}”`); return; }
+  if (it.head) { goTo(it.head); return; }
+  const k = it.k;
+  if (['fn', 'sbreak', 'cite'].includes(k) && !canDo('edit')) { toast('You can comment on this file, not change the text'); return; }
+  if (['dash', 'new', 'open', 'saveas', 'export', 'print', 'rename', 'history', 'gallery', 'savever', 'compare'].includes(k)) fileAction(k);
+  else if (k === 'find') openFind();
+  else if (k === 'cite') openCite();
+  else if (k === 'focus') toggleFocus();
+  else if (k === 'comments') $('[data-doc="comments"]').click();
+  else if (k === 'notes') $('[data-nav="notes"]').click();
+  else if (k === 'goal') showSettings('goals');
+  else if (k === 'prefs') showSettings();
+  else if (k === 'keys') openKeys();
+  else if (k === 'bib') showBib();
+  else if (k === 'stats') showStats();
+  else if (k === 'fileset') openFileSettings();
+  else if (k === 'import') pickImport();
+  else if (k === 'sprint') openSprint();
+  else if (k === 'rail') setRail(!app.classList.contains('wide'));
+  else if (k === 'fn' || k === 'sbreak') {   // put the caret back where it was before the palette opened
+    if (!palRange) { toast('Click in the text first, where it should go'); return; }
+    page.focus(); const s = getSelection(); s.removeAllRanges(); s.addRange(palRange);
+    k === 'fn' ? addFootnote() : insertBreak();
+  }
+  else if (k === 'zin' || k === 'zout') setZoom(k === 'zin' ? 1 : -1);
+  else if (k === 'join') openJoin();
+}
+$('#cmdkBtn').addEventListener('click', () => openPalette('cmd'));
+$('#cmdkBar').addEventListener('click', () => openPalette('cmd'));
+
+/* --- find & replace (uses the CSS Custom Highlight API) --- */
+const findbar = $('#findbar'), fq = $('#fq'), fr = $('#fr'), fcount = $('#fcount');
+let fm = [], fi = 0;
+const HL = window.CSS && CSS.highlights && window.Highlight;
+function openFind() {
+  closeFly(); findbar.hidden = false;
+  const s = window.getSelection().toString().trim();
+  if (s && s.length < 60 && !s.includes('\n')) fq.value = s;
+  fq.focus(); fq.select(); runFind(true);
+}
+function closeFind() { findbar.hidden = true; fm = []; if (HL) { CSS.highlights.delete('find'); CSS.highlights.delete('find-cur'); } }
+function runFind(scroll) {
+  fm = []; const q = fq.value;
+  if (q) {
+    const ql = q.toLowerCase();
+    textNodes(page).forEach(n => {
+      if (n.parentElement.closest('.meta')) return;
+      const t = n.data.toLowerCase(); let i = t.indexOf(ql);
+      while (i > -1) { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + q.length); fm.push(r); i = t.indexOf(ql, i + q.length); }
+    });
+  }
+  fi = Math.min(fi, Math.max(fm.length - 1, 0));
+  paintFind(scroll);
+}
+function paintFind(scroll) {
+  fcount.textContent = fq.value ? (fm.length ? `${fi + 1} of ${fm.length}` : 'No results') : '';
+  if (!HL) return;
+  CSS.highlights.set('find', new Highlight(...fm));
+  if (fm[fi]) CSS.highlights.set('find-cur', new Highlight(fm[fi])); else CSS.highlights.delete('find-cur');
+  if (scroll && fm[fi]) { const rc = fm[fi].getBoundingClientRect(); doc.scrollTo({ top: rc.top - doc.getBoundingClientRect().top + doc.scrollTop - doc.clientHeight / 3, behavior: 'smooth' }); }
+}
+const stepFind = d => { if (!fm.length) return; fi = (fi + d + fm.length) % fm.length; paintFind(true); };
+fq.addEventListener('input', () => { fi = 0; runFind(true); });
+fq.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); stepFind(e.shiftKey ? -1 : 1); } });
+$('#fnext').addEventListener('click', () => stepFind(1));
+$('#fprev').addEventListener('click', () => stepFind(-1));
+$('#fclose').addEventListener('click', closeFind);
+$('#findBtn').addEventListener('click', () => findbar.hidden ? openFind() : closeFind());
+$('#frepT').addEventListener('click', e => { const r = $('#frep'), open = r.hidden; r.hidden = !open; e.currentTarget.setAttribute('aria-expanded', String(open)); if (open) fr.focus(); });
+function replaceRange(r) { r.deleteContents(); if (fr.value) r.insertNode(document.createTextNode(fr.value)); }
+$('#fone').addEventListener('click', () => { if (!fm[fi]) return; replaceRange(fm[fi]); onEdit(); runFind(true); });
+$('#fall').addEventListener('click', () => { const n = fm.length; if (!n) return; [...fm].reverse().forEach(replaceRange); onEdit(); runFind(false); toast(`Replaced ${n} ${n === 1 ? 'match' : 'matches'}`); });
+page.addEventListener('input', () => { if (!findbar.hidden && fq.value) runFind(false); });
+
+/* --- undo / redo, focus mode --- */
+// Each file keeps its own history: switching tabs never mixes them up, and coming back to a file you can still undo
+// there. A step is a run of typing (or deleting) with no pause; Enter, paste, formatting and app changes are steps of their own
+const HIST = {};
+const histOf = id => HIST[id] ||= { u: [], r: [] };
+let histCur = null, histGroup = false, histGT = 0, histKind = '';
+const HKEEP = new Set(['typo', 'sub', 'cm', 'cite', 'fn', 'idea', 'sbreak']);
+function histKey(html) {   // what counts as a change: text and structure, not highlight marks or colours the app paints on
+  const b = document.createElement('div'); b.innerHTML = html;
+  b.querySelectorAll('.mk').forEach(n => n.remove());
+  b.querySelectorAll('[style],[class]').forEach(n => { n.removeAttribute('style'); if (n.hasAttribute('class')) { const k = [...n.classList].filter(c => HKEEP.has(c)).join(' '); k ? n.className = k : n.removeAttribute('class'); } });
+  return b.innerHTML;
+}
+function caretOff() {
+  const s = getSelection(); if (!s.rangeCount || !page.contains(s.anchorNode)) return null;
+  const r = document.createRange(); r.selectNodeContents(page); r.setEnd(s.anchorNode, s.anchorOffset); return r.toString().length;
+}
+function setCaretOff(n) {
+  if (n == null) return;
+  const w = document.createTreeWalker(page, NodeFilter.SHOW_TEXT); let t, last = null;
+  while ((t = w.nextNode())) { last = t; if (n <= t.length) break; n -= t.length; }
+  if (!t && last) { t = last; n = last.length; } if (!t) return;
+  const r = document.createRange(); r.setStart(t, Math.min(n, t.length)); r.collapse(true);
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  const b = t.parentElement.getBoundingClientRect(), d = doc.getBoundingClientRect();
+  if (b.top < d.top + 40 || b.bottom > d.bottom - 60) doc.scrollTop += b.top - d.top - d.height / 3;
+}
+const histSnap = () => ({ html: page.innerHTML, key: histKey(page.innerHTML), caret: caretOff() });
+function histTick() {
+  if (!histCur) { histCur = histSnap(); return; }
+  const html = page.innerHTML; if (html === histCur.html) return;
+  const key = histKey(html); if (key === histCur.key) { histCur.html = html; return; }
+  const H = histOf(TABS.active);
+  if (!histGroup) { H.u.push(histCur); if (H.u.length > 300) H.u.shift(); H.r.length = 0; }
+  histGroup = true; clearTimeout(histGT); histGT = setTimeout(() => { histGroup = false; }, 1000);
+  histCur = { html, key, caret: caretOff() }; histBtns();
+}
+const histObs = new MutationObserver(histTick);
+histObs.observe(page, { childList: true, subtree: true, characterData: true, attributes: true });
+const histFlush = () => { if (histObs.takeRecords().length) histTick(); };
+function histReset() { histObs.takeRecords(); clearTimeout(histGT); histGroup = false; histKind = ''; histCur = histSnap(); histBtns(); }
+function histBtns() {
+  const H = histOf(TABS.active), ro = !canDo('edit');
+  document.querySelectorAll('.eacts [data-edit]').forEach(b => {
+    const n = b.dataset.edit === 'undo' ? H.u.length : H.r.length;
+    b.setAttribute('aria-disabled', String(ro || !n));
+  });
+}
+function histApply(st) {
+  histObs.takeRecords(); page.innerHTML = st.html; histObs.takeRecords();
+  histCur = { ...st }; histGroup = false; histKind = '';
+  page.focus({ preventScroll: true }); setCaretOff(st.caret);
+  render(); onEdit(); updateDocNav(); histBtns();
+}
+function histUndo() {
+  if (RV) { toast('While reviewing, use Accept and Reject · Undo comes back when you’re done'); return; }
+  if (!canDo('edit')) return; histFlush();
+  const H = histOf(TABS.active); if (!H.u.length) { toast('Nothing to undo in this file'); return; }
+  H.r.push(histSnap()); histApply(H.u.pop());
+}
+function histRedo() {
+  if (RV) return;
+  if (!canDo('edit')) return; histFlush();
+  const H = histOf(TABS.active); if (!H.r.length) { toast('Nothing to redo'); return; }
+  H.u.push(histSnap()); histApply(H.r.pop());
+}
+page.addEventListener('beforeinput', e => {
+  if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') { e.preventDefault(); e.inputType === 'historyUndo' ? histUndo() : histRedo(); return; }
+  const kind = /^insert(Text|CompositionText|ReplacementText)/.test(e.inputType) ? 'type' : /^delete(Content|Word|Soft|Hard)/.test(e.inputType) ? 'del' : 'other';
+  if (kind !== histKind || kind === 'other') { histFlush(); histGroup = false; }
+  histKind = kind;
+  if (!histGroup && histCur) histCur.caret = caretOff();   // undo puts the caret back where this step began
+});
+document.addEventListener('keydown', e => {
+  if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const k = e.key.toLowerCase(); if (k !== 'z' && k !== 'y') return;
+  const a = document.activeElement;
+  if (a && a !== page && (a.matches('input,textarea,[contenteditable="true"]') || a.closest('#modal .dialog'))) return;   // fields keep their own undo
+  if (app.classList.contains('at-gallery') || !gallery.hidden) return;
+  e.preventDefault();
+  (k === 'y' || e.shiftKey) ? histRedo() : histUndo();
+});
+document.querySelector('.eacts').addEventListener('click', e => {
+  const b = e.target.closest('[data-edit]'); if (!b) return;
+  b.dataset.edit === 'undo' ? histUndo() : histRedo();
+});
+histReset();
+function toggleFocus(force) {
+  const on = app.classList.toggle('focus', force);
+  $('#focusBtn').setAttribute('aria-pressed', String(on)); updateFocusDim();
+  if (on) { closeFly(); const h = $('#focushint'); h.classList.add('on'); setTimeout(() => h.classList.remove('on'), 2200); }
+  layout(); drawSbarMarks();
+}
+$('#focusBtn').addEventListener('click', () => toggleFocus());
+
+/* --- v2 shortcuts --- */
+document.addEventListener('keydown', e => {
+  if (!isV2()) return;
+  const k = e.key.toLowerCase(), c = e.ctrlKey || e.metaKey;
+  if (c && !e.shiftKey && !e.altKey && k === 'k') { e.preventDefault(); openPalette('cmd'); }
+  else if (c && !e.shiftKey && !e.altKey && k === 'o') { e.preventDefault(); openPalette('open'); }
+  else if (c && !e.shiftKey && !e.altKey && k === 'f') { e.preventDefault(); openFind(); }
+  else if (c && e.shiftKey && k === 's') { e.preventDefault(); openSaveAs('saveas'); }
+  else if (c && !e.shiftKey && !e.altKey && k === 's') { e.preventDefault(); toast('Saved · it also saves on its own as you type'); }
+  else if (c && !e.shiftKey && !e.altKey && k === 'e') { e.preventDefault(); isV2() ? showExport() : openSaveAs('export'); }
+  else if (c && !e.shiftKey && !e.altKey && k === 'p') { e.preventDefault(); fileAction('print'); }
+  else if (c && e.shiftKey && k === 'f') { e.preventDefault(); toggleFocus(); }
+  else if (c && !e.shiftKey && !e.altKey && k === 'n') { e.preventDefault(); if (setv.hidden) openNewProject(); }
+  else if (c && !e.altKey && (e.key === '/' || e.code === 'Slash')) { e.preventDefault(); modal.querySelector('.keys') ? closeModal() : openKeys(); }
+  // text zoom: Ctrl + / Ctrl − / Ctrl 0 (never the browser's page zoom)
+  else if (c && !e.altKey && (e.key === '=' || e.key === '+' || e.code === 'NumpadAdd')) { e.preventDefault(); setZoom(1); }
+  else if (c && !e.altKey && (e.key === '-' || e.code === 'NumpadSubtract')) { e.preventDefault(); setZoom(-1); }
+  else if (c && !e.altKey && !e.shiftKey && (e.key === '0' || e.code === 'Numpad0')) { e.preventDefault(); setZoom(0); }
+  // tabs: Ctrl W closes the file in front, Ctrl Tab / Ctrl Shift Tab (or Ctrl PageDown / PageUp) step through them
+  else if (isV4() && c && !e.shiftKey && !e.altKey && k === 'w') { e.preventDefault(); if (editorInFront() && TABS.active) closeTab(TABS.active); }
+  else if (isV4() && c && (e.key === 'Tab' || e.key === 'PageDown' || e.key === 'PageUp')) {
+    e.preventDefault(); if (!editorInFront() || TABS.list.length < 2) return;
+    const back = e.key === 'PageUp' || (e.key === 'Tab' && e.shiftKey), i = TABS.list.findIndex(t => t.id === TABS.active), n = TABS.list.length;
+    switchTab(TABS.list[(i + (back ? n - 1 : 1)) % n].id);
+  }
+  // Escape backs out one step at a time: menus and dialogs first, then the full view you're in, then focus mode
+  else if (e.key === 'Escape') {
+    const inField = e.target.closest?.('input,select,textarea');
+    if (modal.innerHTML) closeModal();
+    else if (!fileMenu.hidden || !projMenu.hidden) toggleFileMenu(false);
+    else if (!$('#tctx').hidden) $('#tctx').hidden = true;
+    else if (!findbar.hidden) closeFind();
+    else if (inField && e.target.value && e.target.matches('#nsearch,#bq,#gq')) { e.target.value = ''; e.target.dispatchEvent(new Event('input', { bubbles: true })); }   // a search box clears first
+    else if (inField) e.target.blur();
+    else if (!board.hidden) closeBoard();
+    else if (!bib.hidden && !e.target.closest('#sinfo')) closeBib();
+    else if (!stats.hidden) closeStats();
+    else if (!exv.hidden) closeExport();
+    else if (!cmv.hidden) closeCompare();
+    else if (app.classList.contains('focus') && !flyKind && !openNoteId) toggleFocus(false);
+  }
+});
+// Text zoom: d = +1 / -1 steps, 0 resets. Only changes how big the text looks on this screen.
+function setZoom(d) {
+  const st = TZ.steps, i = st.indexOf(TZ.z);
+  const z = d === 0 ? 1 : st[Math.max(0, Math.min(st.length - 1, i + d))];
+  if (z === TZ.z) { if (d) toast(d > 0 ? 'Text is as big as it goes (200%)' : 'Text is as small as it goes (80%)'); return; }
+  TZ.z = z; SET.zoomPct = Math.round(z * 100) + '%'; try { localStorage.setItem('we-zoom', String(z)); } catch {}
+  applySettings(); render(); updateDocNav(); if (!setv.hidden) renderSettingsKeep();
+}
+$('#zoomChip').addEventListener('click', () => setZoom(0));
+// Keyboard shortcuts sheet (Ctrl /): reads the current bindings, so a shortcut changed in Settings shows here too
+function openKeys() {
+  closeFly(); toggleFileMenu(false); pal = null;
+  const kb = (l, d) => (KEYS.find(r => r[0] === l) || [, d])[1];
+  const row = (l, k) => `<div class="krow"><span>${esc(l)}</span>${k.startsWith('`') ? `<code>${esc(k.slice(1))}</code>` : `<kbd>${esc(k)}</kbd>`}</div>`;
+  const grp = (t, rows) => `<div class="kgrp"><h4>${t}</h4>${rows.map(r => row(...r)).join('')}</div>`;
+  const md = SET.mdkeys !== false;
+  modal.innerHTML = `<div class="scrim"><div class="dialog keys" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+    <div class="khead"><h3>Keyboard shortcuts</h3><kbd>Esc</kbd></div>
+    <div class="kcols">
+      <div>${grp('Files and tabs', [['Search everything', kb('Command palette', 'Ctrl K')], ['Open a project', kb('Open a project', 'Ctrl O')], ['New project', kb('New project', 'Ctrl N')], ['Export', kb('Export', 'Ctrl E')], ['Close tab', kb('Close tab', 'Ctrl W')], ['Next / previous tab', kb('Next tab', 'Ctrl Tab') + ' / ' + kb('Previous tab', 'Ctrl Shift Tab')]])}
+        ${grp('View', [['Focus mode', kb('Focus mode', 'Ctrl Shift F')], ['Bigger / smaller text', 'Ctrl + / Ctrl −'], ['Text size back to 100%', 'Ctrl 0'], ['Sidebar', kb('Expand or collapse the sidebar', 'Ctrl \\')], ['Settings', kb('Settings', 'Ctrl ,')], ['Back out one step', 'Esc']])}</div>
+      <div>${grp('Writing', [['Bold / italic / underline', 'Ctrl B / I / U'], ['Undo / redo', 'Ctrl Z / Ctrl Y'], ['Find and replace', kb('Find and replace', 'Ctrl F')], ['Footnote', 'Ctrl Alt F'], ['Bookmark this line', 'Ctrl Alt B'], ['Move section up / down', 'Alt Shift ↑ / ↓']])}
+        ${grp('Comments', [['Comment on selection', kb('Comment on selection', 'Ctrl Alt M')], ['Resolve comment', 'Ctrl Alt R']])}
+        ${md ? grp('As you type', [['Heading / subheading', '`# or ## then space'], ['Quote', '`> then space'], ['List / numbered list', '`- or 1. then space'], ['Bold / italic', '`**word** or *word*'], ['Section break', '`--- then Enter']]) : ''}</div>
+    </div>
+    <p class="kfoot">Change any of these in Settings › Shortcuts.</p></div></div>`;
+  modal.querySelector('.scrim').addEventListener('mousedown', e => { if (e.target.classList.contains('scrim')) closeModal(); });
+}
+// a tab shortcut only acts while the editor (or one of its full views) is in front: not over the gallery, Settings or a dialog
+const editorInFront = () => gallery.hidden && setv.hidden && !modal.innerHTML;
+
+/* ---------- right-click menu (v2+) ---------- */
+// What's under the pointer decides the menu: a misspelling, a citation, an idea link, a comment,
+// a selection, or just the caret. Most entries reuse actions that already exist elsewhere.
+const ctx = $('#ctx');
+const SPELL = { arguement: ['argument', 'arguments', 'agreement'] };
+let ctxT = null;   // what the menu acts on
+const mi = (k, ic, l, kb = '', cls = '') => `<button class="mi${cls ? ' ' + cls : ''}" role="menuitem" data-c="${k}">${ic ? icon(ic, 14) : ''}<span class="l">${l}</span>${kb ? `<kbd>${kb}</kbd>` : ''}</button>`;
+const SEP = '<div class="msep"></div>';
+function ctxItems(t) {
+  if (t.kind === 'ver') return verMenu(t.id);
+  if (t.kind === 'sprint') return sprintMenu();
+  if (t.kind === 'cmt') return cmtMenu(t);
+  if (!canDo('edit') && ['sel', 'typo', 'cite', 'idea', 'comment', undefined, 'text', 'line'].includes(t.kind)) return readOnlyCtx(t);
+  // Notes wall: a note, or the empty wall
+  if (t.kind === 'note') { const n = noteOf(t.id), k = linksOf(n.id).length;
+    return `<div class="ctxh">${esc(n.title || 'Untitled note')}</div>${mi('nopen', 'sticky', 'Open')}
+      <div class="ctxsw">${Object.entries(NOTE_COLORS).map(([c, v]) => `<button class="sw" data-c="ncol:${c}" style="--c:${v}" aria-label="${c}" title="${c[0].toUpperCase() + c.slice(1)}" aria-pressed="${n.color === c}"></button>`).join('')}</div>${SEP}
+      ${k ? mi('ngoto', 'arrowright', k > 1 ? `Show in text · ${k}` : 'Show in text') : ''}${mi('ncopy', 'copy', 'Copy text')}${mi('ndup', 'copy', 'Duplicate')}${SEP}
+      ${mi('ndel', 'trash', 'Delete note', '', 'danger')}`; }
+  if (t.kind === 'wall') return `${mi('nnew', 'plus', 'New note')}`;
+  // Bibliography: a source row, or the empty table
+  if (t.kind === 'src') { const s = srcOf(t.id), n = citesOf(s.id).length;
+    return `<div class="ctxh">${esc(citeLabel(s))}</div>${mi('srccopy2', 'copy', 'Copy citation')}${n ? mi('srcshow', 'arrowright', n > 1 ? `Show in text · ${n}` : 'Show in text') : ''}${mi('srcdup', 'copy', 'Duplicate')}${SEP}
+      ${mi('srcrm', 'trash', 'Remove from bibliography', '', 'danger')}`; }
+  if (t.kind === 'srclist') return `${mi('srcadd', 'plus', 'Add source…')}`;
+  if (t.kind === 'typo') return `<div class="ctxh">Spelling</div>${(SPELL[t.el.textContent.toLowerCase()] || []).map(w => `<button class="mi sug" role="menuitem" data-c="fix" data-w="${esc(w)}"><span class="l">${esc(w)}</span></button>`).join('')}
+    ${SEP}${mi('learn', 'check', 'Add to dictionary')}${mi('ignore', 'x', 'Ignore')}`;
+  if (t.kind === 'cite') { const s = srcOf(t.el.dataset.src);
+    return `<div class="ctxh">${esc(s ? citeLabel(s) : 'Citation')}</div>${mi('srcopen', 'research', 'Open in Bibliography')}${mi('srcswap', 'book', 'Change source…')}${mi('srccopy', 'copy', 'Copy citation')}${SEP}${mi('srcdel', 'trash', 'Remove citation', '', 'danger')}`; }
+  if (t.kind === 'idea') { const L = links.find(l => l.id === t.el.dataset.id), n = L && noteOf(L.note);
+    return `<div class="ctxh">${esc(n ? n.title || 'Untitled note' : 'Linked idea')}</div>${mi('ideaopen', 'sticky', 'Open note')}${mi('copy', 'copy', 'Copy text', 'Ctrl C')}${SEP}${mi('ideadel', 'x', 'Remove link', '', 'danger')}`; }
+  if (t.kind === 'comment') return `<div class="ctxh">Comment</div>${mi('cmopen', 'message', 'Open comment')}${mi('cmresolve', 'check', 'Resolve', 'Ctrl Alt R')}${mi('copy', 'copy', 'Copy text', 'Ctrl C')}`;
+  if (t.kind === 'sel') {
+    const q = t.text.length > 18 ? t.text.slice(0, 18).trim() + '…' : t.text;
+    return `<div class="ctxfmt">${[['bold', 'Bold'], ['italic', 'Italic'], ['link', 'Link'], ['highlight', 'Highlight'], ['heading', 'Heading']].map(([k, l]) => `<button data-c="f-${k}" aria-label="${l}" title="${l}">${icon(k, 16)}</button>`).join('')}</div>${SEP}
+      ${mi('cut', '', 'Cut', 'Ctrl X')}${mi('copy', '', 'Copy', 'Ctrl C')}${mi('paste', '', 'Paste', 'Ctrl V')}${SEP}
+      ${mi('comment', 'message', 'Comment', 'Ctrl Alt M')}${mi('idea', 'sticky', 'Link idea')}${mi('cite', 'book', 'Cite')}${SEP}
+      <button class="mi" role="menuitem" data-c="find">${icon('find', 14)}<span class="q">Find “${esc(q)}”</span><kbd>Ctrl F</kbd></button>`;
+  }
+  const bm = t.line && bmOnLine(t.line.y);
+  return `${mi('paste', '', 'Paste', 'Ctrl V')}${SEP}
+    ${mi('bm', 'bookmark', bm ? 'Remove bookmark' : 'Bookmark this line', 'Ctrl Alt B')}${mi('cite', 'book', 'Insert citation')}${mi('h2', 'heading', 'Turn into heading')}${SEP}
+    ${mi('para', '', 'Select paragraph')}${mi('find', 'find', 'Find', 'Ctrl F')}`;
+}
+function openCtx(e, t) {
+  ctxT = t; if (t.kind !== 'ver') closeFly(); toggleFileMenu(false); selmenu.hidden = true;   // a version's menu sits on top of the History panel
+  flyout.querySelectorAll('.ctxon').forEach(r => r.classList.remove('ctxon'));
+  if (t.kind === 'ver') flyout.querySelector(`.frow.ver[data-ver="${t.id}"]`)?.classList.add('ctxon');
+  ctx.innerHTML = ctxItems(t); ctx.hidden = false;
+  const ar = app.getBoundingClientRect(), w = ctx.offsetWidth, h = ctx.offsetHeight;
+  ctx.style.left = Math.min(e.clientX - ar.left + 2, ar.width - w - 8) + 'px';
+  ctx.style.top = Math.max(8, Math.min(e.clientY - ar.top + 2, ar.height - h - 8)) + 'px';
+}
+function closeCtx() { if (!ctx.hidden) { ctx.hidden = true; ctxT = null; } flyout.querySelectorAll('.ctxon').forEach(r => r.classList.remove('ctxon')); }
+page.addEventListener('contextmenu', e => {
+  if (!isV2()) return;                                  // v1 keeps the browser's own menu
+  const el = e.target, s = window.getSelection();
+  const inSel = s.rangeCount && !s.isCollapsed && s.toString().trim() && s.getRangeAt(0).intersectsNode(el.nodeType === 3 ? el.parentNode : el);
+  let t;
+  if (el.closest('.typo')) t = { kind: 'typo', el: el.closest('.typo') };
+  else if (el.closest('.cite')) t = { kind: 'cite', el: el.closest('.cite') };
+  else if (inSel) t = { kind: 'sel', text: s.toString().trim().replace(/\s+/g, ' '), range: s.getRangeAt(0).cloneRange() };
+  else if (el.closest('.il')) t = { kind: 'idea', el: el.closest('.il') };
+  else if (el.closest('.cm')) t = { kind: 'comment', el: el.closest('.cm') };
+  else t = { kind: 'caret', line: lineAt(e.clientY), block: el.closest(BLOCK) };
+  e.preventDefault(); openCtx(e, t);
+});
+ctx.addEventListener('mousedown', e => e.preventDefault());   // keep the text selection while clicking
+ctx.addEventListener('click', e => {
+  const b = e.target.closest('[data-c]'); if (!b || !ctxT) return;
+  const k = b.dataset.c, t = ctxT; closeCtx();
+  const restore = () => { if (t.range) { const s = window.getSelection(); s.removeAllRanges(); s.addRange(t.range); savedRange = t.range.cloneRange(); } };
+  const selectEl = el => { const r = document.createRange(); r.selectNodeContents(el); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); };
+  if (t.kind === 'ver') { verAction(k, t.id); return; }
+  if (t.kind === 'cmt') { cmtAction(k, t); return; }
+  if (t.kind === 'sprint') { k === 'spause' ? pauseSprint() : endSprint(false); return; }
+  if (t.kind === 'note' || t.kind === 'wall') { noteAction(k, t.id); return; }
+  if (t.kind === 'src' || t.kind === 'srclist') { srcAction(k, t.id); return; }
+  if (k === 'fix') { t.el.replaceWith(document.createTextNode(b.dataset.w)); page.normalize(); onEdit(); }
+  else if (k === 'learn' || k === 'ignore') { const w = t.el.textContent; t.el.replaceWith(document.createTextNode(w)); page.normalize(); toast(k === 'learn' ? `Added “${w}” to the dictionary` : 'Ignored in this file'); }
+  else if (k === 'srcopen') showBib(t.el.dataset.src);
+  else if (k === 'srcswap') { const r = document.createRange(); r.setStartAfter(t.el); r.collapse(true); citeRange = r; replaceChip = t.el; openFly('sources', srcBtn); citeMode = true; fillFlyout(); }
+  else if (k === 'srccopy') { const d = document.createElement('div'); d.innerHTML = bibEntry(srcOf(t.el.dataset.src)); try { navigator.clipboard.writeText(d.textContent); } catch (er) {} toast('Citation copied'); }
+  else if (k === 'srcdel') {
+    const el = t.el, par = el.parentNode, nx = el.nextSibling;
+    el.remove(); updateDocNav(); onEdit();
+    toast('Citation removed', () => {
+      if (!par.isConnected) { toast('That paragraph is gone, so the citation can’t go back'); return; }
+      par.insertBefore(el, nx && nx.parentNode === par ? nx : null); updateDocNav(); onEdit();
+    });
+  }
+  else if (k === 'ideaopen') { const L = links.find(l => l.id === t.el.dataset.id); if (L) openNote(L.note, true); }
+  else if (k === 'ideadel') { const id = t.el.dataset.id; unwrap(t.el); links = links.filter(l => l.id !== id); render(); updateDocNav(); }
+  else if (k === 'cmopen') { selected = t.el.dataset.id; render(); }
+  else if (k === 'cmresolve') { const c = comments.find(x => x.id === t.el.dataset.id); if (c) { c.resolved = true; if (selected === c.id) selected = null; render(); toast('Resolved'); } }
+  else if (k === 'copy') { if (t.el) selectEl(t.el); else restore(); document.execCommand('copy'); toast('Copied'); }
+  else if (k === 'cut') { restore(); document.execCommand('cut'); onEdit(); }
+  else if (k === 'paste') toast('Prototype: paste with Ctrl V');
+  else if (k.startsWith('f-')) {
+    restore(); const f = k.slice(2);
+    if (f === 'bold' || f === 'italic') document.execCommand(f);
+    else if (f === 'link') document.execCommand('createLink', false, '#');
+    else if (f === 'highlight') document.execCommand('hiliteColor', false, 'rgba(242,182,97,.28)');
+    else if (f === 'heading') document.execCommand('formatBlock', false, 'h2');
+    onEdit();
+  }
+  else if (k === 'comment') { restore(); openComposer(); }
+  else if (k === 'idea') { restore(); openPicker(); }
+  else if (k === 'cite') { restore(); openCite(); }
+  else if (k === 'find') { restore(); openFind(); }
+  else if (k === 'bm') { if (t.line) { const ex = bmOnLine(t.line.y); ex ? removeBookmark(ex) : addBookmark(t.line.pt); } }
+  else if (k === 'h2') { if (t.block) { selectEl(t.block); document.execCommand('formatBlock', false, 'h2'); window.getSelection().collapseToEnd(); onEdit(); } }
+  else if (k === 'para') { if (t.block) selectEl(t.block); }
+});
+document.addEventListener('mousedown', e => { if (!ctx.hidden && !ctx.contains(e.target)) closeCtx(); });
+/* right-click on the Notes wall and in the Bibliography */
+bgrid.addEventListener('contextmenu', e => {
+  const p = e.target.closest('.pi'); e.preventDefault();
+  openCtx(e, p ? { kind: 'note', id: p.dataset.note } : { kind: 'wall' });
+});
+$('#btb').addEventListener('contextmenu', e => {
+  const r = e.target.closest('.btr'); e.preventDefault();
+  if (r) { bibSel = r.dataset.sid; renderBibTable(); renderBibPane(); }   // right-click selects the row, like a file list
+  openCtx(e, r ? { kind: 'src', id: r.dataset.sid } : { kind: 'srclist' });
+});
+[bgrid, $('#btb')].forEach(el => el.addEventListener('scroll', closeCtx));
+function noteAction(k, id) {
+  const n = id && noteOf(id);
+  if (k === 'nnew') { $('#newNote').click(); return; }
+  if (!n) return;
+  if (k === 'nopen') { openNoteId = id; openedFromEssay = false; renderOpen(); }
+  else if (k.startsWith('ncol:')) { n.color = k.slice(5); renderGrid(); render(); }
+  else if (k === 'ngoto') { const l = linksOf(id)[0]; closeBoard(); selected = l.id; render(); const a = anchorOf(l.id); if (a) doc.scrollTo({ top: docY(a) - doc.clientHeight / 3, behavior: 'smooth' }); }
+  else if (k === 'ncopy') { try { navigator.clipboard.writeText([n.title, n.body].filter(Boolean).join('\n\n')); } catch (er) {} toast('Note copied'); }
+  else if (k === 'ndup') { const c = { ...n, id: 'n' + nextNote++, title: n.title ? n.title + ' (copy)' : '', when: 'Just now', ext: [] }; notes.splice(notes.indexOf(n) + 1, 0, c); renderGrid(); }
+  else if (k === 'ndel') { deleteNote(n); renderGrid(); render(); updateDocNav(); }
+}
+function srcAction(k, id) {
+  if (k === 'srcadd') { $('#addSrc').click(); return; }
+  const s = srcOf(id); if (!s) return;
+  if (k === 'srccopy2') { const d = document.createElement('div'); d.innerHTML = bibEntry(s); try { navigator.clipboard.writeText(d.textContent); } catch (er) {} toast('Citation copied'); }
+  else if (k === 'srcshow') { const c = citesOf(id)[0]; closeBib(); if (c) doc.scrollTo({ top: docY(c) - doc.clientHeight / 3, behavior: 'smooth' }); }
+  else if (k === 'srcdup') { const c = { ...s, authors: [...(s.authors || [])], id: 's' + Date.now().toString(36), title: (s.title || 'Untitled') + ' (copy)', added: 'Today' }; SOURCES.splice(SOURCES.indexOf(s) + 1, 0, c); bibSel = c.id; renderBibTable(); renderBibPane(); }
+  else if (k === 'srcrm') { bibSel = id; $('#stools .lbtn')?.click(); }   // same rule as the footer's trash: cited sources stay
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !ctx.hidden) { e.stopImmediatePropagation(); closeCtx(); } }, true);
+doc.addEventListener('scroll', closeCtx);
+window.addEventListener('blur', closeCtx);
+
+/* ---------- saved versions + compare ---------- */
+// Every file keeps its own versions, oldest first: { id, name (null = automatic), at (ms), html }.
+// Automatic ones are taken when you leave a file (switch or close its tab) and after 2 minutes without typing,
+// only if the text changed. "Save a version…" takes a named one. Restoring never overwrites: the current text is saved first.
+const VERS = {}, VLAST = {};   // VLAST: the text each file had at its last version (or when it was opened)
+let verSeq = 1, vIdle = null;
+const curFileId = () => (isV4() && TABS.active) || 'main';
+const fileNameOf = id => id === 'main' ? mainName() : id;
+const fidOf = name => name === mainName() ? 'main' : name;
+const liveHTML = id => id === curFileId() ? page.innerHTML : fileHTMLOf(fileNameOf(id));
+const cleanBox = html => { const b = document.createElement('div'); b.innerHTML = html; b.querySelectorAll('.meta,.fnotes').forEach(n => n.remove()); return b; };
+const sig = html => cleanBox(html).textContent.replace(/\s+/g, ' ').trim();
+const htmlWords = html => (cleanBox(html).textContent.match(/[\p{L}\p{N}’'-]+/gu) || []).length;
+VLAST.main = sig(page.innerHTML);
+function versionsOf(id) {
+  if (!VERS[id]) VERS[id] = id === 'main' ? seedVersions(liveHTML('main')) : [];
+  return VERS[id];
+}
+// sample history for the essay: a first draft, an autosave, the version before the intro was cut, this morning's autosave
+function seedVersions(base) {
+  const at = (d, h, m) => { const t = new Date(); t.setDate(t.getDate() - d); t.setHours(h, m, 0, 0); return +t; };
+  const mk = fn => {
+    const box = document.createElement('div'); box.innerHTML = base;
+    const B = [...box.children].filter(c => !c.matches('.meta,.fnotes'));
+    const by = s => B.find(b => b.textContent.trim().startsWith(s));
+    const cut = el => el && el.remove();
+    const last = el => { if (!el) return; const s = el.textContent.match(/[^.!?]+[.!?]+[”’"]?\s*/g); if (s && s.length > 1) el.textContent = s.slice(0, -1).join('').trim(); };
+    const rep = (el, a, b) => { if (el && el.textContent.includes(a)) el.textContent = el.textContent.replace(a, b); };
+    fn({ B, by, cut, last, rep }); return box.innerHTML;
+  };
+  const INTRO = 'I used to open every essay with a story about my grandfather’s workshop: the smell of pine, the pencil behind his ear. It took me three years to notice it never had anything to do with the argument.';
+  return [
+    { id: 'v1', name: 'First draft', at: at(5, 9, 30), html: mk(({ B, by, cut, last, rep }) => {
+      rep(B[0], 'The Case for Writing Slowly', 'On Writing Slowly'); cut(B.find(b => b.tagName === 'BLOCKQUOTE')); cut(B.find(b => b.tagName === 'H3'));
+      cut(by('I keep')); cut(by('There is')); cut(by('The rest')); last(by('Most of what')); rep(by('Writing slowly'), 'enough room', 'room'); }) },
+    { id: 'v2', name: null, at: at(4, 21, 13), html: mk(({ B, by, cut, last, rep }) => {
+      rep(B[0], 'The Case for Writing Slowly', 'On Writing Slowly'); cut(by('There is')); cut(by('The rest')); last(by('Most of what')); }) },
+    { id: 'v3', name: 'Before cutting the intro', at: at(1, 18, 5), html: mk(({ B, by, cut }) => {
+      const sub = B.find(b => b.classList.contains('sub')); if (sub) { const p = document.createElement('p'); p.textContent = INTRO; sub.after(p); } cut(by('There is')); }) },
+    { id: 'v4', name: null, at: Math.min(at(0, 10, 42), Date.now() - 36e5), html: mk(({ by, last }) => { last(by('So this edit')); last(by('The rest')); }) }
+  ];
+}
+const sameDay = (a, b) => a.toDateString() === b.toDateString();
+function dayLabel(ts) {
+  const d = new Date(ts), t = new Date(), y = new Date(); y.setDate(t.getDate() - 1);
+  return sameDay(d, t) ? 'Today' : sameDay(d, y) ? 'Yesterday' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+const clock = ts => new Date(ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const whenLabel = ts => `${dayLabel(ts)}, ${clock(ts)}`;
+const verLabel = v => v.name || `Autosave, ${whenLabel(v.at)}`;
+function saveVersion(id, name, html, force) {
+  html = html ?? liveHTML(id);
+  const list = versionsOf(id), last = list[list.length - 1], s = sig(html);
+  if (name && last && !last.name && sig(last.html) === s) { last.name = name; VLAST[id] = s; if (flyKind === 'history') fillFlyout(); return last; }   // naming what's already saved
+  if (!force && VLAST[id] === s) return null;      // nothing changed since the last version
+  const v = { id: 'v' + (100 + verSeq++), name: name || null, at: Date.now(), html };
+  list.push(v); VLAST[id] = s;
+  if (flyKind === 'history') fillFlyout();
+  return v;
+}
+function removeVersion(id, vid) { const l = versionsOf(id), i = l.findIndex(v => v.id === vid); if (i > -1) l.splice(i, 1); if (flyKind === 'history') fillFlyout(); }
+page.addEventListener('input', () => { clearTimeout(vIdle); vIdle = setTimeout(() => saveVersion(curFileId()), 120000); });
+function openSaveVersion() {
+  closeFly();
+  modal.innerHTML = `<div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-label="Save a version">
+    <h3>Save a version</h3>
+    <p class="dsub">A named version is kept until you delete it. Automatic ones are taken as you work and kept for ${esc((SET?.versions || '90 days').toLowerCase())}.</p>
+    <label class="fld">Name<input id="verName" placeholder="Sent to the editor" autocomplete="off"></label>
+    <div class="dact"><button class="cancel" data-close>Cancel</button><button class="post" data-savever>Save version</button></div></div></div>`;
+  const n = $('#verName'); n.focus();
+  const go = () => {
+    const id = curFileId(), v = saveVersion(id, n.value.trim() || 'Untitled version', undefined, true); closeModal();
+    toast(`Saved “${v.name}”`, () => { v.name = null; });
+  };
+  modal.querySelector('[data-savever]').addEventListener('click', go);
+  n.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+}
+
+// --- the diff: blocks are lined up first (LCS), then a reworded block gets a word-level diff ---
+const blocksFrom = els => els.map(el => {
+  const tag = el.tagName.toLowerCase(), k = el.classList.contains('sub') ? 'sub' : tag;
+  let text = tag === 'hr' ? '* * *' : (tag === 'ul' || tag === 'ol') ? [...el.children].map((li, i) => (tag === 'ol' ? (i + 1) + '. ' : '• ') + li.textContent.trim()).join('\n') : el.textContent;
+  return { k, text: text.replace(/[ \t ]+/g, ' ').replace(/ *\n */g, '\n').trim(), el };
+}).filter(b => b.text);
+const blocksOf = html => blocksFrom([...cleanBox(html).children]);
+const liveEls = () => [...page.children].filter(c => !c.matches('.meta,.fnotes'));
+const toks = s => s.match(/\s+|[\p{L}\p{N}’'_-]+|[^\s\p{L}\p{N}]/gu) || [];
+const wordsIn = s => (s.match(/[\p{L}\p{N}’'-]+/gu) || []).length;
+function lcsOps(a, b, eq) {
+  const n = a.length, m = b.length, W = m + 1;
+  if (n * m > 4e6) return { ops: [...a.map((_, i) => ['-', i, -1]), ...b.map((_, j) => ['+', -1, j])], len: 0 };   // too big to line up: one swap
+  const T = new Uint32Array((n + 1) * W);
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+    T[i * W + j] = eq(a[i], b[j]) ? T[(i + 1) * W + j + 1] + 1 : Math.max(T[(i + 1) * W + j], T[i * W + j + 1]);
+  const ops = []; let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (eq(a[i], b[j])) ops.push(['=', i++, j++]);
+    else if (T[(i + 1) * W + j] >= T[i * W + j + 1]) ops.push(['-', i++, -1]);
+    else ops.push(['+', -1, j++]);
+  }
+  while (i < n) ops.push(['-', i++, -1]);
+  while (j < m) ops.push(['+', -1, j++]);
+  return { ops, len: T[0] };
+}
+function sim(x, y) {
+  const a = (x.toLowerCase().match(/[\p{L}\p{N}’'-]+/gu) || []), b = (y.toLowerCase().match(/[\p{L}\p{N}’'-]+/gu) || []);
+  if (!a.length || !b.length) return 0;
+  return 2 * lcsOps(a, b, (p, q) => p === q).len / (a.length + b.length);
+}
+function wordDiff(x, y) {
+  const a = toks(x), b = toks(y), { ops } = lcsOps(a, b, (p, q) => p === q);
+  const L = [], R = [], push = (S, t, s) => { const l = S[S.length - 1]; l && l[0] === t ? l[1] += s : S.push([t, s]); };
+  let add = 0, rem = 0;
+  ops.forEach(([o, i, j]) => {
+    if (o === '=') { push(L, '=', a[i]); push(R, '=', b[j]); }
+    else if (o === '-') { push(L, '-', a[i]); rem += wordsIn(a[i]); }
+    else { push(R, '+', b[j]); add += wordsIn(b[j]); }
+  });
+  // a lone space between two changes joins them, so a reworded phrase reads as one mark
+  const glue = S => { for (let k = S.length - 2; k > 0; k--) if (S[k][0] === '=' && !S[k][1].trim() && S[k - 1][0] !== '=' && S[k + 1][0] === S[k - 1][0]) { S[k - 1][1] += S[k][1] + S[k + 1][1]; S.splice(k, 2); } return S; };
+  const out = (S, tag) => glue(S).map(([t, s]) => t === '=' ? esc(s) : `<${tag}>${esc(s)}</${tag}>`).join('');
+  return { l: out(L, 'del'), r: out(R, 'ins'), add, rem };
+}
+function diffBlocks(A, B) {
+  const { ops } = lcsOps(A, B, (x, y) => x.k === y.k && x.text === y.text);
+  const rows = []; let dels = [], inss = [];
+  const flush = () => {
+    let i = 0, j = 0;
+    while (i < dels.length && j < inss.length) {
+      const a = A[dels[i]], b = B[inss[j]];
+      if (sim(a.text, b.text) >= .4) rows.push({ k: 'chg', ai: dels[i++], bi: inss[j++] });
+      else if (j + 1 < inss.length && sim(a.text, B[inss[j + 1]].text) >= .4) rows.push({ k: 'ins', ai: -1, bi: inss[j++] });
+      else rows.push({ k: 'del', ai: dels[i++], bi: -1 });
+    }
+    while (i < dels.length) rows.push({ k: 'del', ai: dels[i++], bi: -1 });
+    while (j < inss.length) rows.push({ k: 'ins', ai: -1, bi: inss[j++] });
+    dels = []; inss = [];
+  };
+  ops.forEach(([o, i, j]) => { if (o === '=') { flush(); rows.push({ k: 'eq', ai: i, bi: j }); } else if (o === '-') dels.push(i); else inss.push(j); });
+  flush();
+  return rows;
+}
+
+// --- the Compare view ---
+const cmv = $('#compare');
+const CM = { a: '', b: '', show: 'all', cur: -1, open: new Set(), rows: [], A: [], B: [], ch: [], live: false };
+function srcHTML(s) {
+  const [t, id, vid] = s.split('|');
+  if (t === 'c') return liveHTML(id);
+  return (versionsOf(id).find(v => v.id === vid) || {}).html || '';
+}
+function srcLabel(s) {
+  const [t, id, vid] = s.split('|');
+  if (t === 'c') return id === curFileId() ? ['Current text', 'Now'] : [fileNameOf(id), 'Another file'];
+  const v = versionsOf(id).find(x => x.id === vid); return v ? [v.name || 'Autosave', whenLabel(v.at)] : ['Missing version', ''];
+}
+const srcVersion = s => { const [t, id, vid] = s.split('|'); return t === 'v' && id === curFileId() ? versionsOf(id).find(v => v.id === vid) : null; };
+function cmOptions(sel) {
+  const id = curFileId(), o = (v, l) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(l)}</option>`;
+  const others = galleryItems().map(it => it.key).filter(k => fidOf(k) !== id);
+  return `<optgroup label="${esc(fileNameOf(id))}">${o('c|' + id, 'Current text')}${[...versionsOf(id)].reverse().map(v => o(`v|${id}|${v.id}`, `${v.name || 'Autosave'} · ${whenLabel(v.at)}`)).join('')}</optgroup>
+    ${others.length ? `<optgroup label="Other files">${others.map(k => o('c|' + fidOf(k), k)).join('')}</optgroup>` : ''}`;
+}
+const KIND = { chg: 'Reworded', ins: 'Added', del: 'Removed' };
+function renderCompare() {
+  CM.live = CM.b === 'c|' + curFileId();
+  const A = CM.A = blocksOf(srcHTML(CM.a)), B = CM.B = CM.live ? blocksFrom(liveEls()) : blocksOf(srcHTML(CM.b));
+  const rows = CM.rows = diffBlocks(A, B);
+  let add = 0, rem = 0, head = '';
+  const ch = CM.ch = [];
+  const cell = (b, inner, extra = '') => `<div class="cc ${b.k}">${extra}<p>${inner}</p></div>`, gap = '<div class="cc gap"></div>';
+  const back = r => CM.live && r.k !== 'ins' ? `<button class="cmback" data-cmback="${rows.indexOf(r)}" title="Put this back into the current text">${icon('reopen', 12)}Bring back</button>` : '';
+  rows.forEach(r => {
+    const a = A[r.ai], b = B[r.bi];
+    if (r.k === 'eq') r.html = cell(a, esc(a.text)) + cell(b, esc(b.text));
+    else if (r.k === 'chg') { const d = wordDiff(a.text, b.text); add += d.add; rem += d.rem; r.html = cell(a, d.l, back(r)) + cell(b, d.r); }
+    else if (r.k === 'del') { rem += wordsIn(a.text); r.html = cell(a, esc(a.text), back(r)) + gap; }
+    else { add += wordsIn(b.text); r.html = gap + cell(b, esc(b.text)); }
+    const blk = b || a;
+    if (r.k !== 'eq') { r.n = ch.length; ch.push({ k: r.k, ctx: /^h[1-3]$/.test(blk.k) ? '' : head, q: blk.text, head: /^h[1-3]$/.test(blk.k) }); }
+    if (/^h[1-3]$/.test(blk.k)) head = blk.text;
+  });
+  // rows, with unchanged runs folded away in "Changes only"
+  let html = '';
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (r.k === 'eq' && CM.show === 'changes' && !CM.open.has(i)) {
+      let j = i; while (j + 1 < rows.length && rows[j + 1].k === 'eq') j++;
+      const n = j - i + 1; html += `<button class="cmfold" data-cmfold="${i}" data-cmto="${j}">${icon('chevdown', 13)}${n} unchanged ${n === 1 ? 'paragraph' : 'paragraphs'}</button>`; i = j; continue;
+    }
+    html += `<div class="crow ${r.k}${r.n === CM.cur && r.k !== 'eq' ? ' cur' : ''}" data-r="${i}"${r.k !== 'eq' ? ` data-n="${r.n}"` : ''}>${r.html}</div>`;
+  }
+  const la = srcLabel(CM.a), lb = srcLabel(CM.b);
+  $('#cmSheet').innerHTML = `<div class="cmlabels"><div class="l"><i></i><b>${esc(la[0])}</b><span>${esc(la[1])}</span></div><div class="r"><i></i><b>${esc(lb[0])}</b><span>${esc(lb[1])}</span></div></div>
+    <div class="cmrows">${CM.a === CM.b ? '<div class="cmsame">Both sides show the same text. Pick something else to compare with.</div>' : !ch.length && CM.show === 'changes' ? '<div class="cmsame">No differences. These two texts are the same.</div>' : html}</div>`;
+  $('#cmMeta').textContent = `${ch.length} ${ch.length === 1 ? 'change' : 'changes'}`;
+  // the choices column
+  const n = k => ch.filter(c => c.k === k).length, parts = [];
+  if (n('chg')) parts.push(`${n('chg')} reworded`); if (n('ins')) parts.push(`${n('ins')} added`); if (n('del')) parts.push(`${n('del')} removed`);
+  const sum = parts.length ? `Paragraphs and headings: ${parts.join(', ')}.` : 'Nothing changed between these two.';
+  $('#cmOpts').innerHTML = `
+    <div class="exsec"><h3>Compare</h3>
+      <div class="cmpick"><label><i style="background:var(--red)"></i>Before</label><select class="sinp" data-cmside="a" aria-label="Before">${cmOptions(CM.a)}</select>
+        <label><i style="background:var(--green)"></i>After</label><select class="sinp" data-cmside="b" aria-label="After">${cmOptions(CM.b)}</select></div>
+      <button class="cmswap" data-cmswap>${icon('swap', 13)}Swap sides</button></div>
+    <div class="exsec"><div class="cmfig"><div class="add"><b>+${fmt(add)}</b><small>words added</small></div><div class="rem"><b>−${fmt(rem)}</b><small>words removed</small></div><div><b>${ch.length}</b><small>${ch.length === 1 ? 'change' : 'changes'}</small></div></div>
+      <p class="cmsum">${sum}</p></div>
+    <div class="exsec"><h3>Show</h3><div class="segc" role="group" aria-label="Show"><button data-cmshow="all" aria-pressed="${CM.show === 'all'}">Whole text</button><button data-cmshow="changes" aria-pressed="${CM.show === 'changes'}">Changes only</button></div></div>
+    <div class="exsec"><h3 class="cmh">Changes${ch.length ? `<span class="cmnav"><span id="cmPos">${CM.cur > -1 ? CM.cur + 1 : '–'} of ${ch.length}</span><button data-cmstep="-1" aria-label="Previous change" title="Previous change (Alt ↑)">${icon('chevup', 14)}</button><button data-cmstep="1" aria-label="Next change" title="Next change (Alt ↓)">${icon('chevdown', 14)}</button></span>` : ''}</h3>
+      <div class="cmlist">${ch.map((c, i) => `<button class="cmit ${c.k}${i === CM.cur ? ' on' : ''}" data-cmgo="${i}"><i></i><span class="k">${KIND[c.k]}${c.head ? ' heading' : ''}${c.ctx ? `<small>in ${esc(c.ctx)}</small>` : ''}</span><span class="q">${esc(c.q)}</span></button>`).join('') || '<p class="cmnote">No differences.</p>'}</div></div>`;
+  // restoring: only a saved version of the file that's open
+  const v = srcVersion(CM.a) || srcVersion(CM.b);
+  $('#cmFoot').innerHTML = v ? `<button class="exgo" data-cmrestore="${v.id}">${icon('reopen', 15)}Restore this version</button><p class="cmnote">Brings back “${esc(verLabel(v))}”. Your current text is saved as a version first, so nothing is lost.</p>`
+    : `<button class="exgo ghost" data-cmsavever>${icon('plus', 15)}Save a version…</button><p class="cmnote">Pick a saved version of this file on either side to restore it.</p>`;
+}
+function goChange(i, smooth = true) {
+  if (!CM.ch.length) return;
+  CM.cur = (i + CM.ch.length) % CM.ch.length;
+  cmv.querySelectorAll('.crow.cur, .cmit.on').forEach(e => e.classList.remove('cur', 'on'));
+  const row = $('#cmSheet').querySelector(`.crow[data-n="${CM.cur}"]`), it = $('#cmOpts').querySelector(`[data-cmgo="${CM.cur}"]`);
+  it?.classList.add('on'); it?.scrollIntoView({ block: 'nearest' });
+  const pos = $('#cmPos'); if (pos) pos.textContent = `${CM.cur + 1} of ${CM.ch.length}`;
+  if (row) { row.classList.add('cur'); row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash'); row.scrollIntoView({ block: 'center', behavior: smooth && !matchMedia('(prefers-reduced-motion:reduce)').matches ? 'smooth' : 'auto' }); }
+}
+function showCompare(o = {}) {
+  closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; hideDash(); hideBib(); hideStats(); hideExport();
+  if (!board.hidden) { app.classList.remove('notes'); board.hidden = true; openNoteId = null; nopen.innerHTML = ''; }
+  const id = curFileId(), list = versionsOf(id), last = list[list.length - 1];
+  // no saved versions yet: start from another file rather than the same text on both sides
+  const other = singleProjects().map(p => fidOf(p.name)).find(f => f !== id);
+  CM.a = o.a || (last ? `v|${id}|${last.id}` : other ? 'c|' + other : 'c|' + id); CM.b = o.b || 'c|' + id; CM.cur = -1; CM.open = new Set();
+  app.classList.remove('focus'); app.classList.add('at-cmp'); cmv.hidden = false;
+  renderCompare(); $('#cmPv').scrollTop = 0;
+}
+function hideCompare() { const v = $('#compare'); if (!v || v.hidden) return; app.classList.remove('at-cmp'); v.hidden = true; }
+function closeCompare() { hideCompare(); setNav('home'); render(); }
+function restoreVersion(v) {
+  const id = curFileId(), before = page.innerHTML;
+  saveVersion(id, null, before, true);
+  page.innerHTML = v.html; VLAST[id] = sig(v.html);
+  closeCompare(); updateWords(); updateDocNav(); drawFootnotes?.(true);
+  toast(`Restored “${verLabel(v)}”`, () => { page.innerHTML = before; VLAST[id] = sig(before); render(); updateWords(); updateDocNav(); drawFootnotes?.(true); });
+}
+// Bring back one paragraph from the older side into the live text (Undo puts it back as it was)
+function bringBack(ri) {
+  const r = CM.rows[ri], a = CM.A[r.ai]; if (!r || !a) return;
+  const clone = a.el.cloneNode(true);
+  let undo;
+  if (r.k === 'chg') { const old = CM.B[r.bi].el; old.replaceWith(clone); undo = () => clone.replaceWith(old); }
+  else {
+    let prev = null; for (let k = ri - 1; k >= 0; k--) if (CM.rows[k].bi > -1) { prev = CM.B[CM.rows[k].bi].el; break; }
+    if (prev) prev.after(clone); else { const first = liveEls()[0]; first ? first.before(clone) : page.append(clone); }
+    undo = () => clone.remove();
+  }
+  const done = () => { page.dispatchEvent(new Event('input', { bubbles: true })); updateWords(); updateDocNav(); if (!cmv.hidden) renderCompare(); };
+  done();
+  toast(r.k === 'chg' ? 'Put back the earlier wording' : 'Put that paragraph back', () => { undo(); done(); });
+}
+$('#cmBack').addEventListener('click', closeCompare);
+$('#cmOpts').addEventListener('change', e => { const s = e.target.dataset.cmside; if (!s) return; CM[s] = e.target.value; CM.cur = -1; CM.open.clear(); renderCompare(); $('#cmPv').scrollTop = 0; });
+$('#cmOpts').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.hasAttribute('data-cmswap')) { [CM.a, CM.b] = [CM.b, CM.a]; CM.cur = -1; renderCompare(); }
+  else if (b.dataset.cmshow) { CM.show = b.dataset.cmshow; CM.open.clear(); const c = CM.cur; renderCompare(); if (c > -1) goChange(c, false); else $('#cmPv').scrollTop = 0; }
+  else if (b.dataset.cmstep) goChange(CM.cur < 0 ? (+b.dataset.cmstep > 0 ? 0 : -1) : CM.cur + +b.dataset.cmstep);
+  else if (b.dataset.cmgo) goChange(+b.dataset.cmgo);
+});
+$('#cmSheet').addEventListener('click', e => {
+  const f = e.target.closest('[data-cmfold]'); if (f) { for (let i = +f.dataset.cmfold; i <= +f.dataset.cmto; i++) CM.open.add(i); const y = $('#cmPv').scrollTop; renderCompare(); $('#cmPv').scrollTop = y; return; }
+  const bb = e.target.closest('[data-cmback]'); if (bb) { bringBack(+bb.dataset.cmback); return; }
+  const row = e.target.closest('.crow[data-n]'); if (row) goChange(+row.dataset.n, false);
+});
+$('#cmFoot').addEventListener('click', e => {
+  const r = e.target.closest('[data-cmrestore]'); if (r) { const v = versionsOf(curFileId()).find(x => x.id === r.dataset.cmrestore); if (v) restoreVersion(v); return; }
+  if (e.target.closest('[data-cmsavever]')) openSaveVersion();
+});
+// Alt ↑ / Alt ↓ step through the changes while Compare is open
+document.addEventListener('keydown', e => {
+  if (cmv.hidden || !e.altKey || e.ctrlKey || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.target.closest?.('select,input')) return;
+  e.preventDefault(); goChange(CM.cur < 0 ? (e.key === 'ArrowDown' ? 0 : -1) : CM.cur + (e.key === 'ArrowDown' ? 1 : -1));
+});
+
+/* ---------- saved versions: right-click to compare, restore, name or delete ---------- */
+flyout.addEventListener('contextmenu', e => {
+  const r = e.target.closest('.frow.ver[data-ver]'); if (!r || flyKind !== 'history' || r.dataset.ver === 'cur') return;
+  e.preventDefault(); openCtx(e, { kind: 'ver', id: r.dataset.ver });
+});
+function verMenu(vid) {
+  const v = versionsOf(curFileId()).find(x => x.id === vid); if (!v) return '';
+  return `<div class="ctxh">${esc(v.name || 'Autosave')} · ${esc(whenLabel(v.at))}</div>${mi('vcmp', 'columns', 'Compare with current text')}${mi('vrestore', 'reopen', 'Restore this version')}${SEP}
+    ${mi('vname', 'pencil', v.name ? 'Rename…' : 'Name this version…')}${SEP}${mi('vdel', 'trash', 'Delete version', '', 'danger')}`;
+}
+function verAction(k, vid) {
+  const id = curFileId(), list = versionsOf(id), v = list.find(x => x.id === vid); if (!v) return;
+  const reopen = () => openFly('history', histBtn);
+  if (k === 'vcmp') showCompare({ a: `v|${id}|${vid}`, b: 'c|' + id });
+  else if (k === 'vrestore') restoreVersion(v);
+  else if (k === 'vname') openNameVersion(v, reopen);
+  else if (k === 'vdel') {
+    const i = list.indexOf(v), label = verLabel(v); list.splice(i, 1); reopen();
+    toast(`Deleted “${label}”`, () => { list.splice(i, 0, v); if (flyKind === 'history') fillFlyout(); });
+  }
+}
+function openNameVersion(v, after) {
+  modal.innerHTML = `<div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-label="Name this version">
+    <h3>${v.name ? 'Rename version' : 'Name this version'}</h3>
+    <p class="dsub">Saved ${esc(whenLabel(v.at))}. A named version is kept until you delete it.</p>
+    <label class="fld">Name<input id="verName" value="${esc(v.name || '')}" placeholder="Sent to the editor" autocomplete="off"></label>
+    <div class="dact"><button class="cancel" data-close>Cancel</button><button class="post" data-vname>Save</button></div></div></div>`;
+  const n = $('#verName'); n.focus(); n.select();
+  const go = () => { const old = v.name; v.name = n.value.trim() || null; closeModal(); after?.(); if (v.name !== old) toast(v.name ? `Named “${v.name}”` : 'Back to an automatic version', () => { v.name = old; if (flyKind === 'history') fillFlyout(); }); };
+  modal.querySelector('[data-vname]').addEventListener('click', go);
+  n.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+}
+
+/* ---------- import: .md, .txt, .html and Word (.docx) become a new project ---------- */
+// Open… in the gallery, the Open palette, the command palette, or a file dropped on the gallery.
+// Only structure comes in (headings, quotes, lists, bold/italic, links, breaks); fonts, colours and images stay out.
+function mdInline(s) {
+  return esc(s).replace(/\*\*(.+?)\*\*|__(.+?)__/g, (m, a, b) => `<b>${a || b}</b>`).replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)|(^|\W)_([^_\s][^_]*?)_(?!\w)/g, (m, p1, a, p2, b) => `${p1 ?? p2 ?? ''}<i>${a || b}</i>`)
+    .replace(/`([^`]+)`/g, '$1').replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>').replace(/!\[[^\]]*\]\([^)]*\)/g, '');
+}
+function mdToHTML(t) {
+  const out = []; let para = [], list = null, quote = [];
+  const flushP = () => { if (para.length) out.push(`<p>${mdInline(para.join(' '))}</p>`); para = []; };
+  const flushL = () => { if (list) out.push(`<${list.t}>${list.items.map(i => `<li>${mdInline(i)}</li>`).join('')}</${list.t}>`); list = null; };
+  const flushQ = () => { if (quote.length) out.push(`<blockquote>${mdInline(quote.join(' '))}</blockquote>`); quote = []; };
+  const flush = () => { flushP(); flushL(); flushQ(); };
+  t.replace(/\r/g, '').split('\n').forEach(line => {
+    let m;
+    if (!line.trim()) { flush(); return; }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { flush(); out.push('<hr class="sbreak">'); return; }
+    if ((m = line.match(/^(#{1,6})\s+(.*)$/))) { flush(); const n = Math.min(m[1].length, 3); out.push(`<h${n}>${mdInline(m[2].replace(/\s+#+\s*$/, ''))}</h${n}>`); return; }
+    if ((m = line.match(/^\s*>\s?(.*)$/))) { flushP(); flushL(); quote.push(m[1]); return; }
+    if ((m = line.match(/^\s*([-*+]|\d+[.)])\s+(.*)$/))) { flushP(); flushQ(); const tg = /\d/.test(m[1]) ? 'ol' : 'ul'; if (!list || list.t !== tg) { flushL(); list = { t: tg, items: [] }; } list.items.push(m[2]); return; }
+    if (list) { list.items[list.items.length - 1] += ' ' + line.trim(); return; }
+    if (quote.length) { quote.push(line.trim()); return; }
+    para.push(line.trim());
+  });
+  flush(); return out.join('');
+}
+const txtToHTML = t => t.replace(/\r/g, '').split(/\n\s*\n/).map(p => p.trim()).filter(Boolean).map(p => `<p>${esc(p.replace(/\s*\n\s*/g, ' '))}</p>`).join('');
+let mammothP = null;
+const loadMammoth = () => mammothP ||= new Promise((ok, no) => {
+  const s = document.createElement('script'); s.src = '/vendor/mammoth.browser.min.js';
+  s.onload = () => window.mammoth ? ok(window.mammoth) : no(); s.onerror = () => { mammothP = null; no(); }; document.head.append(s);
+});
+// OpenDocument (.odt, LibreOffice / Google Docs export): a zip whose text lives in content.xml
+let jszipP = null;
+const loadJSZip = () => jszipP ||= new Promise((ok, no) => {
+  const s = document.createElement('script'); s.src = '/vendor/jszip.min.js';
+  s.onload = () => window.JSZip ? ok(window.JSZip) : no(); s.onerror = () => { jszipP = null; no(); }; document.head.append(s);
+});
+function odtToHTML(xml) {
+  const d = new DOMParser().parseFromString(xml, 'application/xml');
+  const NS = { text: 'urn:oasis:names:tc:opendocument:xmlns:text:1.0', style: 'urn:oasis:names:tc:opendocument:xmlns:style:1.0', fo: 'urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0', office: 'urn:oasis:names:tc:opendocument:xmlns:office:1.0', xlink: 'http://www.w3.org/1999/xlink' };
+  // automatic styles: which spans are bold or italic, and which paragraphs are really quotes or titles
+  const ST = {};
+  [...d.getElementsByTagNameNS(NS.style, 'style')].forEach(s => {
+    const tp = s.getElementsByTagNameNS(NS.style, 'text-properties')[0];
+    ST[s.getAttributeNS(NS.style, 'name')] = { parent: s.getAttributeNS(NS.style, 'parent-style-name') || '',
+      b: tp?.getAttributeNS(NS.fo, 'font-weight') === 'bold', i: tp?.getAttributeNS(NS.fo, 'font-style') === 'italic' };
+  });
+  const base = n => { let s = n, k = 0; while (ST[s]?.parent && k++ < 8) s = ST[s].parent; return (s || n || '').replace(/_20_/g, ' '); };
+  const sty = el => el.getAttributeNS(NS.text, 'style-name') || '';
+  // comments (office:annotation): pulled out of the text; their passage is marked with private-use tokens
+  // (id opens, id closes) that survive the paste cleaner and become comment anchors after it
+  const notes = [], byName = {}, ended = new Set(), DC = 'http://purl.org/dc/elements/1.1/', LOEXT = 'urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0';
+  [...d.getElementsByTagNameNS(NS.office, 'annotation-end')].forEach(e => ended.add(e.getAttributeNS(NS.office, 'name')));
+  const note = n => {
+    const name = n.getAttributeNS(NS.office, 'name') || '', parent = n.getAttributeNS(LOEXT, 'parent-name') || '';
+    let author = (n.getElementsByTagNameNS(DC, 'creator')[0]?.textContent || '').trim();
+    const at = Date.parse(n.getElementsByTagNameNS(DC, 'date')[0]?.textContent || '') || null;
+    let paras = [...n.getElementsByTagNameNS(NS.text, 'p')].map(p => p.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    // older LibreOffice / Google Docs exports write a reply as its own comment: Reply to Name (date): "quote" …
+    let reply = parent ? byName[parent] : null;
+    const rm = paras[0]?.match(/^Reply to (.+?) \([^)]*\):\s*"[^"]*"\s*(.*)$/s);
+    if (rm) { reply = reply || notes[notes.length - 1]; paras[0] = rm[2].trim(); paras = paras.filter(Boolean); }
+    // "Unknown Author" with the name typed alone on the first line ("Lautaro:") → use that name
+    if (!author || /^unknown author$/i.test(author)) {
+      const nm = paras.length > 1 && paras[0].match(/^([\p{L}][\p{L}'’.-]*(?: [\p{L}][\p{L}'’.-]*){0,2}):$/u);
+      if (nm) { author = nm[1]; paras.shift(); } else author = 'Unknown author';
+    }
+    const c = { name, author, at, body: paras.join('\n'), replies: [] };
+    if (reply) { reply.replies.push(c); return ''; }
+    const id = 'imp' + Math.random().toString(36).slice(2, 8); c.id = id; notes.push(c); if (name) byName[name] = c;
+    return name && ended.has(name) ? `${id}` : `${id}`;   // : no end mark, the comment covers its paragraph
+  };
+  const inl = el => [...el.childNodes].map(n => {
+    if (n.nodeType === 3) return esc(n.nodeValue);
+    if (n.nodeType !== 1) return '';
+    const ln = n.localName;
+    if (ln === 'annotation') return note(n);
+    if (ln === 'annotation-end') { const c = byName[n.getAttributeNS(NS.office, 'name')]; return c ? `${c.id}` : ''; }
+    if (ln === 'span') { const s = ST[sty(n)] || {}; let h = inl(n); if (s.i) h = `<i>${h}</i>`; if (s.b) h = `<b>${h}</b>`; return h; }
+    if (ln === 'a') { const u = n.getAttributeNS(NS.xlink, 'href') || ''; return /^https?:/.test(u) ? `<a href="${esc(u)}">${inl(n)}</a>` : inl(n); }
+    if (ln === 's') return ' '.repeat(+n.getAttributeNS(NS.text, 'c') || 1);
+    if (ln === 'tab') return ' ';
+    if (ln === 'line-break') return '<br>';
+    if (ln === 'frame') return n.getElementsByTagNameNS('urn:oasis:names:tc:opendocument:xmlns:drawing:1.0', 'image').length ? '<img>' : '';
+    if (ln === 'note' || ln === 'bookmark' || ln === 'bookmark-start' || ln === 'bookmark-end' || ln === 'soft-page-break') return '';
+    return inl(n);
+  }).join('');
+  const block = el => {
+    const ln = el.localName;
+    if (ln === 'h') { const lv = Math.min(3, Math.max(1, +el.getAttributeNS(NS.text, 'outline-level') || 1)); return `<h${lv}>${inl(el)}</h${lv}>`; }
+    if (ln === 'p') {
+      const b = base(sty(el)), h = inl(el); if (!h.replace(/\w+|\w+|[]/g, '').trim()) return '';
+      if (/^title$/i.test(b)) return `<h1>${h}</h1>`;
+      if (/^subtitle$/i.test(b)) return `<p>${h}</p>`;   // becomes the editor's own subtitle line
+      if (/quot/i.test(b)) return `<blockquote>${h}</blockquote>`;
+      return `<p>${h}</p>`;
+    }
+    if (ln === 'list') {
+      const items = [...el.children].filter(c => c.localName === 'list-item' || c.localName === 'list-header');
+      return `<ul>${items.map(it => `<li>${[...it.children].map(c => c.localName === 'list' ? block(c) : inl(c)).join(' ')}</li>`).join('')}</ul>`;
+    }
+    if (ln === 'section' || ln === 'table' || ln === 'table-row' || ln === 'table-cell' || ln === 'table-rows') return [...el.children].map(block).join('');
+    return '';
+  };
+  const body = d.getElementsByTagNameNS(NS.office, 'text')[0];
+  return { html: body ? [...body.children].map(block).join('') : '', notes };
+}
+// Word (.docx): comments live in word/comments.xml (replies are linked in commentsExtended.xml). Before mammoth
+// converts the file, each comment range in document.xml is swapped for the same anchor tokens .odt uses
+async function docxPrep(buf) {
+  const Z = await loadJSZip(), zip = await Z.loadAsync(buf), docF = zip.file('word/document.xml'), cmF = zip.file('word/comments.xml');
+  if (!docF) return { buf, notes: [] };
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main', W14 = 'http://schemas.microsoft.com/office/word/2010/wordml', W15 = 'http://schemas.microsoft.com/office/word/2012/wordml';
+  const cx = new DOMParser().parseFromString(cmF ? await cmF.async('string') : '<x/>', 'application/xml');
+  const parentOf = {};   // paraId of a reply's last paragraph → paraId of its parent's
+  const exF = zip.file('word/commentsExtended.xml');
+  if (exF) [...new DOMParser().parseFromString(await exF.async('string'), 'application/xml').getElementsByTagNameNS(W15, 'commentEx')]
+    .forEach(e => { const p = e.getAttributeNS(W15, 'paraIdParent'); if (p) parentOf[e.getAttributeNS(W15, 'paraId')] = p; });
+  const notes = [], byWid = {}, byPara = {}, isReply = new Set();
+  [...cx.getElementsByTagNameNS(W, 'comment')].forEach(n => {
+    const wid = n.getAttributeNS(W, 'id'), ps = [...n.getElementsByTagNameNS(W, 'p')];
+    let author = (n.getAttributeNS(W, 'author') || '').trim();
+    let paras = ps.map(p => [...p.getElementsByTagNameNS(W, 't')].map(t => t.textContent).join('').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    if (!author || /^(unknown author|author)$/i.test(author)) {
+      const nm = paras.length > 1 && paras[0].match(/^([\p{L}][\p{L}'’.-]*(?: [\p{L}][\p{L}'’.-]*){0,2}):$/u);
+      if (nm) { author = nm[1]; paras.shift(); } else author = 'Unknown author';
+    }
+    const c = { author, at: Date.parse(n.getAttributeNS(W, 'date') || '') || null, body: paras.join('\n'), replies: [] };
+    const pid = ps.length ? ps[ps.length - 1].getAttributeNS(W14, 'paraId') : '';
+    const parent = pid && parentOf[pid] ? byPara[parentOf[pid]] : null;
+    if (parent) { parent.replies.push(c); isReply.add(wid); }
+    else { c.id = 'imp' + Math.random().toString(36).slice(2, 8); notes.push(c); }
+    byWid[wid] = parent || c; if (pid) byPara[pid] = parent || c;
+  });
+  const run = s => `<w:r><w:t xml:space="preserve">${s}</w:t></w:r>`, ranged = new Set();
+  let xml = await docF.async('string');
+  xml = xml.replace(/<w:commentRangeStart\b[^>]*?w:id="(\d+)"[^>]*\/>/g, (m, wid) => { if (isReply.has(wid) || !byWid[wid]) return ''; ranged.add(wid); return run(`${byWid[wid].id}`); })
+    .replace(/<w:commentRangeEnd\b[^>]*?w:id="(\d+)"[^>]*\/>/g, (m, wid) => isReply.has(wid) || !byWid[wid] ? '' : run(`${byWid[wid].id}`))
+    // a comment with only a reference mark (no range) covers its paragraph, like .odt comments without an end
+    .replace(/<w:commentReference\b[^>]*?w:id="(\d+)"[^>]*\/>/g, (m, wid) => isReply.has(wid) || ranged.has(wid) || !byWid[wid] ? '' : `<w:t xml:space="preserve">${byWid[wid].id}</w:t>`);
+  xml = xml.replace(/(<w:pStyle w:val="Subtitle"\s*\/>[\s\S]*?<\/w:pPr>)/g, `$1${run('')}`);   // the subtitle line, as with .odt
+  zip.file('word/document.xml', xml);
+  return { buf: await zip.generateAsync({ type: 'arraybuffer' }), notes };
+}
+// after the paste cleaner: turn comment tokens into anchors (one per comment, inside one block), and the subtitle marker into p.sub
+function finishImportMarks(box, notes) {
+  box.querySelectorAll('p').forEach(p => { if (p.textContent.startsWith('')) { p.className = 'sub'; p.innerHTML = p.innerHTML.replace('', ''); } });
+  const placed = new Set();
+  box.querySelectorAll('p,h1,h2,h3,li,blockquote').forEach(b => {
+    if (!/[]/.test(b.innerHTML)) return;
+    let h = b.innerHTML;
+    // whole-paragraph comments (no end mark)
+    h = h.replace(/(\w+)/g, (m, id) => { placed.add(id); b.dataset.whole = (b.dataset.whole || '') + id + ' '; return ''; });
+    // ranged comments: an open with no close in this block runs to its end; a close with no open here is dropped
+    const opens = [...h.matchAll(/(\w+)/g)].map(m => m[1]);
+    opens.forEach(id => { if (!h.includes(`${id}`)) h += `${id}`; });
+    h = h.replace(/(\w+)/g, (m, id) => opens.includes(id) ? m : '');
+    h = h.replace(/(\w+)/g, (m, id) => { placed.add(id); return `<span class="cm" data-id="${id}">`; }).replace(/(\w+)/g, '</span>');
+    b.innerHTML = h;
+    (b.dataset.whole || '').trim().split(' ').filter(Boolean).forEach(id => { const s = document.createElement('span'); s.className = 'cm'; s.dataset.id = id; s.append(...b.childNodes); b.append(s); });
+    delete b.dataset.whole;
+  });
+  box.innerHTML = box.innerHTML.replace(/[-]/g, '');
+  box.querySelectorAll('span.cm').forEach(s => { if (!s.textContent.trim()) { s.replaceWith(...s.childNodes); } });
+  // comments become real ones: authors join PEOPLE, the anchored passage is the quote
+  const out = [], cols = ['#F0A27E', '#7DD3A8', '#E6D27C', '#7EB2F0', '#F08FB8', '#9FD0D8'];
+  const who = name => {
+    const key = 'imp:' + name.toLowerCase(); if (PEOPLE[key]) return key;
+    const known = Object.keys(PEOPLE).find(k => PEOPLE[k].name.toLowerCase() === name.toLowerCase()); if (known) return known;
+    PEOPLE[key] = { name, ini: name.trim()[0].toUpperCase(), color: cols[Object.keys(PEOPLE).length % cols.length] }; return key;
+  };
+  notes.forEach(c => {
+    const a = box.querySelector(`span.cm[data-id="${c.id}"]`); if (!a) return;
+    const when = ms => ms ? whenLabel(ms) : '';
+    out.push({ id: c.id, author: who(c.author), time: when(c.at), body: c.body, original: a.textContent.replace(/\s+/g, ' ').trim().slice(0, 120),
+      replies: c.replies.map(r => ({ author: who(r.author), time: when(r.at), body: r.body })) });
+  });
+  return out;
+}
+const IMPORT_EXT = ['md', 'markdown', 'txt', 'text', 'html', 'htm', 'docx', 'odt'];
+async function importFile(f) {
+  const ext = (f.name.split('.').pop() || '').toLowerCase();
+  if (!IMPORT_EXT.includes(ext)) { toast(`Can’t import “${f.name}”. Try Markdown, plain text, Word (.docx), OpenDocument (.odt) or a web page.`); return null; }
+  let raw = '', isHTML = false, notes = [];
+  try {
+    if (ext === 'docx') {
+      const lib = await loadMammoth(); let buf = await f.arrayBuffer();
+      try { ({ buf, notes } = await docxPrep(buf)); } catch { notes = []; }   // comments are a bonus; the text still imports without them
+      raw = (await lib.convertToHtml({ arrayBuffer: buf }, { styleMap: ["p[style-name='Title'] => h1:fresh", "p.Title => h1:fresh","p[style-name='Quote'] => blockquote:fresh", "p[style-name='Intense Quote'] => blockquote:fresh"] })).value; isHTML = true;
+    }
+    else if (ext === 'odt') { const Z = await loadJSZip(), zip = await Z.loadAsync(await f.arrayBuffer()), c = zip.file('content.xml'); if (!c) throw 0; ({ html: raw, notes } = odtToHTML(await c.async('string'))); isHTML = true; }
+    else if (ext === 'html' || ext === 'htm') { raw = await f.text(); isHTML = true; }
+    else { const t = await f.text(); raw = ext === 'txt' || ext === 'text' ? txtToHTML(t) : mdToHTML(t); }
+  } catch { toast(`Couldn’t read “${f.name}”`); return null; }
+  // the first top heading becomes the title; everything else goes through the paste cleaner
+  const doc0 = new DOMParser().parseFromString(raw, 'text/html').body;
+  const first = doc0.querySelector('h1'); let title = '';
+  if (first && first === doc0.firstElementChild) { if (SET.impTitle) title = first.textContent.trim(); first.remove(); }
+  if (SET.impComments === 'Leave out') notes = [];   // their anchors fall away in finishImportMarks
+  let { html, dropped } = cleanPaste(doc0.innerHTML), imported = [];
+  if (/[-]/.test(html)) {   // .odt comment anchors and subtitle marker
+    const box = document.createElement('div'); box.innerHTML = html; imported = finishImportMarks(box, notes);
+    box.querySelectorAll('p,h2,h3,li,blockquote').forEach(b => { if (!b.textContent.trim()) b.remove(); });
+    html = box.innerHTML;
+  }
+  if (!title) { title = f.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim(); title = title.charAt(0).toUpperCase() + title.slice(1); }
+  title = title || 'Imported file';
+  let name = title, n = 2; while (singleProjects().some(p => p.name === name) || TABS.cache[name]) name = `${title} (${n++})`;
+  const body = html || '<p class="tnew"></p>', full = `<div class="meta" contenteditable="false">Draft</div><h1>${esc(name)}</h1>${body}`;
+  const words = (cleanBox(body).textContent.match(/[\p{L}\p{N}’'-]+/gu) || []).length;
+  const color = ['#7EB2F0', '#7DD3A8', '#F0A27E', '#E6D27C', '#BFA3FF'][PROJECTS.length % 5];
+  PROJECTS.unshift({ name, color, edited: 'Just now', docs: [{ t: name, when: 'Just now', words }] });
+  TABS.cache[name] = { id: name, title: name, color, html: full };
+  comments.push(...imported);
+  return { name, dropped, notes: imported.length };
+}
+async function importFiles(files) {
+  files = [...files]; if (!files.length) return;
+  const done = []; let dropped = 0, notes = 0;
+  for (const f of files) { const r = await importFile(f); if (r) { done.push(r.name); dropped += r.dropped; notes += r.notes; } }
+  if (!done.length) return;
+  closeModal(); app.classList.remove('at-gallery'); gallery.hidden = true;
+  done.forEach(nm => openTab(nm)); setNav('home');
+  toast(`${done.length > 1 ? `Imported ${done.length} files` : `Imported “${done[0]}”`}${notes ? ` with ${notes} ${notes === 1 ? 'comment' : 'comments'}` : ''}${dropped ? ` · ${dropped} ${dropped === 1 ? 'image' : 'images'} left out` : ''}`);
+}
+function pickImport() {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; inp.accept = '.md,.markdown,.txt,.docx,.odt,.html,.htm';
+  inp.addEventListener('change', () => importFiles(inp.files)); inp.click();
+}
+// drop files on the gallery to import them: an overlay over the project area (not the sidebar), above everything
+const gdrop = document.createElement('div'); gdrop.className = 'gdrop'; gdrop.hidden = true;
+gdrop.innerHTML = `<div class="gdc">${icon('upload', 22)}<b>Drop to import</b><span>Markdown, plain text, Word, OpenDocument or a web page</span></div>`;
+document.body.append(gdrop);
+function showDrop(on) {
+  if (!on) { gdrop.hidden = true; return; }
+  const g = gallery.getBoundingClientRect(), s = gallery.querySelector('.gside')?.getBoundingClientRect(), l = s && s.width ? s.right : g.left;
+  Object.assign(gdrop.style, { left: l + 'px', top: g.top + 'px', width: (g.right - l) + 'px', height: g.height + 'px' }); gdrop.hidden = false;
+}
+let dropDepth = 0;
+const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
+gallery.addEventListener('dragenter', e => { if (!hasFiles(e)) return; dropDepth++; showDrop(true); });
+gallery.addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+gallery.addEventListener('dragleave', e => { if (hasFiles(e) && --dropDepth <= 0) { dropDepth = 0; showDrop(false); } });
+gallery.addEventListener('drop', e => { dropDepth = 0; showDrop(false); if (!e.dataTransfer?.files.length) return; e.preventDefault(); importFiles(e.dataTransfer.files); });
+window.addEventListener('dragend', () => { dropDepth = 0; showDrop(false); });
+
+/* ---------- writing sprints: a timer with an optional word target, logged in Stats ---------- */
+const SPR = { on: false, paused: false, dur: 0, target: 0, start: 0, banked: 0, w0: 0, words: 0, file: 'main', tick: null };
+const sprElapsed = () => SPR.banked + (SPR.on && !SPR.paused ? Date.now() - SPR.start : 0);
+function openSprint() {
+  if (SPR.on) { toast('A sprint is already running · click the timer in the footer to pause or end it'); return; }
+  closeFly();
+  const last = STATS.sprints[0];
+  modal.innerHTML = `<div class="scrim"><div class="dialog spr" role="dialog" aria-modal="true" aria-label="Writing sprint">
+    <h3>Writing sprint</h3>
+    <p class="dsub">Write without stopping until the time is up. Edits, comments and notes can wait.</p>
+    <div class="fld">How long<div class="segc sprdur" role="group">${[10, 15, 25, 45].map(m => `<button data-min="${m}" aria-pressed="${m === (parseInt(SET.sprMin) || 25)}">${m} min</button>`).join('')}</div></div>
+    <label class="fld">Word target <span class="opt">optional</span><input id="sprTarget" type="number" min="0" step="50" placeholder="None" value="${last?.target || ''}"></label>
+    <label class="chk sprfocus"><input type="checkbox" id="sprFocus"${SET.sprFocus ? ' checked' : ''}> Turn on focus mode</label>
+    ${SET.sprLock ? `<p class="sprlocknote">${icon('lock', 13)}The app stays in front until the sprint is paused or over. <button data-sprlockset>Change in Settings</button></p>` : ''}
+    <div class="dact"><button class="cancel" data-close>Cancel</button><button class="post" data-sprgo>Start sprint</button></div></div></div>`;
+  modal.querySelector('.sprdur').addEventListener('click', e => { const b = e.target.closest('[data-min]'); if (!b) return; modal.querySelectorAll('[data-min]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
+  modal.querySelector('[data-sprgo]').addEventListener('click', () => {
+    const min = +modal.querySelector('[data-min][aria-pressed="true"]').dataset.min, target = Math.max(0, Math.round(+$('#sprTarget').value || 0)), focus = $('#sprFocus').checked;
+    closeModal(); startSprint(min, target, focus);
+  });
+  modal.querySelector('[data-sprlockset]')?.addEventListener('click', () => { closeModal(); showSettings('goals'); });
+}
+function startSprint(min, target, focus) {
+  Object.assign(SPR, { on: true, paused: false, dur: min * 60000, target, start: Date.now(), banked: 0, file: curFileId(), w0: countWords(), words: 0, lock: !!SET.sprLock }); lockAsk = false;
+  clearInterval(SPR.tick); SPR.tick = setInterval(drawSprint, 1000); drawSprint();
+  if (!gallery.hidden) { app.classList.remove('at-gallery'); gallery.hidden = true; }
+  hideStats(); hideBib(); hideExport(); setNav('home'); render();
+  if (focus && !app.classList.contains('focus')) toggleFocus(true);
+  page.focus();
+}
+function drawSprint() {
+  const pill = $('#sprintPill'); if (!pill) return;
+  sprLockWindow();
+  pill.hidden = !SPR.on; $('#sprGo').hidden = SPR.on; if (!SPR.on) return;   // the timer takes the start button's place
+  if (curFileId() === SPR.file) SPR.words = Math.max(0, countWords() - SPR.w0);
+  const left = Math.max(0, SPR.dur - sprElapsed()), s = Math.ceil(left / 1000), C = 2 * Math.PI * 7;
+  pill.classList.toggle('paused', SPR.paused);
+  pill.innerHTML = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7" class="tr"/><circle cx="9" cy="9" r="7" class="fg" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - left / SPR.dur)}" transform="rotate(-90 9 9)"/></svg>
+    <span class="t">${SPR.paused ? 'Paused' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`}</span><span class="w">+${fmt(SPR.words)}${SPR.target ? ` / ${fmt(SPR.target)}` : ''}</span>${SPR.lock && !SPR.paused ? `<span class="lk">${icon('lock', 12)}</span>` : ''}`;
+  pill.title = SPR.paused ? 'Sprint paused · click to resume or end' : SPR.lock ? 'Writing sprint · the app stays in front · click to pause or end' : 'Writing sprint · click to pause or end';
+  if (!left) endSprint(true);
+}
+function pauseSprint() { if (SPR.paused) { SPR.paused = false; SPR.start = Date.now(); } else { SPR.banked = sprElapsed(); SPR.paused = true; } drawSprint(); }
+function endSprint(timeUp) {
+  if (!SPR.on) return;
+  if (curFileId() === SPR.file) SPR.words = Math.max(0, countWords() - SPR.w0);
+  const ms = Math.min(SPR.dur, sprElapsed()), min = Math.max(1, Math.round(ms / 60000)), words = SPR.words;
+  SPR.on = false; lockAsk = false; clearInterval(SPR.tick); drawSprint();
+  if (ms < 30000 && !words) { toast('Sprint cancelled'); return; }
+  const run = { at: Date.now(), min, planned: SPR.dur / 60000, words, target: SPR.target, file: fileNameOf(SPR.file) };
+  STATS.sprints.unshift(run);
+  if (app.classList.contains('focus')) toggleFocus(false);
+  const hit = run.target && words >= run.target, pace = Math.round(words / min);
+  modal.innerHTML = `<div class="scrim"><div class="dialog sprdone" role="dialog" aria-modal="true" aria-label="Sprint finished">
+    <div class="sprbig"><b>${fmt(words)}</b><span>words in ${min} min</span></div>
+    <h3>${timeUp ? (hit ? 'Target reached' : 'Time’s up') : 'Sprint ended'}</h3>
+    <p class="dsub">${pace} words a minute${run.target ? ` · target ${fmt(run.target)}${hit ? ', done' : `, ${fmt(run.target - words)} to go`}` : ''}. It’s saved in Stats.</p>
+    <div class="dact"><button class="cancel" data-close>Done</button><button class="post" data-sprmore>Another sprint</button></div></div></div>`;
+  modal.querySelector('[data-sprmore]').addEventListener('click', () => { closeModal(); startSprint(run.planned, run.target, true); });
+}
+$('#sprintPill').addEventListener('click', e => openCtx(e, { kind: 'sprint' }));
+$('#sprGo').addEventListener('click', () => openSprint());
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || !e.altKey || e.shiftKey || e.key.toLowerCase() !== 's' || !setv.hidden) return;
+  e.preventDefault();   // starts a sprint; during one, pauses or resumes it
+  if (!SPR.on) openSprint(); else { pauseSprint(); toast(SPR.paused ? 'Sprint paused · Ctrl Alt S to resume' : 'Sprint resumed'); }
+});
+// Sprint lock (Settings › Goals & stats): the window stays on top during a running sprint. The desktop app sets the
+// window always-on-top and takes focus back when another program tries to come forward; here, leaving the
+// window (Alt Tab, clicking elsewhere) shows the same dialog you'd get in the app
+let lockAsk = false, lockTop = false;
+// Desktop: always-on-top while a locked sprint runs (not while paused or over). Only calls the window when it changes.
+function sprLockWindow() {
+  const on = !!(SPR.on && !SPR.paused && SPR.lock);
+  if (on !== lockTop) { lockTop = on; window.DESKTOP?.setAlwaysOnTop(on); }
+}
+function sprintLockAsk() {
+  if (!SPR.on || SPR.paused || !SPR.lock) return;
+  window.DESKTOP?.focus();   // take focus back from the program that tried to come forward
+  if (lockAsk) return;
+  lockAsk = true; closeCtx?.(); closeMention?.();
+  const left = Math.max(0, SPR.dur - sprElapsed()), m = Math.floor(left / 60000), s = Math.ceil(left / 1000) % 60;
+  modal.innerHTML = `<div class="scrim"><div class="dialog sprlock" role="alertdialog" aria-modal="true" aria-label="Sprint lock is on">
+    <div class="lkico">${icon('lock', 18)}</div>
+    <h3>Sprint lock is on</h3>
+    <p class="dsub">The app stays in front until this sprint is over. ${left >= 60000 ? `${m} min` : `${s} s`} left, ${fmt(SPR.words)} ${SPR.words === 1 ? 'word' : 'words'} so far. To switch to another program, pause or end the sprint.</p>
+    <div class="dact"><button class="cancel" data-lk="keep">Keep writing</button><span class="sp"></span><button class="cancel" data-lk="pause">Pause sprint</button><button class="post" data-lk="end">End sprint</button></div></div></div>`;
+  const done = how => {
+    lockAsk = false; closeModal();
+    if (how === 'pause') { pauseSprint(); toast('Sprint paused · you can switch programs. Resume from the timer in the footer'); }
+    else if (how === 'end') endSprint(false);
+    else page.focus();
+  };
+  modal.querySelectorAll('[data-lk]').forEach(b => b.addEventListener('click', () => done(b.dataset.lk)));
+  modal.querySelector('.scrim').addEventListener('mousedown', e => { if (e.target === e.currentTarget) { e.stopPropagation(); done('keep'); } }, true);
+  modal.querySelector('[data-lk="keep"]').focus();
+  modal.querySelector('.dialog').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done('keep'); } });
+}
+window.addEventListener('blur', () => setTimeout(() => { if (!document.hasFocus()) sprintLockAsk(); }, 0));
+document.addEventListener('visibilitychange', () => { if (document.hidden) sprintLockAsk(); });
+
+/* --- reviewing a guest's offline changes (owner side) --- */
+// What a guest changed on their own copy while you were away comes to you first: nothing lands in the file until you
+// accept it, and a version is saved before the review starts, so all of it can be taken back from Version history.
+// Comments don't need review; they arrive straight away, marked "while you were away".
+var RV = null;
+const RV_WHO = 'ana';
+// Ana's edits to “The Case for Writing Slowly” (any whose text is no longer there is skipped)
+const RV_EDITS = [
+  { k: 'rep', find: 'almost always', to: 'usually' },
+  { k: 'add', after: 'a quiet record of how the essay changed along the way.', text: ' It should feel like a desk, not a dashboard.' },
+  { k: 'del', find: ' Those announce themselves.' },
+  { k: 'para', afterPara: 'There is a kind of generosity in this.', text: 'Most of the time the reader can’t name what was cut. They only notice that nothing is in the way.' },
+  { k: 'rep', find: 'Those are the places to slow down again.', to: 'That is where I slow down again.' }
+];
+const RV_NOTE = { id: 'off1', find: 'every paragraph is pulling in the same direction', body: 'Love this line. Could it close the section instead?' };
+function findText(phrase) {
+  const w = document.createTreeWalker(page, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest('[contenteditable="false"],ins.rv,del.rv') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  let t; while ((t = w.nextNode())) { const i = t.data.indexOf(phrase); if (i >= 0) { const r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + phrase.length); return r; } }
+  return null;
+}
+const rvClip = s => { s = s.trim(); return s.length > 42 ? s.slice(0, 40).trimEnd() + '…' : s; };
+const rvFound = () => RV_EDITS.filter(ed => findText(ed.find || ed.after || ed.afterPara)).length;
+function rvMark(tag, id, text) { const e = document.createElement(tag); e.className = 'rv'; e.dataset.rv = id; if (tag === 'del') e.contentEditable = 'false'; if (text != null) e.textContent = text; return e; }
+function rvApply() {   // put Ana's edits into the page as suggestions: green insertions, struck-out deletions
+  const items = [];
+  RV_EDITS.forEach(ed => {
+    const id = String(items.length + 1);
+    if (ed.k === 'rep' || ed.k === 'del') {
+      const r = findText(ed.find); if (!r) return;
+      const d = rvMark('del', id); r.surroundContents(d);
+      if (ed.k === 'rep') d.after(rvMark('ins', id, ed.to));
+      items.push({ id, label: ed.k === 'rep' ? `Changed “${rvClip(ed.find)}” to “${rvClip(ed.to)}”` : `Deleted “${rvClip(ed.find)}”` });
+    } else if (ed.k === 'add') {
+      const r = findText(ed.after); if (!r) return; r.collapse(false); r.insertNode(rvMark('ins', id, ed.text));
+      items.push({ id, label: `Added “${rvClip(ed.text)}”` });
+    } else {
+      const r = findText(ed.afterPara), p0 = r?.startContainer.parentElement.closest('p,blockquote,li'); if (!p0) return;
+      const p = document.createElement('p'); p.className = 'rvp'; p.dataset.rvp = id; p.append(rvMark('ins', id, ed.text)); p0.after(p);
+      items.push({ id, label: `Added a paragraph: “${rvClip(ed.text)}”` });
+    }
+  });
+  return items;
+}
+function rvAddNote() {   // her comment is already on the file
+  if (comments.some(c => c.id === RV_NOTE.id)) return;
+  const r = findText(RV_NOTE.find); if (!r) return;
+  const s = document.createElement('span'); s.className = 'cm'; s.dataset.id = RV_NOTE.id; r.surroundContents(s);
+  comments.push({ id: RV_NOTE.id, author: RV_WHO, time: 'Yesterday', body: RV_NOTE.body, replies: [], offline: true, original: RV_NOTE.find });
+  render();
+}
+function rvToEditor() {
+  if (!gallery.hidden) { app.classList.remove('at-gallery'); gallery.hidden = true; }
+  hideStats(); hideBib(); hideExport(); if (!setv.hidden) closeSettings(); setNav('home');
+  if (TABS.active !== 'main') openTab(mainName());
+}
+function showOfflineCard() {
+  if (ACCESS !== 'owner') { toast('This is the owner’s side · switch “Your access” to Owner first'); return; }
+  if (RV) { toast('You’re already reviewing Ana’s changes'); return; }
+  rvToEditor();
+  const n = rvFound(); if (!n) { toast('Ana’s offline edits no longer match this file’s text · Reset the prototype to see them'); return; }
+  rvAddNote();
+  const p = PEOPLE[RV_WHO], el = $('#rvcard'), note = comments.some(c => c.id === RV_NOTE.id && !c.resolved);
+  el.innerHTML = `<div class="jtop">
+      <span class="av jav" data-st="online" style="background:${p.color}">${p.ini}</span>
+      <div class="jtx"><b>${p.name} made ${n} ${n === 1 ? 'change' : 'changes'} while you were away</b><span>Yesterday, on her own copy</span></div>
+    </div>
+    <p class="rvtx">Nothing changes in the file until you accept it, and a version is saved first.${note ? ' Her comment is already on the file.' : ''}</p>
+    <div class="jact"><button class="cancel" data-rc="later">Later</button><button class="cancel" data-rc="all">Accept all</button><button class="post" data-rc="review">Review</button></div>`;
+  $('#rvPill').hidden = true;
+  el.hidden = false; el.style.animation = 'none'; el.offsetHeight; el.style.animation = '';
+  el.querySelector('[data-rc="review"]').focus({ preventScroll: true });
+}
+$('#rvcard').addEventListener('click', e => {
+  const b = e.target.closest('[data-rc]'); if (!b) return;
+  $('#rvcard').hidden = true;
+  if (b.dataset.rc === 'later') {   // waits in the footer until you're ready
+    const p = PEOPLE[RV_WHO], n = rvFound();
+    $('#rvPill').innerHTML = `<span class="a" style="background:${p.color}">${p.ini}</span>${n} ${n === 1 ? 'change' : 'changes'} to review`;
+    $('#rvPill').hidden = false;
+  } else startReview(b.dataset.rc === 'all');
+});
+$('#rvcard').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); $('#rvcard').querySelector('[data-rc="later"]').click(); } });
+$('#rvPill').addEventListener('click', () => showOfflineCard());
+function startReview(all) {
+  rvToEditor(); histFlush();
+  const before = page.innerHTML;
+  saveVersion(TABS.active, `Before ${PEOPLE[RV_WHO].name}’s changes`, before, true);
+  const items = rvApply();
+  if (!items.length) { toast('Nothing left to review'); return; }
+  RV = { items, cur: 0, res: {}, before };
+  histReset();   // the review's own Accept and Reject replace undo until it's done
+  app.classList.add('reviewing'); page.contentEditable = 'false'; selmenu.hidden = true;
+  if (all) { items.forEach(it => rvResolve(it.id, true, true)); rvFinish(true); return; }
+  drawRv(true);
+}
+function rvResolve(id, ok, quiet) {
+  page.querySelectorAll(`[data-rv="${id}"]`).forEach(e => { (e.tagName === 'INS') === ok ? e.replaceWith(...e.childNodes) : e.remove(); });
+  const p = page.querySelector(`p[data-rvp="${id}"]`);
+  if (p) { if (ok) { p.removeAttribute('class'); p.removeAttribute('data-rvp'); } else p.remove(); }
+  page.normalize();
+  RV.res[id] = ok;
+  if (!quiet) { rvStep(1); drawRv(true); onEdit(); }
+}
+const rvLeft = () => RV.items.filter(i => !(i.id in RV.res));
+function rvStep(d) {   // move to the next (or previous) change still waiting
+  const L = RV.items.length; if (!rvLeft().length) return;
+  let i = RV.cur; for (let k = 0; k < L; k++) { i = (i + (d || 1) + L) % L; if (!(RV.items[i].id in RV.res)) { RV.cur = i; return; } }
+}
+function drawRv(scroll) {
+  const bar = $('#rvbar'), p = PEOPLE[RV_WHO], left = rvLeft(), all = RV.items.length;
+  page.querySelectorAll('.rv.cur').forEach(e => e.classList.remove('cur'));
+  const av = `<span class="a" style="background:${p.color}">${p.ini}</span>`;
+  if (!left.length) {
+    const acc = Object.values(RV.res).filter(Boolean).length;
+    bar.innerHTML = `<div class="rvl">${av}<b>All ${all} changes reviewed</b><span class="rvs">${acc} accepted · ${all - acc} rejected</span><span class="sp"></span><button class="rvok" data-rb="done">${icon('accept', 14)}Done</button></div>`;
+  } else {
+    if (RV.items[RV.cur].id in RV.res) rvStep(1);
+    const cur = RV.items[RV.cur], some = Object.keys(RV.res).length, pos = RV.items.indexOf(cur) + 1;
+    bar.innerHTML = `<div class="rvl">${av}<b>${p.name}’s changes</b><span class="rvs" title="Made while you were away">${left.length} of ${all} left</span><span class="sp"></span>
+        <button class="fbtn" data-rb="rejall">Reject ${some ? 'the rest' : 'all'}</button><button class="fbtn" data-rb="accall">Accept ${some ? 'the rest' : 'all'}</button></div>
+      <div class="rvc"><button class="ib" data-rb="prev" aria-label="Previous change">${icon('chevup', 15)}</button><button class="ib" data-rb="next" aria-label="Next change">${icon('chevron', 15)}</button>
+        <span class="rvd" title="${esc(cur.label)}">${pos}. ${esc(cur.label)}</span>
+        <button class="rvno" data-rb="rej">${icon('x', 13)}Reject</button><button class="rvok" data-rb="acc">${icon('accept', 13)}Accept</button></div>`;
+    const els = page.querySelectorAll(`[data-rv="${cur.id}"]`); els.forEach(e => e.classList.add('cur'));
+    if (scroll && els[0]) els[0].scrollIntoView({ block: 'center', behavior: SET.motion ? 'smooth' : 'auto' });
+  }
+  bar.hidden = false;
+}
+$('#rvbar').addEventListener('click', e => {
+  const b = e.target.closest('[data-rb]'); if (!b || !RV) return;
+  const k = b.dataset.rb, cur = RV.items[RV.cur];
+  if (k === 'acc' || k === 'rej') rvResolve(cur.id, k === 'acc');
+  else if (k === 'prev' || k === 'next') { rvStep(k === 'prev' ? -1 : 1); drawRv(true); }
+  else if (k === 'accall' || k === 'rejall') { rvLeft().forEach(i => rvResolve(i.id, k === 'accall', true)); onEdit(); drawRv(); }
+  else if (k === 'done') rvFinish(false);
+});
+page.addEventListener('click', e => {   // click a suggestion in the text to jump to it
+  const m = RV && e.target.closest('[data-rv]'); if (!m) return;
+  const i = RV.items.findIndex(x => x.id === m.dataset.rv); if (i >= 0) { RV.cur = i; drawRv(); }
+});
+function rvFinish(all) {
+  const acc = Object.values(RV.res).filter(Boolean).length, rej = RV.items.length - acc, before = RV.before, who = PEOPLE[RV_WHO].name;
+  RV = null; app.classList.remove('reviewing'); $('#rvbar').hidden = true;
+  applyAccess(); histReset(); onEdit(); updateDocNav();
+  const back = () => { page.innerHTML = before; histReset(); render(); onEdit(); updateDocNav(); toast(`The file is back as it was before ${who}’s changes`); };
+  toast(all ? `Accepted all ${acc} of ${who}’s changes · the version from before is in History` : `Review done · ${acc} accepted, ${rej} rejected`, back);
+}
+const sprintMenu = () => `<div class="ctxh">Writing sprint</div>${mi('spause', SPR.paused ? 'reopen' : 'clock', SPR.paused ? 'Resume' : 'Pause')}${mi('send', 'check', 'End sprint now')}`;
+
+/* ---------- @mentions in comments ---------- */
+// Type @ in a comment to pick someone on this file; they're told (through Steam in the real app).
+function mentionables() {   // function declarations: comments render before this part of the script has run
+  const ps = Object.values(PEOPLE).filter(p => p.name !== 'You').map(p => ({ name: p.name, color: p.color, ini: p.ini }));
+  let share = []; try { share = SHARE; } catch {}
+  share.forEach(s => { if (s.p && s.p.name && !ps.some(x => x.name === s.p.name.split(' ')[0]) && s.p.name !== 'You') ps.push({ name: s.p.name.split(' ')[0], color: s.p.color, ini: s.p.ini }); });
+  return ps;
+}
+function mentionHTML(s) {
+  let h = esc(s);
+  mentionables().forEach(p => { h = h.replace(new RegExp(`(^|[\\s(])@${p.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g'), (m, pre) => `${pre}<span class="mention" style="--m:${p.color}">@${esc(p.name)}</span>`); });
+  return h;
+}
+const mpop = document.createElement('div'); mpop.className = 'menu mpop'; mpop.hidden = true; mpop.setAttribute('role', 'listbox'); document.body.append(mpop);
+let mstate = null;   // { ta, at, q, idx, list }
+function updateMention(ta) {
+  const pos = ta.selectionStart, before = ta.value.slice(0, pos), m = before.match(/(^|[\s(])@([\p{L}]*)$/u);
+  if (!m) { closeMention(); return; }
+  const q = m[2].toLowerCase(), list = mentionables().filter(p => p.name.toLowerCase().startsWith(q));
+  if (!list.length) { closeMention(); return; }
+  mstate = { ta, at: pos - m[2].length - 1, q, idx: Math.min(mstate?.idx || 0, list.length - 1), list };
+  mpop.innerHTML = `<div class="mlabel">On this file</div>${list.map((p, i) => `<button class="mi${i === mstate.idx ? ' on' : ''}" data-mi="${i}"><span class="mav" style="background:${p.color}">${esc(p.ini || p.name[0])}</span><span class="l">${esc(p.name)}</span></button>`).join('')}`;
+  const r = ta.getBoundingClientRect(); mpop.hidden = false;
+  mpop.style.left = Math.min(r.left, innerWidth - mpop.offsetWidth - 8) + 'px'; mpop.style.top = (r.bottom + 6) + 'px';
+}
+function closeMention() { mpop.hidden = true; mstate = null; }
+function pickMention(i) {
+  const st = mstate; if (!st) return; const p = st.list[i], ta = st.ta, end = ta.selectionStart;
+  ta.value = ta.value.slice(0, st.at) + '@' + p.name + ' ' + ta.value.slice(end);
+  const c = st.at + p.name.length + 2; ta.setSelectionRange(c, c); ta.focus(); closeMention();
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+}
+document.addEventListener('input', e => { if (e.target.id === 'ctext' || e.target.classList?.contains('cedit') || e.target.classList?.contains('rtext')) updateMention(e.target); });
+document.addEventListener('keydown', e => {
+  if (!mstate || e.target !== mstate.ta) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); mstate.idx = (mstate.idx + (e.key === 'ArrowDown' ? 1 : -1) + mstate.list.length) % mstate.list.length; updateMention(mstate.ta); }
+  else if ((e.key === 'Enter' && !e.ctrlKey && !e.metaKey) || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); pickMention(mstate.idx); }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMention(); }
+}, true);
+mpop.addEventListener('mousedown', e => { e.preventDefault(); const b = e.target.closest('[data-mi]'); if (b) pickMention(+b.dataset.mi); });
+document.addEventListener('mousedown', e => { if (mstate && !mpop.contains(e.target) && e.target !== mstate.ta) closeMention(); });
+document.addEventListener('scroll', () => { if (mstate) closeMention(); }, true);
+function notifyMentions(body) {
+  const who = mentionables().filter(p => new RegExp(`(^|[\\s(])@${p.name}\\b`).test(body)).map(p => p.name);
+  if (who.length) setTimeout(() => toast(`${who.length > 1 ? who.slice(0, -1).join(', ') + ' and ' + who.at(-1) : who[0]} will get a notification`), 60);
+}
+
+/* ---------- File settings: what this one file does differently from Settings ---------- */
+function openFileSettings() {
+  closeFly(); toggleFileMenu(false);
+  const id = fileKey(), f = FILESET[id] || {};
+  const sel = (k, list, def) => `<select class="sinp" data-fs="${k}"><option value="">Same as Settings · ${esc(def)}</option>${list.map(x => `<option${x === f[k] ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
+  modal.innerHTML = `<div class="scrim"><div class="dialog fset" role="dialog" aria-modal="true" aria-label="File settings">
+    <h3>File settings</h3>
+    <p class="dsub">Only for “${esc(docTitle())}”. Anything left on “Same as Settings” follows Settings.</p>
+    <div class="fsgrid">
+      <label>Word goal</label><span class="fsnum"><input class="sinp num" type="number" min="100" max="100000" step="100" data-fs="goal" value="${f.goal || ''}" placeholder="${SET.goal}"><span>words</span></span>
+      <label>Spelling language</label>${sel('lang', ['English (US)', 'English (UK)', 'Español', 'Français', 'Deutsch'], SET.lang || 'English (US)')}
+      <label>Citation style</label>${sel('style', ['Chicago author-date', 'Chicago notes', 'MLA', 'APA'], SET.style)}
+      <label>Export page size</label>${sel('size', Object.keys(EX_SIZES), SET.exSize || 'A4')}
+    </div>
+    <div class="dact"><button class="cancel" data-close>Cancel</button><button class="post" data-fssave>Save</button></div></div></div>`;
+  modal.querySelector('[data-fssave]').addEventListener('click', () => {
+    const v = k => modal.querySelector(`[data-fs="${k}"]`).value, g = Math.round(+v('goal'));
+    FILESET[id] = { goal: g >= 100 ? Math.min(100000, g) : undefined, lang: v('lang') || undefined, style: v('style') || undefined, size: v('size') || undefined };
+    closeModal(); applySettings(); updateWords(); if (!bib.hidden) { renderBibTable(); renderBibPane(); }
+    toast('File settings saved');
+  });
+}
+// Print: the Export preview's pages, as laid out (a paged format; EPUB, web and text files print as PDF)
+function printDoc() {
+  if (exv.hidden) showExport();
+  if (exFmt()[3] !== 'paged') { EX.fmt = 'pdf'; renderExport(); }
+  const [w, h] = EX_SIZES[EX.size] || EX_SIZES.A4;
+  let st = $('#printPage'); if (!st) { st = document.createElement('style'); st.id = 'printPage'; document.head.append(st); }
+  st.textContent = `@page{size:${w}px ${h}px;margin:0}`;
+  // print a copy of the pages straight under <body>, so nothing around them can clip or scale them
+  $('#printRoot')?.remove();
+  const root = document.createElement('div'), copy = $('#exPages').cloneNode(true);
+  root.id = 'printRoot'; copy.removeAttribute('id'); copy.style.zoom = 1; root.append(copy); document.body.append(root);
+  document.body.classList.add('printing');
+  const done = () => { document.body.classList.remove('printing'); root.remove(); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  setTimeout(() => { window.print(); setTimeout(done, 500); }, 60);
+}
+$('#exPrint').addEventListener('click', printDoc);
+
+/* ---------- shortcuts and prototype controls ---------- */
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 'm') { e.preventDefault(); openComposer(); }
+  if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 'r' && selected) { e.preventDefault(); const c = comments.find(x => x.id === selected); if (c && mayRemove(c)) { c.resolved = true; selected = null; render(); } }
+  if (e.key === 'Escape' && openMenu) { openMenu = null; render(); }
+});
+// The old comment-mark switch: v1 (snapshot), v2 (projects with files + dashboard), v3 (one file per project).
+// v3 keeps the v2 class and adds v3, so it inherits everything v2 added.
+function setVer(v) {
+  if (v !== 4) leaveTabs(); else initTabs();
+  document.body.classList.toggle('v2', v >= 2);
+  document.body.classList.toggle('v3', v >= 3);   // v4 builds on v3 (one file per project) and adds tabs
+  document.body.classList.toggle('v4', v === 4);
+  closeFly(); closeFind(); closeModal(); toggleFileMenu(false); hideDash(); hideBib(); hideStats();
+  if (v === 4) renderTabs();
+  const gq = $('#gq'), ph = 'Search projects and files';
+  gq.placeholder = ph; gq.setAttribute('aria-label', ph);
+  if (v === 1) { app.classList.remove('focus', 'at-gallery'); gallery.hidden = true; setNav('home'); render(); }
+  else { render(); showGallery(); }          // v2 and v3 open on the projects gallery
+}
+$('#reset').addEventListener('click', () => location.reload());
+// v1–v3 were retired on 2026-12-01; the tabbed version is the only one. The body classes stay so older rules keep resolving.
+const startVer = 4;
+
+window.addEventListener('resize', () => { layout(); drawSbarMarks(); });
+narrow.addEventListener('change', () => { layout(); drawSbarMarks(); });
+page.addEventListener('input', () => { clearTimeout(page._sbT); page._sbT = setTimeout(drawSbarMarks, 300); });
+updateWords();
+setVer(startVer);
+applySettings();   // the saved text zoom and reading settings apply from the first file, not only after switching tabs
+if (document.fonts) document.fonts.ready.then(() => { layout(); drawSbarMarks(); });

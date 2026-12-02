@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Writing Editor</title>
+<link rel="stylesheet" href="/src/styles/fonts.css">
+<link rel="stylesheet" href="/src/styles/app.css">
+<link rel="stylesheet" href="/src/styles/desktop.css">
+</head>
+<body>
+
+<div class="shell">
+  <div class="proto">
+    <b>Writing Editor</b><span class="chip">Prototype</span>
+    <span>One file per project, open as tabs. Active tab → file menu · drag to reorder · right-click for more · logo → gallery · Ctrl K commands · Ctrl , settings</span>
+    <div class="seg">
+      <span>Header</span>
+      <div class="seg-btns" role="group" aria-label="Header version">
+        <button data-hdr="inline" aria-pressed="false">Inline</button>
+        <button data-hdr="bar" aria-pressed="true">Strip</button>
+      </div>
+      <span>Invite</span>
+      <div class="seg-btns" role="group" aria-label="Invite version">
+        <button data-inv="email" aria-pressed="false">Email</button>
+        <button data-inv="steam" aria-pressed="true">Steam</button>
+      </div>
+      <span>Your access</span>
+      <div class="seg-btns" role="group" aria-label="Your access to this file">
+        <button data-acc="owner" aria-pressed="true">Owner</button>
+        <button data-acc="edit" aria-pressed="false">Edit</button>
+        <button data-acc="comment" aria-pressed="false">Comment</button>
+      </div>
+      <span>Connection</span>
+      <div class="seg-btns" role="group" aria-label="Connection">
+        <button data-net="on" aria-pressed="true">Online</button>
+        <button data-net="off" aria-pressed="false">Offline</button>
+      </div>
+      <span>Owner</span>
+      <div class="seg-btns" role="group" aria-label="The file owner, seen as a guest">
+        <button data-own="on" aria-pressed="true">Online</button>
+        <button data-own="away" aria-pressed="false">Away</button>
+      </div>
+      <span>Offline edits</span>
+      <div class="seg-btns" role="group" aria-label="Show a guest's offline edits">
+        <button data-offrev>Ana’s</button>
+      </div>
+      <span>Join request</span>
+      <div class="seg-btns" role="group" aria-label="Show a join request">
+        <button data-jr="friend">Friend</button>
+        <button data-jr="stranger">Not a friend</button>
+      </div>
+      <span>Theme</span>
+      <div class="seg-btns" role="group" aria-label="Theme">
+        <button data-theme-btn="Light" aria-pressed="false">Light</button>
+        <button data-theme-btn="Dark" aria-pressed="true">Dark</button>
+      </div>
+      <button class="ghost" id="reset">Reset</button>
+    </div>
+  </div>
+
+  <div class="app" id="app">
+    <nav class="rail" aria-label="Main">
+      <div class="rbrand"><div class="logo" id="logo" data-icon="feather" data-size="26"><span class="tip v2only"><span>All projects</span></span></div><span class="rname">Writing Editor</span></div>
+      <!-- software navigation -->
+      <div class="nav" role="group" aria-label="App">
+        <button class="nb v2only" data-icon="essays" data-nav="doc" aria-label="Document"><span class="tip"><span>Document</span></span></button>
+        <button class="nb" data-icon="sticky" data-nav="notes" aria-label="Notes"><span class="tip"><span>Notes</span></span></button>
+        <button class="nb v2only" data-icon="research" data-nav="bib" aria-label="Bibliography"><span class="tip"><span>Bibliography</span></span></button>
+        <button class="nb" data-icon="stats" data-nav="stats" aria-label="Stats"><span class="tip"><span>Stats</span></span></button>
+        <button class="nb v2only" data-icon="download" data-nav="export" aria-label="Export"><span class="tip"><span>Export</span></span></button>
+      </div>
+      <!-- current document navigation -->
+      <hr class="navsep">
+      <div class="rsec" aria-hidden="true">This file</div>
+      <div class="docnav" role="group" aria-label="This file">
+        <button class="nb" data-doc="outline" data-icon="outline" data-size="20" aria-label="Outline" aria-expanded="false"><span class="tip"><span>Outline</span></span></button>
+        <button class="nb" data-doc="comments" data-icon="message" data-size="20" aria-label="Comments" aria-pressed="true"><b class="badge" id="bdgComments"></b><span class="tip"><span>Comments</span></span></button>
+        <button class="nb" data-doc="bookmarks" data-icon="bookmark" data-size="20" aria-label="Bookmarks" aria-expanded="false"><b class="badge" id="bdgBookmarks"></b><span class="tip"><span>Bookmarks</span></span></button>
+        <button class="nb" data-doc="ideas" data-icon="lightbulb" data-size="20" aria-label="Linked ideas" aria-expanded="false"><b class="badge" id="bdgIdeas"></b><span class="tip"><span>Linked ideas</span></span></button>
+        <button class="nb v2only" data-doc="sources" data-icon="book" data-size="20" aria-label="Sources" aria-expanded="false"><b class="badge" id="bdgSources"></b><span class="tip"><span>Sources</span></span></button>
+        <button class="nb" data-doc="history" data-icon="history" data-size="20" aria-label="History" aria-expanded="false"><span class="tip"><span>History</span></span></button>
+      </div>
+      <div class="flex"></div>
+      <button class="nb rtog" id="railTog" data-icon="panel" data-size="20" aria-label="Expand sidebar" aria-expanded="false"><span class="tip"><span>Expand sidebar</span></span><kbd>Ctrl \</kbd></button>
+      <button class="nb" data-icon="settings" aria-label="Settings"><span class="tip"><span>Settings</span></span></button>
+    </nav>
+
+    <section class="editor" id="editor" aria-label="Editor">
+      <header class="ehead v2only">
+        <button class="crumb v3hide" id="crumbBtn" aria-haspopup="menu" aria-expanded="false"><span id="projName">Slow Craft</span><span data-icon="chevron" data-size="13"></span></button>
+        <!-- project menu: things that act on the project -->
+        <div class="menu filemenu" id="projMenu" role="menu" hidden>
+          <button class="mi" role="menuitem" data-file="new"><span data-icon="plus" data-size="14"></span><span class="l">New file</span><kbd>Ctrl N</kbd></button>
+          <button class="mi" role="menuitem" data-file="open"><span data-icon="folderopen" data-size="14"></span><span class="l">Open…</span><kbd>Ctrl O</kbd></button>
+          <div class="msep"></div>
+          <button class="mi" role="menuitem" data-file="gallery"><span data-icon="folder" data-size="14"></span><span class="l">All projects</span></button>
+        </div>
+        <span class="slash v3hide">/</span>
+        <div class="tabs v4only" id="tabs" role="tablist" aria-label="Open files"></div>
+        <button class="tlist v4only" id="tabList" aria-label="All open files" title="All open files" aria-haspopup="menu" aria-expanded="false" hidden></button>
+        <div class="menu" id="tlistm" role="menu" hidden></div>
+        <button class="tadd v4only" id="tabAdd" data-icon="plus" data-size="15" aria-label="Open another project" title="Open another project · Ctrl O"></button>
+        <div class="menu" id="tctx" role="menu" hidden></div>
+        <button class="dtitle v4hide" id="fileBtn" aria-haspopup="menu" aria-expanded="false"><span id="docTitle">The Case for Writing Slowly</span><span data-icon="chevron" data-size="14"></span></button>
+        <!-- file menu: things that act on this file only -->
+        <div class="menu filemenu" id="fileMenu" role="menu" hidden>
+          <button class="mi" role="menuitem" data-file="rename"><span data-icon="pencil" data-size="14"></span><span class="l">Rename</span></button>
+          <button class="mi" role="menuitem" data-file="duplicate"><span data-icon="copy" data-size="14"></span><span class="l">Duplicate</span></button>
+          <button class="mi" role="menuitem" data-file="saveas"><span data-icon="save" data-size="14"></span><span class="l">Save as…</span><kbd>Ctrl Shift S</kbd></button>
+          <button class="mi v3hide" role="menuitem" data-file="move"><span data-icon="folder" data-size="14"></span><span class="l">Move to project…</span></button>
+          <div class="msep"></div>
+          <button class="mi" role="menuitem" data-file="export"><span data-icon="download" data-size="14"></span><span class="l">Export…</span><kbd>Ctrl E</kbd></button>
+          <button class="mi" role="menuitem" data-file="print"><span data-icon="printer" data-size="14"></span><span class="l">Print</span><kbd>Ctrl P</kbd></button>
+          <div class="msep"></div>
+          <button class="mi" role="menuitem" data-file="sprint"><span data-icon="clock" data-size="14"></span><span class="l">Start a writing sprint…</span><kbd>Ctrl Alt S</kbd></button>
+          <div class="msep"></div>
+          <button class="mi" role="menuitem" data-file="history"><span data-icon="history" data-size="14"></span><span class="l">Version history</span></button>
+          <button class="mi" role="menuitem" data-file="savever"><span data-icon="plus" data-size="14"></span><span class="l">Save a version…</span></button>
+          <button class="mi" role="menuitem" data-file="compare"><span data-icon="columns" data-size="14"></span><span class="l">Compare…</span></button>
+          <button class="mi" role="menuitem" data-file="settings"><span data-icon="settings" data-size="14"></span><span class="l">File settings</span></button>
+          <div class="msep"></div>
+          <button class="mi danger" role="menuitem" data-file="trash"><span data-icon="trash" data-size="14"></span><span class="l">Move to trash</span></button>
+        </div>
+        <div class="eacts">
+          <button class="ib" data-edit="undo" data-icon="undo" data-size="16" aria-label="Undo" title="Undo · Ctrl Z"></button>
+          <button class="ib" data-edit="redo" data-icon="redo" data-size="16" aria-label="Redo" title="Redo · Ctrl Y"></button>
+          <span class="esep"></span>
+          <button class="ib" id="findBtn" data-icon="find" data-size="16" aria-label="Find and replace" title="Find and replace · Ctrl F"></button>
+          <button class="ib" id="focusBtn" data-icon="focus" data-size="16" aria-label="Focus mode" aria-pressed="false" title="Focus mode · Ctrl Shift F"></button>
+        </div>
+        <button class="cmdk" id="cmdkBtn"><span data-icon="search" data-size="14"></span>Search<kbd>Ctrl K</kbd></button>
+      </header>
+      <div class="doc" id="doc">
+        <article class="page" id="page" contenteditable="true" spellcheck="true" lang="en-US">
+          <div class="meta" contenteditable="false">Draft</div>
+          <h1>The Case for Writing Slowly</h1>
+          <p class="sub">Notes on patience, revision, and why the first sentence is rarely the right one.</p>
+          <p>Most of what I write begins as a mess. A sentence arrives half-formed, then another that contradicts it, and for a while the page looks less like an <span class="typo">arguement</span> than <span class="cm" data-id="c1">a pile of loose parts</span>. I used to treat this stage as a failure, something to rush past on the way to the real work. Now I think it is the real work.<span class="cite" contenteditable="false" data-src="s1" data-label="Lamott 1994"></span></p>
+          <p>Writing slowly is not the same as writing less. It means <b>giving each idea enough room to show its weaknesses</b> before it hardens into a paragraph. <span class="cm" data-id="c2">A fast draft tends to commit early</span>; it picks a direction and defends it. <span class="il" data-id="l1">A slow draft is willing to wander</span>, to circle back, to notice that the second point was actually the first.</p>
+          <h2>Revision as thinking</h2>
+          <p>The essays I admire most feel inevitable, as if they could not have been written any other way. That feeling is almost always built in revision. Somewhere behind the clean final version is a writer who <span class="cm" data-id="c3">cut a favorite line because it no longer belonged</span>.</p>
+          <blockquote><span class="cm" data-id="c4">A draft is a question you ask yourself out loud.</span></blockquote>
+          <p>So this editor is built around that idea: fewer distractions, more room to rearrange, and a quiet record of how the essay changed along the way.</p>
+          <h3><span class="cm" data-id="c5">Cutting what you love</span></h3>
+          <p>The hardest edits are rarely the clumsy sentences. Those announce themselves. The hard ones are the lines I am proud of, the ones that sound good but quietly pull the essay somewhere it does not need to go.</p>
+          <p><span class="il" data-id="l2">I keep a file for them now.</span> Nothing is deleted, only moved. Knowing the line still exists somewhere makes it much easier to let it leave the page, and more often than not, I never go back for it.</p>
+          <p>There is a kind of generosity in this. The reader never sees the cuts, but they feel them as clarity, as the sense that every paragraph is pulling in the same direction.</p>
+          <p><i class="bm-a" contenteditable="false"></i>The rest of the work is listening. <span class="il" data-id="l3">Reading a draft aloud</span>, I can hear where the rhythm stalls and where an idea has been stated twice in different clothes. Those are the places to slow down again.</p>
+        </article>
+        <section class="fnotes" id="fnotes" aria-label="Footnotes" hidden></section>
+        <div class="bm-layer" id="bmLayer"><div id="bmMarks"></div><button class="bm ghost" id="bmGhost" tabindex="-1"><span class="tip">Bookmark line</span></button></div>
+      </div>
+
+      <div class="trail-wrap" id="trailWrap" aria-hidden="true"><div class="trail" id="trail"></div></div>
+
+      <div class="findbar" id="findbar" role="search" hidden>
+        <div class="fline">
+          <button class="ib frt" id="frepT" data-icon="chevright" data-size="14" aria-label="Show replace" aria-expanded="false"></button>
+          <span class="fin"><input id="fq" placeholder="Find" aria-label="Find" autocomplete="off"><span class="fcount" id="fcount"></span></span>
+          <button class="ib" id="fprev" data-icon="chevup" data-size="15" aria-label="Previous match"></button>
+          <button class="ib" id="fnext" data-icon="chevron" data-size="15" aria-label="Next match"></button>
+          <button class="ib" id="fclose" data-icon="x" data-size="14" aria-label="Close find"></button>
+        </div>
+        <div class="fline" id="frep" hidden>
+          <span style="width:28px;flex:none"></span>
+          <input id="fr" placeholder="Replace" aria-label="Replace with" autocomplete="off">
+          <button class="fbtn" id="fone">Replace</button>
+          <button class="fbtn" id="fall">All</button>
+        </div>
+      </div>
+
+      <div class="rvbar" id="rvbar" role="toolbar" aria-label="Review changes" hidden></div>
+
+      <div class="sbar" id="sbar" aria-hidden="true"><div class="sb-track"></div><div id="sbMarks"></div><div class="sb-thumb" id="sbThumb"></div></div>
+
+      <div class="selmenu" id="selmenu" hidden>
+        <button class="cbtn" data-sel="comment"><span data-icon="message" data-size="15"></span>Comment</button>
+        <button class="cbtn" data-sel="idea"><span data-icon="sticky" data-size="15"></span>Link idea</button>
+        <button class="tb v2only" data-sel="cite" data-icon="book" data-size="18" aria-label="Cite a source" title="Cite"></button>
+        <span class="tsep" style="margin:0 4px"></span>
+        <button class="tb" data-sel="bold" data-icon="bold" data-size="18" aria-label="Bold"></button>
+        <button class="tb" data-sel="italic" data-icon="italic" data-size="18" aria-label="Italic"></button>
+        <button class="tb" data-sel="link" data-icon="link" data-size="18" aria-label="Link"></button>
+        <button class="tb" data-sel="highlight" data-icon="highlight" data-size="18" aria-label="Highlight"></button>
+      </div>
+
+      <div class="toolbar" id="toolbar" role="toolbar" aria-label="Formatting">
+        <button class="dd" id="blockLabel" aria-haspopup="menu" aria-expanded="false" title="Text style">Paragraph<span data-icon="chevron" data-size="14" style="color:var(--icon)"></span></button>
+        <span class="tsep"></span>
+        <button class="tb" data-cmd="bold" data-icon="bold" data-size="18" aria-label="Bold" title="Bold · Ctrl B"></button>
+        <button class="tb" data-cmd="italic" data-icon="italic" data-size="18" aria-label="Italic" title="Italic · Ctrl I"></button>
+        <button class="tb" data-cmd="underline" data-icon="underline" data-size="18" aria-label="Underline" title="Underline · Ctrl U"></button>
+        <button class="tb" data-cmd="strikeThrough" data-icon="strike" data-size="18" aria-label="Strikethrough" title="Strikethrough"></button>
+        <span class="tsep"></span>
+        <button class="tb" data-cmd="insertUnorderedList" data-icon="bullets" data-size="18" aria-label="Bulleted list" title="Bulleted list"></button>
+        <button class="tb" data-cmd="insertOrderedList" data-icon="numbered" data-size="18" aria-label="Numbered list" title="Numbered list"></button>
+        <span class="tsep"></span>
+        <button class="tb" data-cmd="createLink" data-icon="link" data-size="18" aria-label="Link" title="Link"></button>
+        <button class="tb" data-cmd="hiliteColor" data-icon="highlight" data-size="18" aria-label="Highlight" title="Highlight"></button>
+        <button class="tb" data-ins="clear" data-icon="clearfmt" data-size="18" aria-label="Clear formatting" title="Clear formatting"></button>
+        <span class="tsep"></span>
+        <button class="tb" data-ins="footnote" data-icon="footnote" data-size="18" aria-label="Footnote" title="Footnote · Ctrl Alt F"></button>
+        <button class="tb" data-ins="break" data-icon="asterisk" data-size="18" aria-label="Section break" title="Section break (* * *)"></button>
+      </div>
+      <div class="menu blockmenu" id="blockMenu" role="menu" hidden>
+        <button class="mi" role="menuitem" data-bk="p"><span class="l">Paragraph</span></button>
+        <button class="mi bk-h2" role="menuitem" data-bk="h2"><span class="l">Heading</span></button>
+        <button class="mi bk-h3" role="menuitem" data-bk="h3"><span class="l">Subheading</span></button>
+        <button class="mi bk-q" role="menuitem" data-bk="blockquote"><span class="l">Quote</span></button>
+      </div>
+
+      <footer class="foot">
+        <div class="savew">
+          <button class="save" id="save" aria-haspopup="dialog" aria-expanded="false" title="Sync status"><span id="saveIco" data-icon="saved" data-size="16"></span><span id="saveLabel">Saved</span><span class="ago" id="saveAgo">· 2 minutes ago</span></button>
+          <div class="menu syncpop" id="syncPop" role="dialog" aria-label="Sync status" hidden></div>
+        </div>
+        <div class="stats">
+          <button class="rvpill" id="rvPill" hidden title="Changes Ana made while you were away · click to review"></button>
+          <span class="accpill" id="accPill" hidden></span>
+          <button class="sprgo" id="sprGo" data-icon="clock" data-size="15" aria-label="Start a writing sprint" title="Start a writing sprint · Ctrl Alt S"></button>
+          <button class="sprint" id="sprintPill" hidden></button>
+          <span class="wc"><span id="words">0 words</span><span class="plus" id="session">+0</span></span>
+          <span class="goal v2only" title="Word goal · change it in File settings"><span class="gbar"><i id="gfill"></i></span><span id="goalOf">of 1,500</span></span>
+          <span class="vsep"></span>
+          <button class="zoomc" id="zoomChip" hidden title="Text size, only on your screen · click for 100% (Ctrl 0)">100%</button><span class="vsep" hidden></span>
+          <div class="lang">
+            <button id="langBtn" aria-haspopup="menu" aria-expanded="false"><span data-icon="spellcheck" data-size="16"></span><span id="langLabel">English (US)</span><span data-icon="chevron" data-size="14"></span></button>
+            <div class="menu langmenu" id="langMenu" role="menu" hidden>
+              <div class="mlabel">Autocorrect language</div>
+              <button class="mi" role="menuitem" data-lang="en-US"><span class="l">English (US)</span></button>
+              <button class="mi" role="menuitem" data-lang="en-GB"><span class="l">English (UK)</span></button>
+              <button class="mi" role="menuitem" data-lang="es"><span class="l">Español</span></button>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </section>
+
+    <aside class="comments" id="comments" aria-label="Comments">
+      <div class="chead">
+        <h2>Comments <span class="count" id="ccount">0</span></h2>
+      </div>
+      <div class="list" id="list"></div>
+      <!-- footer: who's on this file left, Invite right (comments start from a text selection, so no new-comment control here) -->
+      <div class="cfoot">
+        <button class="people" id="people" aria-label="People on this file" aria-haspopup="dialog"></button>
+        <button class="cinv" id="shareBtn" data-icon="userplus" data-size="14" aria-haspopup="dialog" aria-expanded="false">Invite</button>      </div>
+      <div class="sharepop" id="sharepop" role="dialog" aria-label="Share this file" hidden>
+        <div class="shh">Share this file <span>People you invite can comment. Change it for anyone below.</span></div>
+        <form class="shrow" id="shform"><input id="shmail" type="email" placeholder="Email address" aria-label="Email address" autocomplete="off"><button class="shgo" type="submit">Invite</button></form>
+        <div class="shlist" id="shlist"></div>
+        <button class="shlink" id="shCopy" data-icon="link" data-size="14">Copy link<span>Anyone with the link can comment</span></button>
+      </div>
+      <!-- Steam version: invite from the Steam friends list; a room code replaces the share link -->
+      <div class="sharepop steam" id="sharepopS" role="dialog" aria-label="Invite friends" hidden>
+        <div class="shh">Invite to this file <span>Friends you invite can comment. Change it for anyone below.</span></div>
+        <label class="shsearch" data-icon="search" data-size="14"><input id="sfq" placeholder="Search friends" aria-label="Search friends" autocomplete="off"></label>
+        <div class="sfl" id="sfl"></div>
+        <div class="shsub">On this file</div>
+        <div class="shlist" id="shlistS"></div>
+        <div class="rcode">
+          <div class="rl">Room code<span>Anyone with it can join</span></div>
+          <code id="rcode" class="masked"></code>
+          <button class="ib" id="rcShow" aria-label="Reveal room code" aria-pressed="false" title="Reveal"></button>
+          <button class="ib" id="rcCopy" data-icon="copy" data-size="14" aria-label="Copy room code" title="Copy"></button>
+          <button class="ib" id="rcNew" data-icon="reopen" data-size="14" aria-label="New room code" title="New code"></button>
+        </div>
+      </div>
+    </aside>
+
+    <section class="board" id="board" aria-label="Notes" hidden>
+      <div class="bhead">
+        <button class="back" id="boardBack" aria-label="Back to document" title="Back to document"><span data-icon="arrowleft" data-size="15"></span></button>
+        <h2>Notes <span class="count" id="ncount">0</span></h2>
+        <label class="bsearch"><span data-icon="search" data-size="14"></span><input id="nsearch" placeholder="Search notes" aria-label="Search notes"></label>
+      </div>
+      <div class="bgrid" id="bgrid"></div>
+      <button class="fab" id="newNote" aria-label="New note" title="New note"><span data-icon="plus" data-size="22"></span></button>
+      <div id="nopen"></div>
+    </section>
+
+    <!-- v2+: stats for the open file -->
+    <section class="statsv v2only" id="stats" aria-label="Stats" hidden>
+      <div class="bhead">
+        <button class="back" id="statsBack" aria-label="Back to document" title="Back to document"><span data-icon="arrowleft" data-size="15"></span></button>
+        <h2>Stats</h2>
+      </div>
+      <div class="stscroll"><div class="stwrap" id="stwrap"></div></div>
+    </section>
+
+    <!-- compare: two texts side by side (a saved version, or another file) with what changed; choices + list of changes on the right -->
+    <section class="exv cmv v2only" id="compare" aria-label="Compare" hidden>
+      <div class="bhead">
+        <button class="back" id="cmBack" aria-label="Back to document" title="Back to document"><span data-icon="arrowleft" data-size="15"></span></button>
+        <h2>Compare</h2>
+        <span class="exmeta" id="cmMeta"></span>
+      </div>
+      <div class="exbody">
+        <div class="expw">
+          <div class="expv" id="cmPv"><div class="cmsheet" id="cmSheet"></div></div>
+        </div>
+        <aside class="exopts" aria-label="Compare options">
+          <div class="exscroll" id="cmOpts"></div>
+          <div class="exfoot" id="cmFoot"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- v2+: export: a print-like preview on the left, one calm column of choices on the right -->
+    <section class="exv v2only" id="export" aria-label="Export" hidden>
+      <div class="bhead">
+        <button class="back" id="exBack" aria-label="Back to document" title="Back to document"><span data-icon="arrowleft" data-size="15"></span></button>
+        <h2>Export</h2>
+        <span class="exmeta" id="exMeta"></span>
+      </div>
+      <div class="exbody">
+        <div class="expw">
+          <div class="expv" id="exPv"><div class="expages" id="exPages"></div></div>
+          <div class="segc exzoom" role="group" aria-label="Preview zoom"><button data-exz="fit" aria-pressed="true">Fit</button><button data-exz="100" aria-pressed="false">100%</button></div>
+        </div>
+        <aside class="exopts" aria-label="Export options">
+          <div class="exscroll" id="exOpts"></div>
+          <div class="exfoot">
+            <label class="exname"><input id="exName" spellcheck="false" aria-label="File name"><span id="exExt">.pdf</span></label>
+            <div class="exgos"><button class="exgo ghost" id="exPrint" title="Print (Ctrl P)"><span data-icon="printer" data-size="15"></span>Print</button><button class="exgo" id="exGo"><span data-icon="download" data-size="15"></span>Export</button></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- settings: app-wide, opens over whatever is showing (editor or gallery); Back returns there -->
+    <!-- floating dialog over a scrim, like the command palette -->
+    <section class="setv float" id="settings" aria-label="Settings" hidden>
+      <div class="setcard" role="dialog" aria-label="Settings">
+        <div class="bhead">
+          <button class="back" id="setBack" aria-label="Back" title="Back · Esc"><span data-icon="arrowleft" data-size="15"></span></button>
+          <h2>Settings</h2>
+          <label class="bsearch"><span data-icon="search" data-size="14"></span><input id="setq" placeholder="Search settings" aria-label="Search settings"></label>
+          <button class="setx" id="setX" aria-label="Close settings" title="Close · Esc"><span data-icon="x" data-size="15"></span></button>
+        </div>
+        <div class="setbody">
+          <nav class="setnav" id="setnav" aria-label="Settings sections"></nav>
+          <div class="setscroll" id="setscroll"><div class="setwrap" id="setwrap"></div></div>
+        </div>
+        <div class="sfoot">Changes apply right away<span class="fl"> · Esc to close</span></div>
+      </div>
+    </section>
+
+    <!-- v2+: the bibliography, a database of sources; citing picks from here -->
+    <section class="bib v2only" id="bib" aria-label="Bibliography" hidden>
+      <div class="bmain">
+        <div class="bhead">
+          <button class="back" id="bibBack" aria-label="Back to document" title="Back to document"><span data-icon="arrowleft" data-size="15"></span></button>
+          <h2>Bibliography <span class="count" id="bcount">0</span></h2>
+          <label class="bsearch"><span data-icon="search" data-size="14"></span><input id="bq" placeholder="Search title, author, year" aria-label="Search the bibliography"></label>
+        </div>
+        <button class="fab" id="addSrc" aria-label="Add source" title="Add source"><span data-icon="plus" data-size="22"></span></button>
+        <div class="btable">
+          <div class="bth" id="bth"></div>
+          <div class="btb" id="btb" role="listbox" aria-label="Sources"></div>
+          <div class="bfoot"><span id="bstat"></span><span id="bstyle">Chicago author-date</span></div>
+        </div>
+      </div>
+      <!-- built like the comments aside: header, scrolling body, footer -->
+      <aside class="baside" id="baside" aria-label="Source details">
+        <div class="chead"><h2 id="shead">Source</h2></div>
+        <div id="sinfo"></div>
+        <div class="cfoot" id="stools"></div>
+      </aside>
+    </section>
+
+    <!-- v2: the open project's overview (files, progress, notes, activity) -->
+    <section class="dash v2only" id="dash" aria-label="Project overview" hidden><div class="dwrap" id="dwrap"></div></section>
+
+    <!-- v2: the start screen. Pick a project; the editor then works inside it. -->
+    <section class="gallery v2only" id="gallery" aria-label="Projects" hidden>
+      <aside class="gside">
+        <div class="gbrand"><span class="logo" data-icon="feather" data-size="26"></span><span class="gl">Writing Editor</span></div>
+        <button class="gnew" id="gNew" aria-label="New project"><span data-icon="plus" data-size="22"></span><span class="gl">New project</span><span class="tip"><span>New project</span></span></button>
+        <button class="gopen" id="gOpen" aria-label="Open…"><span data-icon="folderopen" data-size="22"></span><span class="gl">Open…</span><span class="tip"><span>Open…</span></span></button>
+        <button class="gjoin" id="gJoin" aria-label="Join with code"><span data-icon="join" data-size="22"></span><span class="gl">Join with code</span><span class="tip"><span>Join with code</span></span></button>
+        <nav class="gnav" aria-label="Gallery">
+          <button aria-current="page" aria-label="Recent"><span data-icon="history" data-size="22"></span><span class="gl">Recent</span><span class="tip"><span>Recent</span></span></button>
+          <button aria-label="All projects"><span data-icon="folder" data-size="22"></span><span class="gl">All projects</span><span class="tip"><span>All projects</span></span></button>
+          <button aria-label="Notes"><span data-icon="sticky" data-size="22"></span><span class="gl">Notes</span><span class="tip"><span>Notes</span></span></button>
+          <button aria-label="Trash"><span data-icon="trash" data-size="22"></span><span class="gl">Trash</span><span class="tip"><span>Trash</span></span></button>
+        </nav>
+        <div class="flex"></div>
+        <button class="gset gtog" id="gTog" aria-label="Collapse sidebar" aria-expanded="true"><span data-icon="panel" data-size="20"></span><span class="gl">Collapse sidebar</span><kbd>Ctrl \</kbd><span class="tip"><span>Collapse sidebar</span></span></button>
+        <button class="gset" aria-label="Settings"><span data-icon="settings" data-size="22"></span><span class="gl">Settings</span><span class="tip"><span>Settings</span></span></button>
+      </aside>
+      <div class="gmain">
+        <div class="ghead">
+          <h1>Projects</h1>
+          <label class="bsearch"><span data-icon="search" data-size="14"></span><input id="gq" placeholder="Search projects and files" aria-label="Search projects and files"></label>
+          <button class="sbtn gaddsec" id="gAddSec"><span data-icon="plus" data-size="13"></span>New section</button>
+          <button class="sbtn gaddsec gempty-btn" id="gEmpty" hidden><span data-icon="trash" data-size="13"></span>Empty Trash</button>
+        </div>
+        <div class="gsecs" id="ggrid"></div>
+        <div class="gsec v3hide">Recent files</div>
+        <div class="glist v3hide" id="glist"></div>
+      </div>
+      <div class="gselbar" id="gselbar" hidden>
+        <span id="gselN">0 selected</span>
+        <button data-gb="pin"><span data-icon="pin" data-size="14"></span><span class="pl">Pin</span></button>
+        <button data-gb="move"><span data-icon="folder" data-size="14"></span>Move to…</button>
+        <button data-gb="trash" class="danger"><span data-icon="trash" data-size="14"></span>Trash</button>
+        <span class="sep"></span>
+        <button data-gb="done">Done</button>
+      </div>
+      <div class="menu ctx" id="gctx" role="menu" hidden></div>
+    </section>
+
+    <div class="flyout" id="flyout" role="dialog" hidden></div>
+    <div class="focushint" id="focushint">Focus mode · <kbd>Esc</kbd> to exit</div>
+    <div class="menu ctx" id="ctx" role="menu" hidden></div>
+    <div class="wbar" id="wbar"><button class="cmdk" id="cmdkBar"><span data-icon="search" data-size="14"></span>Search<kbd>Ctrl K</kbd></button></div>
+    <div class="winctl" id="winctl" role="group" aria-label="Window">
+      <button class="wmin" data-win="min" aria-label="Minimize" title="Minimize"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5.5h10" stroke="currentColor"/></svg></button>
+      <button class="wmax" data-win="max" aria-label="Maximize" title="Maximize"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><rect x=".5" y=".5" width="9" height="9" rx="1" stroke="currentColor"/></svg></button>
+      <button class="wrestore" data-win="max" aria-label="Restore" title="Restore"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><rect x=".5" y="2.5" width="7" height="7" rx="1" stroke="currentColor"/><path d="M2.5 2.5v-1a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-1" stroke="currentColor"/></svg></button>
+      <button class="wclose" data-win="close" aria-label="Close" title="Close"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M.5.5l9 9M9.5.5l-9 9" stroke="currentColor"/></svg></button>
+    </div>
+    <div class="jreq" id="jreq" role="alertdialog" aria-label="Join request" hidden></div>
+    <div class="jreq rvcard" id="rvcard" role="alertdialog" aria-label="Changes made while you were away" hidden></div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <div id="modal"></div>
+  </div>
+</div>
+
+<script src="/legacy/desktop.js"></script>
+<script src="/legacy/app.js"></script>
+</body>
+</html>

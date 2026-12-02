@@ -12,13 +12,15 @@
     close: () => win && win.close(),
     startDrag: () => win && win.startDragging(),
     setAlwaysOnTop: on => win && win.setAlwaysOnTop(!!on),
+    // Full screen covers the taskbar; leaving it puts the window back exactly as it was (size, or maximized)
+    setFullscreen: async on => { if (win && (await win.isFullscreen()) !== !!on) await win.setFullscreen(!!on); },
     focus: () => win && win.setFocus()
   };
 
   // Keep the maximize / restore button in step with the real window (Win+Up, Aero snap, double-click…)
   const syncMax = async () => {
     if (!win) return;
-    const max = await win.isMaximized();
+    const max = (await win.isMaximized()) || (await win.isFullscreen());
     document.querySelector('.shell')?.classList.toggle('max', max);
   };
   if (win) { win.onResized(syncMax); window.addEventListener('DOMContentLoaded', syncMax); }

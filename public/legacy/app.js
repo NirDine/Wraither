@@ -1808,7 +1808,9 @@ $('#shCopy').addEventListener('click', () => {
 // Window controls. In the desktop app they drive the real window (desktop.js); in a plain browser, maximize
 // fills the page and minimize / close only say what they'd do.
 const D = window.DESKTOP?.native ? window.DESKTOP : null;
-const toggleMax = () => D ? D.toggleMaximize() : document.querySelector('.shell').classList.toggle('max');
+// In focus mode the window is full screen, so its restore button leaves focus mode instead
+const toggleMax = () => D && app.classList.contains('focus') ? toggleFocus(false)
+  : D ? D.toggleMaximize() : document.querySelector('.shell').classList.toggle('max');
 $('#winctl').addEventListener('click', e => {
   const b = e.target.closest('[data-win]'); if (!b) return;
   if (b.dataset.win === 'max') toggleMax();
@@ -3505,6 +3507,7 @@ document.querySelector('.eacts').addEventListener('click', e => {
 histReset();
 function toggleFocus(force) {
   const on = app.classList.toggle('focus', force);
+  window.DESKTOP?.setFullscreen(on);   // desktop: focus mode covers the whole screen, taskbar included
   $('#focusBtn').setAttribute('aria-pressed', String(on)); updateFocusDim();
   if (on) { closeFly(); const h = $('#focushint'); h.classList.add('on'); setTimeout(() => h.classList.remove('on'), 2200); }
   layout(); drawSbarMarks();

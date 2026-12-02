@@ -1497,6 +1497,16 @@ function drawSbarMarks() {
   updateDocNav();
   updateSbar();
 }
+// The marks are placed from the rail's height and the text's height, which are 0 while the editor is hidden (the app
+// opens on the gallery). Redraw whenever either really changes size, e.g. the first time a file is shown.
+{
+  let sbRaf = 0, sbLast = '';
+  new ResizeObserver(() => {
+    const k = sbar.clientHeight + 'x' + page.offsetHeight;
+    if (k === sbLast || !sbar.clientHeight) return;
+    sbLast = k; cancelAnimationFrame(sbRaf); sbRaf = requestAnimationFrame(drawSbarMarks);
+  }).observe(sbar);
+}
 function pokeSbar() { sbar.classList.add('active'); clearTimeout(sbTimer); sbTimer = setTimeout(() => { if (!drag) sbar.classList.remove('active'); }, 900); }
 sbThumb.addEventListener('pointerdown', e => {
   e.preventDefault(); e.stopPropagation();

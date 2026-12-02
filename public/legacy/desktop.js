@@ -23,6 +23,18 @@
   };
   if (win) { win.onResized(syncMax); window.addEventListener('DOMContentLoaded', syncMax); }
 
+  // Windows' own 1px window border takes the theme's hairline colour (--line) instead of the accent colour.
+  // Themes switch by class on <html> (Light) or inline tokens (Darker), so watch both.
+  if (T) {
+    let last = '';
+    const paint = () => {
+      const c = getComputedStyle(document.documentElement).getPropertyValue('--line').trim();
+      if (c && c !== last) { last = c; T.core.invoke('set_border_color', { hex: c }).catch(() => {}); }
+    };
+    new MutationObserver(paint).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
+    window.addEventListener('DOMContentLoaded', paint);
+  }
+
   // Ctrl Shift D shows the prototype's demo switches
   window.addEventListener('keydown', e => {
     if (e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyD') { e.preventDefault(); document.body.classList.toggle('dev'); }

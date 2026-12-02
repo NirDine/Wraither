@@ -2,6 +2,9 @@
    In the browser prototype the app sat in a rounded frame under a demo bar; here it is the whole window. */
 :root{--serif:'Literata Variable','Literata',Georgia,'Times New Roman',serif}
 
+/* The artifact host reset the page margin for the prototype; here nothing does. The app scrolls inside its own panels, never the window. */
+html,body{margin:0;overflow:hidden}
+
 .shell,.shell.max{padding:0;gap:0}
 .shell .app,.shell.max .app{border:0;border-radius:0}
 

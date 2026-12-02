@@ -4274,6 +4274,7 @@ async function importFiles(files) {
   for (const f of files) { const r = await importFile(f); if (r) { done.push(r.name); dropped += r.dropped; notes += r.notes; } }
   if (!done.length) return;
   closeModal(); app.classList.remove('at-gallery'); gallery.hidden = true;
+  hideStats(); hideBib(); hideExport();   // a drop can come from any screen; the new file opens in the editor
   done.forEach(nm => openTab(nm)); setNav('home');
   toast(`${done.length > 1 ? `Imported ${done.length} files` : `Imported “${done[0]}”`}${notes ? ` with ${notes} ${notes === 1 ? 'comment' : 'comments'}` : ''}${dropped ? ` · ${dropped} ${dropped === 1 ? 'image' : 'images'} left out` : ''}`);
 }
@@ -4281,21 +4282,29 @@ function pickImport() {
   const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; inp.accept = '.md,.markdown,.txt,.docx,.odt,.html,.htm';
   inp.addEventListener('change', () => importFiles(inp.files)); inp.click();
 }
-// drop files on the gallery to import them: an overlay over the project area (not the sidebar), above everything
+// drop files anywhere in the window to import them: an overlay over the content area (never the sidebar), above everything.
+// Each dropped file becomes its own project and opens in a tab, from any screen (gallery, editor, Notes, Stats…).
 const gdrop = document.createElement('div'); gdrop.className = 'gdrop'; gdrop.hidden = true;
 gdrop.innerHTML = `<div class="gdc">${icon('upload', 22)}<b>Drop to import</b><span>Markdown, plain text, Word, OpenDocument or a web page</span></div>`;
 document.body.append(gdrop);
 function showDrop(on) {
   if (!on) { gdrop.hidden = true; return; }
-  const g = gallery.getBoundingClientRect(), s = gallery.querySelector('.gside')?.getBoundingClientRect(), l = s && s.width ? s.right : g.left;
-  Object.assign(gdrop.style, { left: l + 'px', top: g.top + 'px', width: (g.right - l) + 'px', height: g.height + 'px' }); gdrop.hidden = false;
+  const a = app.getBoundingClientRect();
+  const side = !gallery.hidden ? gallery.querySelector('.gside') : app.querySelector('.rail');
+  const s = side?.getBoundingClientRect(), l = s && s.width ? s.right : a.left;
+  Object.assign(gdrop.style, { left: l + 'px', top: a.top + 'px', width: (a.right - l) + 'px', height: a.height + 'px' }); gdrop.hidden = false;
 }
 let dropDepth = 0;
 const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
-gallery.addEventListener('dragenter', e => { if (!hasFiles(e)) return; dropDepth++; showDrop(true); });
-gallery.addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
-gallery.addEventListener('dragleave', e => { if (hasFiles(e) && --dropDepth <= 0) { dropDepth = 0; showDrop(false); } });
-gallery.addEventListener('drop', e => { dropDepth = 0; showDrop(false); if (!e.dataTransfer?.files.length) return; e.preventDefault(); importFiles(e.dataTransfer.files); });
+window.addEventListener('dragenter', e => { if (!hasFiles(e)) return; dropDepth++; showDrop(true); });
+window.addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+window.addEventListener('dragleave', e => { if (hasFiles(e) && --dropDepth <= 0) { dropDepth = 0; showDrop(false); } });
+window.addEventListener('drop', e => {
+  dropDepth = 0; showDrop(false);
+  if (!hasFiles(e)) return;
+  e.preventDefault(); e.stopPropagation();   // never let a file land inside the text as a link or open in the window
+  if (e.dataTransfer.files.length) importFiles(e.dataTransfer.files);
+}, true);
 window.addEventListener('dragend', () => { dropDepth = 0; showDrop(false); });
 
 /* ---------- writing sprints: a timer with an optional word target, logged in Stats ---------- */

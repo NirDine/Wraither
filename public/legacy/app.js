@@ -98,7 +98,7 @@ document.querySelectorAll('[data-icon]').forEach(el => el.insertAdjacentHTML('af
 
 const $ = s => document.querySelector(s);
 const doc = $('#doc'), page = $('#page'), editor = $('#editor'), list = $('#list');
-if (BOOT && BOOT.files && BOOT.files.main != null) page.innerHTML = BOOT.files.main;   // the saved text of the first file
+// (the saved text of the first file is already in the page: desktop.js mounts the editor with it)
 const esc = s => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 const narrow = window.matchMedia('(max-width:1100px)');
 
@@ -192,8 +192,13 @@ function ensureMarkers(span) {
 }
 function unwrap(span) { span.querySelectorAll('.mk').forEach(m => m.remove()); span.replaceWith(...span.childNodes); }
 // Deleting a note unwraps its idea links in the text; this keeps what's needed to wrap them back on Undo
-function unwrapKeep(span) { if (!span) return null; const all = [...span.childNodes]; unwrap(span); return { span, all }; }
+function unwrapKeep(span) {
+  if (!span) return null;
+  if (window.ED) { const k = ED.keepSpan(span); unwrap(span); return k; }   // desktop: the editor redraws the text, so keep where it was instead
+  const all = [...span.childNodes]; unwrap(span); return { span, all };
+}
 function rewrap(r) {
+  if (r && r.ed) return ED.rewrapSpan(r);
   const kids = r && r.all.filter(x => !(x.nodeType === 1 && x.classList.contains('mk')));
   if (!kids || !kids.length || !kids.every(x => x.isConnected && x.parentNode === kids[0].parentNode)) return false;   // the text was edited since
   kids[0].before(r.span); r.span.append(...r.all); return true;
@@ -322,7 +327,9 @@ function pickerBlock() {
       <div class="cact"><span class="hint">↑ ↓ to choose · Enter to link</span><span class="btns"><button class="cancel" data-act="cancel">Cancel</button></span></div>
     </div></div>`;
 }
-function render() {
+// The look of comment and idea-link spans in the text (corner marks, colour, selected, pending). Desktop: the editor
+// calls this after it redraws part of the page (window.ED_redraw), since a redrawn span comes back plain.
+function decorateAnchors() {
   comments.forEach(c => {
     const a = anchorOf(c.id); if (!a) return;
     ensureMarkers(a);
@@ -335,6 +342,11 @@ function render() {
     a.style.setProperty('--n', noteColor(n));
     a.classList.toggle('sel', selected === l.id);
   });
+  [composer, picker].forEach(p => { const a = p && anchorOf(p.id); if (a) a.classList.add('pending'); });
+}
+window.ED_redraw = () => { decorateAnchors(); if (typeof drawFootnotes === 'function') drawFootnotes(); };
+function render() {
+  decorateAnchors();
   const order = [...comments, ...links].filter(c => anchorOf(c.id)).sort((x, y) => anchorOf(x.id).compareDocumentPosition(anchorOf(y.id)) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
   let html = order.map(x => x.note ? linkBlock(x) : threadBlock(x)).join('');
   if (composer) html += composerBlock();
@@ -568,6 +580,13 @@ document.addEventListener('pointermove', e => {
   if (!cmpPt(a, first) && !cmpPt(b, last)) return;                 // nothing changed
   const r = document.createRange(); r.setStart(...a); r.setEnd(...b);
   if (!r.toString().trim() || r.cloneContents().querySelector(`.cm:not([data-id="${id}"])`)) return;
+  if (window.ED) {   // desktop: the editor moves the comment's range; the span comes back redrawn
+    ED.setSpanRange(span, a, b);
+    const ns = anchorOf(id); if (!ns) return;
+    mkDrag.span = ns; mkDrag.block = ns.closest(BLOCK);
+    ns.querySelector(`:scope > .mk.${isStart ? 's' : 'e'}`)?.classList.add('drag');
+    layout(); return;
+  }
   // rewrap: keep the marker elements, rebuild the span around the new range
   const s = span.querySelector(':scope > .mk.s'), en = span.querySelector(':scope > .mk.e');
   s.remove(); en.remove();
@@ -851,6 +870,7 @@ const replaceBefore = (r, len, text) => {   // swap the len characters before th
   document.execCommand('insertText', false, text);
 };
 page.addEventListener('beforeinput', e => {
+  if (window.ED) return;   // desktop: the editor's own input rules do all of this (src/editor/index.js, "smart typing")
   const r = caretRange(); if (!r) return;
   const tn = r.startContainer.nodeType === 3 ? r.startContainer : null, before = tn ? tn.data.slice(0, r.startOffset) : '';
   const blk = topBlock(r.startContainer);
@@ -942,7 +962,7 @@ function updateToolbarState() {
 }
 
 /* ---------- footer: words, session, save state ---------- */
-const countWords = () => (page.innerText.replace(/^\s*Draft( · Essay)?/i, '').match(/\S+/g) || []).length;
+const countWords = () => window.ED ? (ED.text().match(/\S+/g) || []).length : (page.innerText.replace(/^\s*Draft( · Essay)?/i, '').match(/\S+/g) || []).length;
 const SAMPLE_SESSION = 187; // pretend this session already added 187 words
 let GOAL = 1500;            // default word goal; Settings → Goals changes it
 let baseline = countWords() - SAMPLE_SESSION;   // per file: v4 swaps it when switching tabs
@@ -1351,9 +1371,10 @@ function sectionOf(h) {
 }
 function moveSection(h, beforeEl) {   // beforeEl null = to the end
   if (!h || h.parentNode !== page) return false;
-  const nodes = sectionOf(h); if (beforeEl && nodes.includes(beforeEl)) return false;
+  let nodes = sectionOf(h); if (beforeEl && nodes.includes(beforeEl)) return false;
   const back = nodes[nodes.length - 1].nextElementSibling;
-  const place = (ref) => nodes.forEach(n => ref ? page.insertBefore(n, ref) : page.append(n));
+  // desktop: the editor moves the blocks (as one edit) and hands back their new elements
+  const place = (ref) => { if (window.ED) nodes = ED.moveBlocks(nodes, ref) || nodes; else nodes.forEach(n => ref ? page.insertBefore(n, ref) : page.append(n)); };
   place(beforeEl);
   render(); updateDocNav(); onEdit(); if (flyKind === 'outline') fillFlyout();
   toast(`Moved “${h.textContent.trim().slice(0, 40)}”`, () => { place(back && back.isConnected ? back : null); render(); updateDocNav(); onEdit(); if (flyKind === 'outline') fillFlyout(); });
@@ -4003,13 +4024,13 @@ function restoreVersion(v) {
 // Bring back one paragraph from the older side into the live text (Undo puts it back as it was)
 function bringBack(ri) {
   const r = CM.rows[ri], a = CM.A[r.ai]; if (!r || !a) return;
-  const clone = a.el.cloneNode(true);
-  let undo;
-  if (r.k === 'chg') { const old = CM.B[r.bi].el; old.replaceWith(clone); undo = () => clone.replaceWith(old); }
+  const clone = a.el.cloneNode(true), snap = page.innerHTML;
+  // Undo goes back to the text as it was (the editor redraws the blocks, so the elements themselves don't last)
+  const undo = () => { page.innerHTML = snap; render(); };
+  if (r.k === 'chg') CM.B[r.bi].el.replaceWith(clone);
   else {
     let prev = null; for (let k = ri - 1; k >= 0; k--) if (CM.rows[k].bi > -1) { prev = CM.B[CM.rows[k].bi].el; break; }
     if (prev) prev.after(clone); else { const first = liveEls()[0]; first ? first.before(clone) : page.append(clone); }
-    undo = () => clone.remove();
   }
   const done = () => { page.dispatchEvent(new Event('input', { bubbles: true })); updateWords(); updateDocNav(); if (!cmv.hidden) renderCompare(); };
   done();

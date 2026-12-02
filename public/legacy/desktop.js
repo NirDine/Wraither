@@ -79,6 +79,10 @@
       try { window.BOOT = await readFolder(); }
       catch (e) { console.error('projects folder unreadable', e); window.BOOT = null; window.BOOT_ERROR = String(e); }
     }
+    // the editor (a module, loaded from index.html) takes over the page before app.js reads it
+    if (!window.ED) await new Promise(ok => window.addEventListener('ed-ready', ok, { once: true }));
+    const page = document.getElementById('page');
+    window.ED.mount(page, window.BOOT && window.BOOT.files && window.BOOT.files.main != null ? window.BOOT.files.main : undefined);
     await load('/legacy/app.js');
     await load('/legacy/persist.js');
     if (window.BOOT_ERROR) toast('Couldn’t read the projects folder. Started with the sample files; nothing was overwritten.');

@@ -678,6 +678,10 @@ body.v2 .sbar{top:64px}
 .findbar .ib{width:28px;height:28px}
 .frt svg{transition:transform .15s}
 .frt[aria-expanded="true"] svg{transform:rotate(90deg)}
+/* link box: opens under the text being linked; the text stays marked while the field has the focus */
+.linkbox{position:absolute;z-index:8;width:340px;padding:7px;background:var(--raised);border:1px solid var(--border);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+.linkbox .lbok{color:var(--brand-text);border-color:color-mix(in srgb,var(--brand-text) 35%,var(--border))}
+::highlight(linksel){background-color:var(--brand-wash)}
 ::highlight(find){background-color:rgba(242,182,97,.22)}
 ::highlight(find-cur){background-color:rgba(242,182,97,.6);color:#fff}
 

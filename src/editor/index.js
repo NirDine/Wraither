@@ -98,6 +98,8 @@ const nodeViews = Object.fromEntries(['paragraph', 'heading', 'blockquote', 'bul
 // marks: the comment / idea spans get classes, colours and corner marks painted on by the app
 function makeMarkView(mark) {
   const { dom, contentDOM } = DOMSerializer.renderSpec(document, mark.type.spec.toDOM(mark, true));
+  // only on screen, never in the file: where the link goes
+  if (mark.type === M.link) dom.title = `${mark.attrs.href.replace(/^mailto:/, '')}  ·  Ctrl+click to open`;
   return { dom, contentDOM: contentDOM || dom, ignoreMutation: m => m.type === 'attributes' || onlyUI(m) };
 }
 const markViews = { cm: makeMarkView, il: makeMarkView, typo: makeMarkView, hl: makeMarkView, link: makeMarkView };
@@ -423,8 +425,50 @@ function setSpanRange(span, a, b) {
   return true;
 }
 
+// Links: what the link box works on. With the caret (or a selection start) inside a link, that whole link;
+// otherwise the selection (empty when there's only a caret: the address goes in as linked text).
+function linkInfo() {
+  if (!view) return null;
+  syncSelection();
+  const { from, to, $from } = view.state.selection;
+  const at = $from.parentOffset < $from.parent.content.size ? $from : view.state.doc.resolve(Math.max(from - 1, $from.start()));
+  const mark = M.link.isInSet((at.nodeAfter || $from.nodeBefore || { marks: [] }).marks);
+  if (mark) {
+    // the run of text around the caret carrying this same link
+    const base = $from.start(), here = at.parentOffset, runs = [];
+    let pos = 0;
+    $from.parent.forEach(ch => {
+      const end = pos + ch.nodeSize, last = runs[runs.length - 1];
+      if (mark.isInSet(ch.marks)) { if (last && last.e === pos) last.e = end; else runs.push({ s: pos, e: end }); }
+      pos = end;
+    });
+    const run = runs.find(r => here >= r.s && here < r.e);
+    if (run) return { from: base + run.s, to: base + run.e, href: mark.attrs.href };
+  }
+  return { from, to, href: '' };
+}
+// href empty: remove the link. A range with no text (just a caret): insert the address as linked text.
+function setLink(r, href) {
+  if (!view || !r) return;
+  const tr = view.state.tr;
+  let to = r.to;
+  if (r.from === r.to) {
+    if (!href) return r;
+    // the address as people read it: no https://, no mailto:, no trailing slash
+    const label = href.replace(/^(https?:\/\/|mailto:)/i, '').replace(/\/$/, '') || href;
+    tr.insert(r.from, schema.text(label, [M.link.create({ href })]));
+    to = r.from + label.length;
+  } else {
+    tr.removeMark(r.from, r.to, M.link);
+    if (href) tr.addMark(r.from, r.to, M.link.create({ href }));
+  }
+  tr.removeStoredMark(M.link);
+  view.dispatch(tr.scrollIntoView());
+  return { from: r.from, to };
+}
+
 window.ED = {
-  mount, getHTML, setHTML, htmlToDoc, docToHTML, schema, syncSelection, moveBlocks, keepSpan, rewrapSpan, setSpanRange,
+  mount, getHTML, setHTML, htmlToDoc, docToHTML, schema, syncSelection, moveBlocks, keepSpan, rewrapSpan, setSpanRange, linkInfo, setLink,
   // the file's text with a line break between blocks (the "Draft" label is not text)
   text: () => {
     if (!view) return '';

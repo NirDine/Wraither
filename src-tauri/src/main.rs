@@ -34,10 +34,30 @@ fn set_border_color(window: tauri::WebviewWindow, hex: String) {
     paint_border(&window, &hex);
 }
 
+/// Ctrl+click on a link in the text: open it in the default browser (or mail app).
+/// Only web and email addresses; anything else (file:, javascript:, app protocols) is refused.
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    let u = url.trim();
+    let l = u.to_ascii_lowercase();
+    if !(l.starts_with("https://") || l.starts_with("http://") || l.starts_with("mailto:")) {
+        return Err("only web and email links open".into());
+    }
+    if u.chars().any(|c| c.is_control() || c == '"') {
+        return Err("bad address".into());
+    }
+    std::process::Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", u])
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             set_border_color,
+            open_url,
             store::store_root,
             store::store_read,
             store::store_write,

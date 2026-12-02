@@ -186,6 +186,14 @@
         <button class="tb" data-sel="highlight" data-icon="highlight" data-size="18" aria-label="Highlight"></button>
       </div>
 
+      <div class="linkbox" id="linkBox" role="dialog" aria-label="Link" hidden>
+        <div class="fline">
+          <input id="lbUrl" placeholder="Paste or type a link" aria-label="Link address" autocomplete="off" spellcheck="false">
+          <button class="fbtn" id="lbRemove" hidden>Remove</button>
+          <button class="fbtn lbok" id="lbApply">Apply</button>
+        </div>
+      </div>
+
       <div class="toolbar" id="toolbar" role="toolbar" aria-label="Formatting">
         <button class="dd" id="blockLabel" aria-haspopup="menu" aria-expanded="false" title="Text style">Paragraph<span data-icon="chevron" data-size="14" style="color:var(--icon)"></span></button>
         <span class="tsep"></span>

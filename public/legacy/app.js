@@ -637,7 +637,7 @@ selmenu.addEventListener('click', e => {
   else if (k === 'idea') openPicker();
   else if (k === 'cite') { openCite(); return; }
   else if (k === 'bold' || k === 'italic') document.execCommand(k);
-  else if (k === 'link') document.execCommand('createLink', false, '#');
+  else if (k === 'link') { openLinkBox(); return; }
   else if (k === 'highlight') document.execCommand('hiliteColor', false, 'rgba(242,182,97,.28)');
   updateSelMenu();
 });
@@ -699,6 +699,70 @@ function postComposer() {
   selected = composer.id; composer = null; closeMention(); render(); notifyMentions(body);
 }
 
+/* ---------- links: a small box under the text to add, change or remove where it goes ---------- */
+const linkBox = $('#linkBox'), lbUrl = $('#lbUrl'), lbRemove = $('#lbRemove');
+let linkEdit = null;
+// what people type: "example.com" is a web address, "ana@mail.com" an email; anything with a scheme stays as it is
+function normUrl(v) {
+  v = v.trim(); if (!v) return '';
+  if (/^[a-z][a-z0-9+.-]*:/i.test(v) || v.startsWith('#')) return v;
+  if (/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(v)) return 'mailto:' + v;
+  return 'https://' + v.replace(/^\/+/, '');
+}
+function openLinkBox() {
+  if (!canDo('edit')) return;
+  const s = getSelection();
+  if (!s.rangeCount || !page.contains(s.anchorNode)) { toast('Put the caret in the text, or select the words to link'); return; }
+  const info = ED.linkInfo(); if (!info) return;
+  linkEdit = info;
+  lbUrl.value = info.href || ''; lbRemove.hidden = !info.href;
+  // keep the linked words visibly marked while the field has the focus
+  const r = document.createRange(), a = ED.view.domAtPos(info.from), b = ED.view.domAtPos(info.to);
+  r.setStart(a.node, a.offset); r.setEnd(b.node, b.offset);
+  if (window.CSS?.highlights && info.from < info.to) CSS.highlights.set('linksel', new Highlight(r));
+  selmenu.hidden = true; linkBox.hidden = false;
+  const rc = (info.from < info.to ? r : s.getRangeAt(0)).getClientRects()[0] || r.getBoundingClientRect();
+  const pr = linkBox.offsetParent.getBoundingClientRect(), w = linkBox.offsetWidth, h = linkBox.offsetHeight;
+  const x = Math.max(8, Math.min(rc.left + rc.width / 2 - pr.left - w / 2, pr.width - w - 8));
+  // under the line, unless that would cover the formatting bar or run off the bottom: then above it
+  const floor = Math.min(pr.height, toolbar.offsetParent ? toolbar.getBoundingClientRect().top - pr.top : pr.height);
+  let y = rc.bottom - pr.top + 8; if (y + h > floor - 8) y = rc.top - pr.top - h - 8;
+  linkBox.style.left = x + 'px'; linkBox.style.top = Math.max(8, y) + 'px';
+  lbUrl.focus(); lbUrl.select();
+}
+function closeLinkBox(back) {
+  if (linkBox.hidden) return;
+  linkBox.hidden = true; window.CSS?.highlights?.delete('linksel');
+  const r = linkEdit; linkEdit = null;
+  if (back && r) { ED.focus(); const v = ED.view; v.dispatch(v.state.tr.setSelection(ED.TextSelection.create(v.state.doc, Math.min(r.to, v.state.doc.content.size)))); }
+}
+function applyLink(href) {
+  if (!linkEdit) return;
+  const r = linkEdit, had = !!r.href;
+  if (!href && !had) { closeLinkBox(true); return; }
+  linkEdit = ED.setLink(r, href) || r;   // the caret goes after the link (with only a caret, the address went in as the text)
+  closeLinkBox(true); updateToolbarState(); onEdit();
+  if (!href) toast('Link removed');
+}
+lbUrl.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); applyLink(normUrl(lbUrl.value)); }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeLinkBox(true); }
+});
+$('#lbApply').addEventListener('click', () => applyLink(normUrl(lbUrl.value)));
+lbRemove.addEventListener('click', () => applyLink(''));
+document.addEventListener('mousedown', e => { if (!linkBox.hidden && !e.target.closest('#linkBox')) closeLinkBox(false); });
+// Ctrl+click a link to open it in the browser (a plain click just puts the caret there, for editing)
+function openLink(href) {
+  if (!href || href.startsWith('#')) { toast('This link doesn’t go anywhere yet · select it and add an address'); return; }
+  if (window.__TAURI__) __TAURI__.core.invoke('open_url', { url: href }).catch(() => toast('Only web and email links open from here'));
+  else window.open(href, '_blank', 'noopener');
+}
+page.addEventListener('click', e => {
+  const a = e.target.closest('a[href]'); if (!a) return;
+  e.preventDefault();
+  if (e.ctrlKey || e.metaKey) openLink(a.getAttribute('href'));
+});
+
 /* ---------- formatting toolbar ---------- */
 const toolbar = $('#toolbar');
 toolbar.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
@@ -709,7 +773,7 @@ toolbar.addEventListener('click', e => {
   if (b.dataset.ins === 'footnote') { addFootnote(); return; }
   if (b.dataset.ins === 'break') insertBreak();
   else if (b.dataset.ins === 'clear') clearFormatting();
-  else if (b.dataset.cmd === 'createLink') document.execCommand('createLink', false, '#');
+  else if (b.dataset.cmd === 'createLink') { openLinkBox(); return; }
   else if (b.dataset.cmd === 'hiliteColor') document.execCommand('hiliteColor', false, 'rgba(242,182,97,.28)');
   else document.execCommand(b.dataset.cmd);
   updateToolbarState(); onEdit();
@@ -3729,7 +3793,7 @@ ctx.addEventListener('click', e => {
   else if (k.startsWith('f-')) {
     restore(); const f = k.slice(2);
     if (f === 'bold' || f === 'italic') document.execCommand(f);
-    else if (f === 'link') document.execCommand('createLink', false, '#');
+    else if (f === 'link') { openLinkBox(); return; }
     else if (f === 'highlight') document.execCommand('hiliteColor', false, 'rgba(242,182,97,.28)');
     else if (f === 'heading') document.execCommand('formatBlock', false, 'h2');
     onEdit();

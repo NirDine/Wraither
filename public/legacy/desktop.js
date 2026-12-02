@@ -57,6 +57,26 @@
   // Start: read the projects folder, then run the app (app.js) with it, then the autosave (persist.js).
   // A file that can't be read is left alone on disk and the app starts without it, rather than not starting.
   const load = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.async = false; s.onload = ok; s.onerror = no; document.body.append(s); });
+  // A file's version history. If it can't be read (damaged, cut short), the damaged file is copied aside untouched
+  // and the newest readable backup copy is used instead; either way the bad file is never just replaced.
+  const verList = t => { try { const l = JSON.parse(t); return Array.isArray(l) ? l : null; } catch { return null; } };
+  async function readVersions(inv, boot, id, name) {
+    const rel = `versions/${name}.json`;
+    const raw = await inv('store_read', { rel });
+    if (!raw) return;
+    const list = verList(raw);
+    if (list) { boot.versions[id] = list; boot.written[rel] = raw; return; }
+    const stamp = new Date().toISOString().replace(/[^0-9]/g, '').slice(0, 14);
+    await inv('store_write', { rel: `versions/${name}.damaged-${stamp}.json`, text: raw });
+    for (const b of await inv('store_backups', { rel })) {
+      const l = verList(b);
+      // written = the damaged text, so the first save writes the repaired history over it; good = what the guard
+      // in persist.js checks against
+      if (l) { boot.versions[id] = l; boot.written[rel] = raw; (boot.good ||= {})[rel] = b; (boot.notes ||= []).push(`The version history of “${id === 'main' ? 'this file' : id}” was damaged. It was brought back from a backup; the damaged copy is kept next to it.`); return; }
+    }
+    // nothing readable: start a new history, but keep the damaged one (already copied aside)
+    (boot.notes ||= []).push(`The version history of “${id === 'main' ? 'this file' : id}” was damaged and no backup could be read. The damaged copy is kept in the versions folder.`);
+  }
   async function readFolder() {
     const inv = (c, a) => T.core.invoke(c, a);
     const root = await inv('store_root');
@@ -68,9 +88,8 @@
       try {
         const html = await inv('store_read', { rel: `files/${name}.html` });
         if (html != null) { boot.files[id] = html; boot.written[`files/${name}.html`] = html; }
-        const v = await inv('store_read', { rel: `versions/${name}.json` });
-        if (v) { boot.versions[id] = JSON.parse(v); boot.written[`versions/${name}.json`] = v; }
       } catch (e) { console.error('could not read', id, e); }
+      try { await readVersions(inv, boot, id, name); } catch (e) { console.error('could not read versions of', id, e); }
     }
     return boot;
   }
@@ -86,5 +105,6 @@
     await load('/legacy/app.js');
     await load('/legacy/persist.js');
     if (window.BOOT_ERROR) toast('Couldn’t read the projects folder. Started with the sample files; nothing was overwritten.');
+    else if (window.BOOT && BOOT.notes && BOOT.notes.length) toast(BOOT.notes[0]);
   })();
 })();

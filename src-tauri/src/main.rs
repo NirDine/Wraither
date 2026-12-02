@@ -70,6 +70,7 @@ fn main() {
             store::store_write,
             store::store_remove,
             store::store_list,
+            store::store_backups,
             store::store_reveal
         ])
         .setup(|app| {

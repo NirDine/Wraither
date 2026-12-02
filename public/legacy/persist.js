@@ -58,6 +58,21 @@
     };
   }
 
+  // Version history only ever grows on disk, except for versions deleted on purpose (VGONE). If the list about to be
+  // written lacks a version the file on disk has (a bug, a list rebuilt from scratch), that version is put back,
+  // in time order, both in memory and in what's written.
+  function guardVersions(id, list) {
+    const rel = `versions/${slug(id)}.json`, parse = t => { try { return JSON.parse(t); } catch { return null; } };
+    const old = (written[rel] && parse(written[rel])) || (window.BOOT && BOOT.good && BOOT.good[rel] && parse(BOOT.good[rel]));
+    if (!Array.isArray(old)) return list;
+    const have = new Set(list.map(v => v.id)), gone = typeof VGONE !== 'undefined' ? VGONE : new Set();
+    const lost = old.filter(v => v && v.id && !have.has(v.id) && !gone.has(`${id}|${v.id}`));
+    if (!lost.length) return list;
+    console.warn('version history: putting back', lost.length, 'version(s) missing from', id);
+    list.push(...lost); list.sort((a, b) => (a.at || 0) - (b.at || 0));
+    return list;
+  }
+
   const written = {};   // path → text last written (or read at start)
   let busy = false, failedOnce = false;
   async function put(path, text) {
@@ -72,7 +87,7 @@
       if (typeof histFlush === 'function') histFlush();
       const texts = fileTexts();
       for (const [id, html] of Object.entries(texts)) await put(`files/${slug(id)}.html`, html);
-      for (const [id, list] of Object.entries(VERS)) if (list && list.length) await put(`versions/${slug(id)}.json`, json(list));
+      for (const [id, list] of Object.entries(VERS)) if (list && list.length) await put(`versions/${slug(id)}.json`, json(guardVersions(id, list)));
       await put('workspace.json', json(workspace(texts)));
       failedOnce = false;
     } catch (e) {

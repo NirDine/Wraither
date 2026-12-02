@@ -2240,6 +2240,7 @@ function switchTab(id) {
     closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; selected = null; composer = null;
     page.innerHTML = t.html ?? docHTML(t.title, t.blank);
     if (!(id in VLAST)) VLAST[id] = sig(page.innerHTML);
+    noteOpening(id, page.innerHTML);
     applySettings();   // this file's own goal, language and citation style
     $('#docTitle').textContent = t.title;
     baseline = t.base ?? countWords();
@@ -3905,9 +3906,32 @@ const liveHTML = id => id === curFileId() ? page.innerHTML : fileHTMLOf(fileName
 const cleanBox = html => { const b = document.createElement('div'); b.innerHTML = html; b.querySelectorAll('.meta,.fnotes').forEach(n => n.remove()); return b; };
 const sig = html => cleanBox(html).textContent.replace(/\s+/g, ' ').trim();
 const htmlWords = html => (cleanBox(html).textContent.match(/[\p{L}\p{N}’'-]+/gu) || []).length;
-VLAST.main = sig(page.innerHTML);
+// VOPEN: each file's text as it was when this session first opened it. The first version a session takes for a
+// file is preceded by that text (unless history already has it), so whatever happens to the page afterwards
+// (cleared, pasted over, a bug), the text the file had on disk is never lost.
+const VOPEN = {}, VGONE = new Set();   // VGONE: "file|version" ids deleted on purpose (persist.js won't bring them back)
+function noteOpening(id, html) { if (!(id in VOPEN)) VOPEN[id] = { html, at: Date.now(), kept: false }; }
+function keepOpening(id, list) {
+  const o = VOPEN[id]; if (!o || o.kept) return;
+  o.kept = true;
+  const s = sig(o.html);
+  if (!s || list.some(v => sig(v.html) === s)) return;
+  list.push({ id: newVerId(list), name: null, at: o.at, html: o.html });
+}
+// version ids never repeat within a file, even if the saved counter fell behind (an older workspace.json)
+function newVerId(list) {
+  const used = new Set(list.map(v => v.id));
+  let id; do { id = 'v' + (100 + verSeq++); } while (used.has(id));
+  return id;
+}
+VLAST.main = sig(page.innerHTML); noteOpening('main', page.innerHTML);
 function versionsOf(id) {
-  if (!VERS[id]) VERS[id] = id === 'main' ? seedVersions(liveHTML('main')) : [];
+  if (!VERS[id]) {
+    // the sample essay comes with a made-up history; it's built from the essay as it was opened, never from
+    // whatever is on the page now, and only for the sample itself
+    const base = id === 'main' && (VOPEN.main ? VOPEN.main.html : liveHTML('main'));
+    VERS[id] = base && /The Case for Writing Slowly/.test(base) ? seedVersions(base) : [];
+  }
   return VERS[id];
 }
 // sample history for the essay: a first draft, an autosave, the version before the intro was cut, this morning's autosave
@@ -3946,13 +3970,19 @@ function saveVersion(id, name, html, force) {
   html = html ?? liveHTML(id);
   const list = versionsOf(id), last = list[list.length - 1], s = sig(html);
   if (name && last && !last.name && sig(last.html) === s) { last.name = name; VLAST[id] = s; if (flyKind === 'history') fillFlyout(); return last; }   // naming what's already saved
+  keepOpening(id, list);
   if (!force && VLAST[id] === s) return null;      // nothing changed since the last version
-  const v = { id: 'v' + (100 + verSeq++), name: name || null, at: Date.now(), html };
+  const v = { id: newVerId(list), name: name || null, at: Date.now(), html };
   list.push(v); VLAST[id] = s;
   if (flyKind === 'history') fillFlyout();
+  if (window.PERSIST) setTimeout(PERSIST.save, 0);   // versions go to disk right away, not on the next tick
   return v;
 }
-function removeVersion(id, vid) { const l = versionsOf(id), i = l.findIndex(v => v.id === vid); if (i > -1) l.splice(i, 1); if (flyKind === 'history') fillFlyout(); }
+function removeVersion(id, vid) { const l = versionsOf(id), i = l.findIndex(v => v.id === vid); if (i > -1) { l.splice(i, 1); VGONE.add(`${id}|${vid}`); } if (flyKind === 'history') fillFlyout(); }
+// Safety net: a large deletion in one step (select all + type, cutting most of the text, a bad paste over it)
+// first keeps the text as it was, so it's always one click away in History. The editor calls this with the
+// text from just before the change.
+window.ED_bigCut = html => { try { if (htmlWords(html) >= 20) saveVersion(curFileId(), null, html); } catch (e) { console.error('safety version failed', e); } };
 page.addEventListener('input', () => { clearTimeout(vIdle); vIdle = setTimeout(() => saveVersion(curFileId()), 120000); });
 function openSaveVersion() {
   closeFly();
@@ -4191,8 +4221,8 @@ function verAction(k, vid) {
   else if (k === 'vrestore') restoreVersion(v);
   else if (k === 'vname') openNameVersion(v, reopen);
   else if (k === 'vdel') {
-    const i = list.indexOf(v), label = verLabel(v); list.splice(i, 1); reopen();
-    toast(`Deleted “${label}”`, () => { list.splice(i, 0, v); if (flyKind === 'history') fillFlyout(); });
+    const i = list.indexOf(v), label = verLabel(v); list.splice(i, 1); VGONE.add(`${id}|${v.id}`); reopen();
+    toast(`Deleted “${label}”`, () => { list.splice(i, 0, v); VGONE.delete(`${id}|${v.id}`); if (flyKind === 'history') fillFlyout(); });
   }
 }
 function openNameVersion(v, after) {

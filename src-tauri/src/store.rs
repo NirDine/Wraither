@@ -56,11 +56,94 @@ pub fn store_read(store: tauri::State<Store>, rel: String) -> Result<Option<Stri
     }
 }
 
+// ---- Backups ----
+// The first time each day a file's text, its versions or workspace.json is overwritten, the copy on disk is kept
+// first under Backups\<yyyy-mm-dd>\<same path>. The last KEEP_DAYS days are kept. This is the net under the net:
+// if anything ever writes something wrong, yesterday's copy (and this morning's) is still there.
+const BACKUPS: &str = "Backups";
+const KEEP_DAYS: usize = 30;
+
+/// Today's date (UTC) as yyyy-mm-dd, from the system clock (days-from-civil, Howard Hinnant's algorithm)
+fn today() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let z = secs.div_euclid(86_400) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+fn backed_up(rel: &str) -> bool {
+    rel == "workspace.json" || rel.starts_with("files/") || rel.starts_with("versions/")
+}
+
+/// Keeps today's first copy of `path` (if it exists and none was kept today). Never fails the write it guards.
+fn backup_before_write(root: &Path, rel: &str, path: &Path) {
+    if !backed_up(rel) || !path.is_file() {
+        return;
+    }
+    let day_dir = root.join(BACKUPS).join(today());
+    let dst = day_dir.join(rel);
+    if dst.exists() {
+        return;
+    }
+    let fresh_day = !day_dir.exists();
+    if let Some(d) = dst.parent() {
+        if fs::create_dir_all(d).is_err() {
+            return;
+        }
+    }
+    let _ = fs::copy(path, &dst);
+    if fresh_day {
+        prune_backups(root);
+    }
+}
+
+/// Removes day folders beyond the newest KEEP_DAYS (only folders named like a date)
+fn prune_backups(root: &Path) {
+    let Ok(rd) = fs::read_dir(root.join(BACKUPS)) else { return };
+    let mut days: Vec<PathBuf> = rd
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.is_dir() && p.file_name().and_then(|n| n.to_str()).map(is_day).unwrap_or(false))
+        .collect();
+    days.sort();
+    while days.len() > KEEP_DAYS {
+        let _ = fs::remove_dir_all(days.remove(0));
+    }
+}
+
+fn is_day(s: &str) -> bool {
+    s.len() == 10 && s.chars().enumerate().all(|(i, c)| if i == 4 || i == 7 { c == '-' } else { c.is_ascii_digit() })
+}
+
+/// Every kept copy of a file, newest day first (used when the file itself can't be read at start)
+#[tauri::command]
+pub fn store_backups(store: tauri::State<Store>, rel: String) -> Result<Vec<String>, String> {
+    let root = store.root();
+    resolve(&root, &rel)?;
+    let Ok(rd) = fs::read_dir(root.join(BACKUPS)) else { return Ok(vec![]) };
+    let mut days: Vec<PathBuf> = rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    days.sort();
+    days.reverse();
+    Ok(days.iter().filter_map(|d| fs::read_to_string(d.join(&rel)).ok()).collect())
+}
+
 #[tauri::command]
 pub fn store_write(store: tauri::State<Store>, rel: String, text: String) -> Result<(), String> {
-    let path = resolve(&store.root(), &rel)?;
+    let root = store.root();
+    let path = resolve(&root, &rel)?;
     let dir = path.parent().ok_or("bad path")?;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    backup_before_write(&root, &rel, &path);
     let tmp = path.with_extension("tmp-write");
     {
         let mut f = fs::File::create(&tmp).map_err(|e| e.to_string())?;
@@ -72,7 +155,9 @@ pub fn store_write(store: tauri::State<Store>, rel: String, text: String) -> Res
 
 #[tauri::command]
 pub fn store_remove(store: tauri::State<Store>, rel: String) -> Result<(), String> {
-    let path = resolve(&store.root(), &rel)?;
+    let root = store.root();
+    let path = resolve(&root, &rel)?;
+    backup_before_write(&root, &rel, &path);
     match fs::remove_file(&path) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),

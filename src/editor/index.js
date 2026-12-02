@@ -324,6 +324,11 @@ function mount(el, html) {
     // file drops are imports (handled by app.js on the window), never text in the page
     handleDrop: (v, e) => [...(e.dataTransfer?.types || [])].includes('Files'),
     dispatchTransaction(tr) {
+      // one step that removes a lot of text: hand the text from before it to app.js, which keeps it as a version
+      if (tr.docChanged) {
+        const a = tr.before.content.size, b = tr.doc.content.size, gone = a - b;
+        if (gone >= 1500 || (gone >= 200 && gone >= a * 0.3)) { try { window.ED_bigCut?.(docToHTML(tr.before)); } catch {} }
+      }
       view.updateState(view.state.apply(tr));
       // the editor may have redrawn comment spans, footnote markers…: app.js puts its decorations back on them
       if (tr.docChanged) window.ED_redraw?.();

@@ -1,6 +1,8 @@
 // No console window behind the app in release builds
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod store;
+
 use tauri::Manager;
 
 /// Windows 11 draws a 1px border around every window, in the accent colour while it has focus.
@@ -34,8 +36,19 @@ fn set_border_color(window: tauri::WebviewWindow, hex: String) {
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![set_border_color])
+        .invoke_handler(tauri::generate_handler![
+            set_border_color,
+            store::store_root,
+            store::store_read,
+            store::store_write,
+            store::store_remove,
+            store::store_list,
+            store::store_reveal
+        ])
         .setup(|app| {
+            // The projects folder: Documents\Writing Editor (Settings › Files & saving will be able to move it)
+            let docs = app.path().document_dir().unwrap_or_else(|_| std::env::temp_dir());
+            app.manage(store::Store::new(docs.join("Writing Editor")));
             // Dark theme's --line until the page says otherwise, so the accent border never flashes on start
             if let Some(w) = app.get_webview_window("main") {
                 paint_border(&w, "#22262C");

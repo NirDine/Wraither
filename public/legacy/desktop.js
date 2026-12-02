@@ -53,4 +53,34 @@
   window.addEventListener('contextmenu', e => {
     if (!e.target.closest('input, textarea')) e.preventDefault();
   });
+
+  // Start: read the projects folder, then run the app (app.js) with it, then the autosave (persist.js).
+  // A file that can't be read is left alone on disk and the app starts without it, rather than not starting.
+  const load = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.async = false; s.onload = ok; s.onerror = no; document.body.append(s); });
+  async function readFolder() {
+    const inv = (c, a) => T.core.invoke(c, a);
+    const root = await inv('store_root');
+    const raw = await inv('store_read', { rel: 'workspace.json' });
+    const boot = { root, ws: null, files: {}, versions: {}, written: {} };
+    if (!raw) return boot;   // first run: the app starts with its sample files and saves them
+    boot.ws = JSON.parse(raw); boot.written['workspace.json'] = raw;
+    for (const [id, name] of Object.entries(boot.ws.files || {})) {
+      try {
+        const html = await inv('store_read', { rel: `files/${name}.html` });
+        if (html != null) { boot.files[id] = html; boot.written[`files/${name}.html`] = html; }
+        const v = await inv('store_read', { rel: `versions/${name}.json` });
+        if (v) { boot.versions[id] = JSON.parse(v); boot.written[`versions/${name}.json`] = v; }
+      } catch (e) { console.error('could not read', id, e); }
+    }
+    return boot;
+  }
+  (async () => {
+    if (T) {
+      try { window.BOOT = await readFolder(); }
+      catch (e) { console.error('projects folder unreadable', e); window.BOOT = null; window.BOOT_ERROR = String(e); }
+    }
+    await load('/legacy/app.js');
+    await load('/legacy/persist.js');
+    if (window.BOOT_ERROR) toast('Couldn’t read the projects folder. Started with the sample files; nothing was overwritten.');
+  })();
 })();

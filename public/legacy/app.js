@@ -1,7 +1,12 @@
 // text zoom, per viewer (remembered on this screen only, never saved into the file)
 var TZ = { steps: [.8, .9, 1, 1.1, 1.25, 1.5, 1.75, 2], z: 1 };
+// What the desktop app read from the projects folder before this script ran (persist.js / desktop.js).
+// Null in a plain browser or on the very first run: then the sample data below is used, and saved from then on.
+var BOOT = window.BOOT || null, BW = BOOT && BOOT.ws || null;
+function bootOr(k, d) { return BW && BW[k] !== undefined && BW[k] !== null ? BW[k] : d; }
+const bootCount = (k, d) => (BW && BW.counters && BW.counters[k]) || d;
 // File settings: what one file does differently from Settings (empty = follow Settings). Keyed by tab id.
-var FILESET = {};
+var FILESET = bootOr('fileset', {});
 function fileKey() { return (typeof TABS !== 'undefined' && document.body.classList.contains('v4') && TABS.active) || 'main'; }
 function citeStyle() {
   return FILESET[fileKey()]?.style || (typeof SET !== 'undefined' && SET && SET.style) || 'Chicago author-date';
@@ -93,6 +98,7 @@ document.querySelectorAll('[data-icon]').forEach(el => el.insertAdjacentHTML('af
 
 const $ = s => document.querySelector(s);
 const doc = $('#doc'), page = $('#page'), editor = $('#editor'), list = $('#list');
+if (BOOT && BOOT.files && BOOT.files.main != null) page.innerHTML = BOOT.files.main;   // the saved text of the first file
 const esc = s => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 const narrow = window.matchMedia('(max-width:1100px)');
 
@@ -102,15 +108,15 @@ const PEOPLE = {
   ana: { name: 'Ana', ini: 'A', color: 'var(--ana)' },
   leo: { name: 'Leo', ini: 'L', color: 'var(--leo)' }
 };
-let comments = [
+let comments = bootOr('comments', [
   { id: 'c1', author: 'you', time: 'Yesterday', body: 'Too abstract? Maybe "a drawer of loose parts", something you can picture.', original: 'a pile of loose parts', replies: [] },
   { id: 'c2', author: 'ana', time: '2h', body: 'Could you show this with one of your own drafts? A real example would land harder here.', original: 'A fast draft tends to commit early',
     replies: [{ author: 'you', time: '1h', body: 'Good call. The first version of this intro would work.' }, { author: 'ana', time: '20m', body: 'Perfect, that is exactly the kind of example I meant.' }] },
   { id: 'c3', author: 'leo', time: '35m', body: 'Nice setup for the next section. Keep this one.', original: 'cut their favorite line because it did not belong anymore', replies: [] },
   { id: 'c4', author: 'you', time: 'Just now', body: 'Use as the pull quote, or move it up into the intro?', original: 'A draft is a question you ask yourself out loud.', replies: [] },
   { id: 'c5', author: 'leo', time: '3d', body: 'Love this heading. It says exactly what the section does.', original: 'Cutting what you love', replies: [], resolved: true }
-];
-let selected = 'c2', openMenu = null, composer = null, nextId = 6;
+]);
+let selected = BW ? null : 'c2', openMenu = null, composer = null, nextId = bootCount('nextId', 6);
 let editing = null;   // { id, ri } — the comment (ri = -1) or reply (ri = index) being edited in place
 /* ---------- your access to the open file: owner / edit / comment / view ----------
    view: read only · comment: read, comment and reply (edit or delete only your own) · edit: change the text too · owner: also manages who's on the file */
@@ -164,7 +170,7 @@ const expanded = new Set(['c3']);
 // A note lives on its own; a link ties a range of essay text to one note.
 // The comment panel never shows a note's content, only "Relates to: <title>" and an arrow to open it.
 const NOTE_COLORS = { lemon: '#E6D27C', peach: '#F0A27E', mint: '#7DD3A8', sky: '#7EB2F0', lilac: '#BFA3FF' };
-let notes = [
+let notes = bootOr('notes', [
   { id: 'n1', title: 'Revision is where the thinking happens', body: 'The first draft records what I already believed. The rewrite is where I find out what I actually think. Collect examples of essays where the argument changed mid-revision.', color: 'lemon', when: 'Mon', ext: [{ essay: 'On Rereading', text: 'the second reading is a different book' }] },
   { id: 'n2', title: 'The cuts file', body: 'Lines I love that don\'t belong go to a separate file. Moving is easier than deleting, and I almost never go back.', color: 'peach', when: 'Tue', ext: [] },
   { id: 'n3', title: 'Fast draft, slow revision?', body: 'Fast drafts commit early and defend. Slow drafts wander. Maybe the answer is both: draft fast, revise slowly.', color: 'mint', when: 'Today', ext: [] },
@@ -172,9 +178,9 @@ let notes = [
   { id: 'n5', title: 'Idea: on rereading', body: 'What changes when you return to a book after ten years? Mostly you.', color: 'lilac', when: 'Oct 12', ext: [] },
   { id: 'n6', title: 'Every paragraph pulls one way', body: 'Clarity as the reader\'s experience of all the cuts they never see.', color: 'lemon', when: 'Oct 3', ext: [] },
   { id: 'n7', title: 'Pull quotes', body: 'A line that works out of context is usually one the paragraph doesn\'t need.', color: 'mint', when: 'Sep 28', ext: [] }
-];
-let links = [ { id: 'l1', note: 'n3' }, { id: 'l2', note: 'n2' }, { id: 'l3', note: 'n4' } ];
-let picker = null, nextLink = 4, nextNote = 8;
+]);
+let links = bootOr('links', [ { id: 'l1', note: 'n3' }, { id: 'l2', note: 'n2' }, { id: 'l3', note: 'n4' } ]);
+let picker = null, nextLink = bootCount('nextLink', 4), nextNote = bootCount('nextNote', 8);
 const noteOf = id => notes.find(n => n.id === id);
 const noteColor = n => NOTE_COLORS[n.color] || NOTE_COLORS.lemon;
 
@@ -1203,16 +1209,16 @@ const FLY = { outline: ['outline', 'Outline'], bookmarks: ['bookmark', 'Bookmark
   projects: ['folder', 'Project'], sources: ['book', 'Sources'], history: ['history', 'Version history'] };
 const V2_FLY = ['projects', 'sources', 'history'];
 /* sample data for the v2 navigation pass */
-const PROJECTS = [
+const PROJECTS = bootOr('projects', [
   { name: 'Slow Craft', color: 'var(--you)', edited: '2 min ago', docs: [{ t: 'The Case for Writing Slowly', cur: true, when: 'Now', status: 'draft' }, { t: 'On Rereading', when: 'Yesterday', status: 'revising', words: 2140, cmts: 2 }, { t: 'Notes on Attention', when: 'Nov 24', status: 'idea', words: 860 }] },
   { name: 'Small Tools', color: 'var(--leo)', edited: 'Nov 29', docs: [{ t: 'Index Cards', when: 'Nov 29' }, { t: 'The Pencil Problem', when: 'Nov 20' }] },
   { name: 'What to Cut', color: 'var(--ana)', edited: 'Nov 12', docs: [{ t: 'Killing the Intro', when: 'Nov 12' }, { t: 'The Cuts File', when: 'Nov 2' }, { t: 'The Mess', when: 'Oct 30' }] },
   { name: 'Reading Aloud', color: '#7EB2F0', edited: 'Oct 8', docs: [{ t: 'The Ear Catches It', when: 'Oct 8' }] }
-];
+]);
 let curProject = 'Slow Craft';
 const projectOf = name => PROJECTS.find(p => p.name === name) || PROJECTS[0];
 // The bibliography. `au` (the short creator used in chips) is derived from `authors` ("Last, First" each).
-let SOURCES = [
+let SOURCES = bootOr('sources', [
   { id: 's1', type: 'book', authors: ['Lamott, Anne'], year: 1994, title: 'Bird by Bird: Some Instructions on Writing and Life', short: 'Bird by Bird', publisher: 'Pantheon Books', place: 'New York', lang: 'eng', added: 'Nov 20, 2026' },
   { id: 's2', type: 'book', authors: ['Zinsser, William'], year: 1976, title: 'On Writing Well', publisher: 'Harper & Row', place: 'New York', lang: 'eng', added: 'Nov 20, 2026' },
   { id: 's3', type: 'book', authors: ['McPhee, John'], year: 2017, title: 'Draft No. 4: On the Writing Process', short: 'Draft No. 4', publisher: 'Farrar, Straus and Giroux', place: 'New York', lang: 'eng', added: 'Nov 22, 2026' },
@@ -1221,7 +1227,7 @@ let SOURCES = [
   { id: 's6', type: 'article', authors: ['Ochilov', 'et al.'], title: 'Psychological terror and narrative evolution: A scoping review of horror and suspense mechanisms in literary fiction', pdf: true, added: 'Aug 31, 2026' },
   { id: 's7', type: 'book', authors: ['King, Stephen'], year: 1981, title: 'Stephen King’s Danse macabre', short: 'Danse macabre', added: 'Aug 31, 2026' },
   { id: 's8', type: 'thesis', authors: ['Pinheiro'], title: 'The Unheard and Unseen: The Sound and Silence in Horror Cinema', added: 'Aug 31, 2026' }
-];
+]);
 const lastName = a => a.split(',')[0].trim();
 function shortAu(s) {
   const n = (s.authors || []).filter(a => a.trim() && a.trim() !== 'et al.');
@@ -1922,6 +1928,11 @@ const GAL = {
   names: {}, trash: new Set(), gone: new Set(), collapsed: new Set(), sel: new Set(), selMode: false, nextSec: 2, sort: { k: 'edited', dir: -1 },
   view: 'home'   // 'home' = sections + projects; 'trash' = the Trash view (restore or delete for good)
 };
+if (BW && BW.gallery) {   // saved sections, which section each project is in, names, trash
+  const g = BW.gallery;
+  Object.assign(GAL, { sections: g.sections || GAL.sections, of: g.of || {}, names: g.names || {}, nextSec: g.nextSec || GAL.nextSec, sort: g.sort || GAL.sort });
+  ['trash', 'gone', 'collapsed'].forEach(k => { GAL[k] = new Set(g[k] || []); });
+}
 const galName = it => GAL.names[it.key] || it.key;
 const galleryItems = () => allGalleryItems().filter(it => !GAL.trash.has(it.key));
 function allGalleryItems() {
@@ -2100,6 +2111,11 @@ const singleProjects = () => PROJECTS.flatMap(p => p.docs.map(d => ({ name: d.cu
 /* --- v4: tabs. Each open project (one file) is a tab; the page swaps its contents when you switch. --- */
 const isV4 = () => document.body.classList.contains('v4');
 const TABS = { list: [], active: null, cache: {} };   // list: {id, title, color}; cache keeps a closed tab's text
+if (BOOT && BOOT.files) Object.entries(BOOT.files).forEach(([id, html]) => {   // every other saved file waits in the cache until opened
+  if (id === 'main') return;
+  const m = (BW.fileMeta || {})[id] || {};
+  TABS.cache[id] = { id, title: m.title || id, color: m.color || '#BFA3FF', html };
+});
 const tabOf = id => TABS.list.find(t => t.id === id);
 const awayMain = () => isV4() && TABS.active !== 'main' && (tabOf('main') || TABS.cache.main);   // the page holds another file
 const mainName = () => awayMain() ? awayMain().title : docTitle();
@@ -2253,7 +2269,7 @@ $('#tctx').addEventListener('click', e => {
   else if (k === 'others') TABS.list.filter(t => t.id !== id).map(t => t.id).forEach(closeTab);
   else if (k === 'right') TABS.list.slice(i + 1).map(t => t.id).forEach(closeTab);
   else if (k === 'rename') renameTab(id);
-  else if (k === 'reveal') toast('Opens the project’s folder on disk');
+  else if (k === 'reveal') { if (window.__TAURI__) window.__TAURI__.core.invoke('store_reveal').catch(() => toast('Couldn’t open the projects folder')); else toast('Opens the project’s folder on disk'); }
   else if (k === 'gallery') showGallery();
 });
 document.addEventListener('mousedown', e => { const m = $('#tctx'); if (!m.hidden && !e.target.closest('#tctx')) m.hidden = true; });
@@ -2517,7 +2533,7 @@ gctx.addEventListener('click', e => {
   else if (k === 'mvnew') { newSection(keys); }
   else if (k === 'rename') { renameProject(keys[0]); return; }
   else if (k === 'dup') toast(`Duplicated as “${GAL.names[keys[0]] || keys[0]} (copy)”`);
-  else if (k === 'reveal') toast('Opens the project’s folder on disk');
+  else if (k === 'reveal') { if (window.__TAURI__) window.__TAURI__.core.invoke('store_reveal').catch(() => toast('Couldn’t open the projects folder')); else toast('Opens the project’s folder on disk'); }
   else if (k === 'select') { GAL.selMode = true; GAL.sel.add(keys[0]); }
   else if (k === 'clear') { GAL.selMode = false; GAL.sel.clear(); }
   else if (k === 'trash') { galTrash(keys); keys.forEach(x => GAL.sel.delete(x)); if (!GAL.sel.size) GAL.selMode = false; }
@@ -2557,6 +2573,7 @@ const STATS = {
     { at: Date.now() - 3 * 864e5, min: 15, planned: 15, words: 198, target: 0, file: 'On Rereading' },
     { at: Date.now() - 4 * 864e5, min: 25, planned: 25, words: 361, target: 400, file: 'The Case for Writing Slowly' }]
 };
+if (BW && BW.stats) Object.assign(STATS, BW.stats);
 const STOP = new Set('that this with from have they them their there then than what when where which while were will would could should about into your just like more most some such only also been being over very does done each make made much many other these those because before after again it\'s i\'m don\'t'.split(' '));
 function syllables(w) {
   // rough English syllable count, good enough for a readability score
@@ -2902,6 +2919,9 @@ var SET = {   // var, not const: some renderers run at load before this line, an
   zoomPct: Math.round(TZ.z * 100) + '%', motion: true, sendKey: 'Ctrl Enter', invitePerm: 'Comment', syncAgo: true,
   impComments: 'Keep as comments', impTitle: true, sprMin: '25 min', sprFocus: true, sprLock: false
 };
+// Saved settings. Zoom and the sidebar's width are per screen (kept in this computer's local storage), never in the folder.
+if (BW && BW.settings) { const s = { ...BW.settings }; delete s.zoomPct; delete s.rail; Object.assign(SET, s); }
+if (BOOT && BOOT.root) SET.folder = BOOT.root;
 const ZOOMS = ['80%', '90%', '100%', '110%', '125%', '150%', '175%', '200%'];
 const FONTS = { Literata: "var(--serif)", Georgia: "Georgia,'Times New Roman',serif", Poppins: "var(--ui)", Mono: "ui-monospace,Consolas,'Courier New',monospace" };
 const WIDTHS = { Narrow: 620, Medium: 728, Wide: 860 }, SPACING = { Compact: 1.55, Relaxed: 1.75, Airy: 1.95 };
@@ -3108,7 +3128,7 @@ const SRC_FIELDS = {
   web: [['site', 'Website'], ['url', 'URL'], ['accessed', 'Accessed']]
 };
 const SRC_TAIL = [['short', 'Short title'], ['lang', 'Language'], ['url', 'URL'], ['call', 'Call number'], ['extra', 'Extra']];
-let bibSel = null, bibQ = '', bibSort = { k: 'title', dir: 1 }, nextSrc = 9;
+let bibSel = null, bibQ = '', bibSort = { k: 'title', dir: 1 }, nextSrc = bootCount('nextSrc', 9);
 const srcOf = id => SOURCES.find(s => s.id === id);
 const citesOf = id => [...page.querySelectorAll(`.cite[data-src="${id}"]`)];
 // Chicago bibliography entry (HTML for the preview; textContent of it is what gets copied)
@@ -3741,7 +3761,8 @@ window.addEventListener('blur', closeCtx);
 // Automatic ones are taken when you leave a file (switch or close its tab) and after 2 minutes without typing,
 // only if the text changed. "Save a version…" takes a named one. Restoring never overwrites: the current text is saved first.
 const VERS = {}, VLAST = {};   // VLAST: the text each file had at its last version (or when it was opened)
-let verSeq = 1, vIdle = null;
+let verSeq = bootCount('verSeq', 1), vIdle = null;
+if (BOOT && BOOT.versions) Object.assign(VERS, BOOT.versions);   // saved version history, per file
 const curFileId = () => (isV4() && TABS.active) || 'main';
 const fileNameOf = id => id === 'main' ? mainName() : id;
 const fidOf = name => name === mainName() ? 'main' : name;

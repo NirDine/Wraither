@@ -423,8 +423,33 @@ $('#comments').addEventListener('wheel', e => {
   const ta = e.target.closest('textarea');
   if (ta && ta.scrollHeight > ta.clientHeight && !(e.deltaY < 0 ? ta.scrollTop <= 0 : ta.scrollTop + ta.clientHeight >= ta.scrollHeight - 1)) return;
   e.preventDefault();
-  doc.scrollTop += e.deltaMode === 1 ? e.deltaY * 18 : e.deltaMode === 2 ? e.deltaY * doc.clientHeight : e.deltaY;
+  const dy = e.deltaMode === 1 ? e.deltaY * 18 : e.deltaMode === 2 ? e.deltaY * doc.clientHeight : e.deltaY;
+  // a mouse wheel's notches glide like the editor's own scrolling; a touchpad's small, exact steps go straight through
+  const notch = e.deltaMode !== 0 || Math.abs(dy) >= 50;
+  if (!notch || SET.motion === false || matchMedia('(prefers-reduced-motion:reduce)').matches) { glide.stop(); doc.scrollTop += dy; return; }
+  glide.by(dy);
 }, { passive: false });
+// Wheel scrolling over the comments: eases the document toward where the notches add up to (each new notch adds to
+// the destination, so a fast spin keeps going instead of restarting). Anything else that scrolls the document
+// (the scrollbar, the keyboard, a jump to a comment) takes over at once.
+const glide = {
+  to: 0, at: 0, last: 0, raf: 0,
+  by(dy) {
+    const max = doc.scrollHeight - doc.clientHeight;
+    this.to = Math.max(0, Math.min(max, (this.raf ? this.to : doc.scrollTop) + dy));
+    if (!this.raf) { this.at = doc.scrollTop; this.last = null; this.raf = requestAnimationFrame(t => this.step(t)); }
+  },
+  step(t) {
+    if (Math.abs(doc.scrollTop - Math.round(this.at)) > 2) { this.raf = 0; return; }   // someone else scrolled
+    // about 95% of the way in 165 ms, like Chromium's wheel scrolling (a frame's time can be from just before the glide began)
+    const k = 1 - Math.exp(-(this.last == null ? 16 : Math.max(0, t - this.last)) / 55); this.last = t;
+    this.at += (this.to - this.at) * k;
+    if (Math.abs(this.to - this.at) < 0.5) this.at = this.to;
+    doc.scrollTop = this.at;
+    this.raf = this.at === this.to ? 0 : requestAnimationFrame(t2 => this.step(t2));
+  },
+  stop() { if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; }
+};
 function layout() {
   const blocks = [...list.children];
   if (narrow.matches) { blocks.forEach(b => b.style.top = ''); list.style.transform = ''; return; }

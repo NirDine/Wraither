@@ -95,16 +95,6 @@ const ICONS = {
 };
 const icon = (n, s = 20) => `<svg class="i" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 document.querySelectorAll('[data-icon]').forEach(el => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon, +(el.dataset.size || 22))));
-// The logo comes from public/logo.svg, the file to edit for a new logo. Its square is left out here: the logo box
-// is painted in the accent colour instead. The file's 320px mark area is drawn 26px wide, the size it always was.
-fetch('/logo.svg').then(r => r.ok ? r.text() : Promise.reject()).then(svg => {
-  document.querySelectorAll('[data-logo]').forEach(el => {
-    el.insertAdjacentHTML('afterbegin', svg.replace(/<!--[\s\S]*?-->/g, ''));
-    const s = el.firstElementChild;
-    s.setAttribute('class', 'i lg'); s.setAttribute('aria-hidden', 'true');
-    s.setAttribute('width', 26 * 512 / 320); s.setAttribute('height', 26 * 512 / 320);
-  });
-}).catch(() => document.querySelectorAll('[data-logo]').forEach(el => el.insertAdjacentHTML('afterbegin', icon('feather', 26))));
 
 const $ = s => document.querySelector(s);
 const doc = $('#doc'), page = $('#page'), editor = $('#editor'), list = $('#list');

@@ -135,11 +135,12 @@ const addPeople = (ps, id) => {
   for (const [k, v] of Object.entries(ps || {})) {
     if (!v || isMe(k)) continue;
     if (!(k in PEOPLE) || PEOPLE[k].name === 'Someone') newPerson(k, (v.name || '').trim() || 'Someone', v.color);
-    if (id !== undefined) (FILEPEOPLE[id] ||= []).includes(k) || FILEPEOPLE[id].push(k);
+    if (id !== undefined && k !== 'u:unknown') (FILEPEOPLE[id] ||= []).includes(k) || FILEPEOPLE[id].push(k);
   }
 };
-// comments written here before authors had IDs said 'you': they're this computer's, so they become ME
-const ownAuthors = list => { for (const c of list || []) { if (c.author === 'you') c.author = ME; for (const r of c.replies || []) if (r.author === 'you') r.author = ME; } return list; };
+// comments written before authors had IDs said 'you'. In your own files that's you (ME). In a file that reaches this
+// computer from someone else it's whoever wrote it there, so it becomes an unknown author ("Someone"), never you.
+const ownAuthors = (list, to = ME) => { for (const c of list || []) { if (c.author === 'you') c.author = to; for (const r of c.replies || []) if (r.author === 'you') r.author = to; } return list; };
 if (typeof BOOT !== 'undefined' && BOOT && BOOT.data) Object.entries(BOOT.data).forEach(([id, d]) => { addPeople(d && d.people, id); ownAuthors(d && d.comments); });
 let comments = bootOr('comments', [
   { id: 'c1', author: 'you', time: 'Yesterday', body: 'Too abstract? Maybe "a drawer of loose parts", something you can picture.', original: 'a pile of loose parts', replies: [] },
@@ -853,7 +854,7 @@ function openComposer() {
   const sel = window.getSelection();
   const r = sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : savedRange;
   if (!r || !page.contains(r.commonAncestorContainer)) return;
-  const id = 'c' + nextId++;
+  const id = 'c' + nextId++ + '.' + ME.slice(2, 6);   // with this computer's mark: a copy that comes back can't reuse it
   const span = document.createElement('span');
   span.className = 'cm pending'; span.dataset.id = id;
   try { r.surroundContents(span); } catch (err) { span.appendChild(r.extractContents()); r.insertNode(span); }
@@ -5174,14 +5175,15 @@ async function openWrthPath(p) {
   const known = Object.entries(P.LIB).find(([, e]) => lc(WRTH.absPath(root, e.path)) === lc(p)) || (f.uuid && Object.entries(P.LIB).find(([, e]) => e.uuid === f.uuid));
   if (known) {
     const [id, e] = known;
-    if (lc(WRTH.absPath(root, e.path)) !== lc(p) && !(BOOT.missing && BOOT.missing[id])) { toast(`“${fileNameOf(id)}” is already open from ${WRTH.absPath(root, e.path)}`); showEditorView(); openTab(fileNameOf(id)); return; }
+    // the same file from somewhere else: a copy that went to someone and came back. Its comments and changes merge in.
+    if (lc(WRTH.absPath(root, e.path)) !== lc(p) && !(BOOT.missing && BOOT.missing[id])) { showEditorView(); openTab(fileNameOf(id)); mergeCopy(id, f, base); return; }
     e.path = inRoot;   // found again where it was, or where it was moved while missing
     if (BOOT.missing && BOOT.missing[id]) { delete BOOT.missing[id]; addOpened(id, f); }
     showEditorView(); openTab(fileNameOf(id)); return;
   }
   const name = uniqueName(f.title || base || 'Untitled');
   P.LIB[name] = { path: inRoot, uuid: f.uuid || crypto.randomUUID(), fresh: !f.uuid };
-  addOpened(name, f);
+  addOpened(name, f, true);
   const color = ['#7EB2F0', '#7DD3A8', '#F0A27E', '#E6D27C', '#BFA3FF'][PROJECTS.length % 5];
   if (!PROJECTS.some(x => x.docs.some(d => d.t === name))) PROJECTS.unshift({ name, color, edited: 'Just now', docs: [{ t: name, when: 'Just now', words: htmlWords(f.html || '') }] });
   TABS.cache[name].color = color;
@@ -5189,12 +5191,12 @@ async function openWrthPath(p) {
   showEditorView(); openTab(name);
 }
 // a file read from disk becomes known to the app: its text, versions and data, counted as already saved
-function addOpened(id, f) {
+function addOpened(id, f, foreign) {
   const P = window.PERSIST, list = [];
   for (const raw of f.versions || []) { try { const v = JSON.parse(raw); if (v && v.id) { list.push(v); P.written[`${id}|v|${v.id}`] = raw; } } catch {} }
   VERS[id] = list;
   let data = {}; try { data = f.data ? JSON.parse(f.data) : {}; } catch {}
-  addPeople(data.people, id); ownAuthors(data.comments);
+  addPeople(data.people, id); ownAuthors(data.comments, foreign ? 'u:unknown' : ME);
   if (id === DATAKEY) { comments = data.comments || []; notes = data.notes || []; links = data.links || []; SOURCES = data.sources || []; }
   else FILEDATA[id] = { comments: data.comments || [], notes: data.notes || [], links: data.links || [], sources: data.sources || [] };
   if (data.fileset) FILESET[id] = data.fileset;
@@ -5425,18 +5427,22 @@ function startReview(all) {
   saveVersion(TABS.active, `Before ${PEOPLE[RV_WHO].name}’s changes`, before, true);
   const items = rvApply();
   if (!items.length) { toast('Nothing left to review'); return; }
-  RV = { items, cur: 0, res: {}, before };
+  RV = { items, cur: 0, res: {}, before, who: RV_WHO };
   histReset();   // the review's own Accept and Reject replace undo until it's done
   app.classList.add('reviewing'); page.contentEditable = 'false'; selmenu.hidden = true;
   if (all) { items.forEach(it => rvResolve(it.id, true, true)); rvFinish(true); return; }
   drawRv(true);
 }
 function rvResolve(id, ok, quiet) {
+  if (RV.plan) { RV.res[id] = ok; RV.onResolve(id, ok); if (!quiet) { rvStep(1); drawRv(true); } return; }
   page.querySelectorAll(`[data-rv="${id}"]`).forEach(e => { (e.tagName === 'INS') === ok ? e.replaceWith(...e.childNodes) : e.remove(); });
-  const p = page.querySelector(`p[data-rvp="${id}"]`);
-  if (p) { if (ok) { p.removeAttribute('class'); p.removeAttribute('data-rvp'); } else p.remove(); }
+  const p = page.querySelector(`[data-rvp="${id}"]`);
+  if (p) { if (ok) { p.classList.remove('rvp'); if (!p.classList.length) p.removeAttribute('class'); p.removeAttribute('data-rvp'); } else p.remove(); }
+  // a whole paragraph of yours their copy doesn't have (or changed): goes when accepted, stays when rejected
+  page.querySelectorAll(`[data-rvgone="${id}"]`).forEach(b => { if (ok) b.remove(); else b.removeAttribute('data-rvgone'); });
   page.normalize();
   RV.res[id] = ok;
+  RV.onResolve?.(id, ok);
   if (!quiet) { rvStep(1); drawRv(true); onEdit(); }
 }
 const rvLeft = () => RV.items.filter(i => !(i.id in RV.res));
@@ -5445,7 +5451,7 @@ function rvStep(d) {   // move to the next (or previous) change still waiting
   let i = RV.cur; for (let k = 0; k < L; k++) { i = (i + (d || 1) + L) % L; if (!(RV.items[i].id in RV.res)) { RV.cur = i; return; } }
 }
 function drawRv(scroll) {
-  const bar = $('#rvbar'), p = PEOPLE[RV_WHO], left = rvLeft(), all = RV.items.length;
+  const bar = $('#rvbar'), p = PEOPLE[RV.who], left = rvLeft(), all = RV.items.length;
   page.querySelectorAll('.rv.cur').forEach(e => e.classList.remove('cur'));
   const av = `<span class="a" style="background:${p.color}">${p.ini}</span>`;
   if (!left.length) {
@@ -5477,11 +5483,235 @@ page.addEventListener('click', e => {   // click a suggestion in the text to jum
   const i = RV.items.findIndex(x => x.id === m.dataset.rv); if (i >= 0) { RV.cur = i; drawRv(); }
 });
 function rvFinish(all) {
-  const acc = Object.values(RV.res).filter(Boolean).length, rej = RV.items.length - acc, before = RV.before, who = PEOPLE[RV_WHO].name;
+  const acc = Object.values(RV.res).filter(Boolean).length, rej = RV.items.length - acc, before = RV.before, who = PEOPLE[RV.who].name, done = RV.onDone;
   RV = null; app.classList.remove('reviewing'); $('#rvbar').hidden = true;
   applyAccess(); histReset(); onEdit(); updateDocNav();
+  if (done) { done(acc, rej); return; }   // a merged copy says what happened itself
   const back = () => { page.innerHTML = before; histReset(); render(); onEdit(); updateDocNav(); toast(`The file is back as it was before ${who}’s changes`); };
   toast(all ? `Accepted all ${acc} of ${who}’s changes · the version from before is in History` : `Review done · ${acc} accepted, ${rej} rejected`, back);
+}
+/* --- a copy that came back: merging it into your file --- */
+// You send someone a .wrth file; they comment (and maybe edit) and send it back. Opening their copy merges it into
+// yours: their new comments go where their words are and their replies join your threads. Where the same comment
+// differs, or they kept one you'd deleted, you choose. If the text differs, each changed, added or removed paragraph
+// is a change to review (Accept / Reject), and a version is saved first so all of it can be taken back.
+// Notes, idea links and sources stay yours.
+const mText = el => el.textContent.replace(/\s+/g, ' ').trim();
+function mBlocks(html) {
+  const d = document.createElement('div'); d.innerHTML = html || '';
+  d.querySelectorAll('.mk').forEach(m => m.remove());
+  return [...d.children];
+}
+// line up two lists of paragraphs: [kind, mine index, theirs index], kind = same / chg / add (theirs only) / del (yours only)
+function mAlign(A, B) {
+  const a = A.map(b => b.tagName + '|' + mText(b)), b = B.map(x => x.tagName + '|' + mText(x)), n = a.length, m = b.length;
+  const L = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const ops = []; let i = 0, j = 0, dels = [], adds = [];
+  // in a stretch that differs, a paragraph of yours and one of theirs that share most words are the same paragraph,
+  // changed; the rest were deleted or added
+  const words = t => new Set(t.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
+  const alike = (x, y) => { const p = words(a[x]), q = words(b[y]); if (!p.size || !q.size) return false; let k = 0; p.forEach(w => q.has(w) && k++); return k / (p.size + q.size - k) >= 0.35; };
+  const flush = () => {
+    let q = 0;
+    for (const x of dels) {
+      const y = adds.findIndex((v, n) => n >= q && alike(x, v));
+      if (y < 0) { ops.push(['del', x, null]); continue; }
+      adds.slice(q, y).forEach(v => ops.push(['add', null, v])); ops.push(['chg', x, adds[y]]); q = y + 1;
+    }
+    adds.slice(q).forEach(v => ops.push(['add', null, v])); dels = []; adds = [];
+  };
+  while (i < n || j < m) {
+    if (i < n && j < m && a[i] === b[j]) { flush(); ops.push(['same', i++, j++]); }
+    else if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) adds.push(j++);
+    else dels.push(i++);
+  }
+  flush(); return ops;
+}
+// character offsets of a comment's words in a paragraph (all its pieces)
+function mSpanOffsets(block, id) {
+  const ps = [...block.querySelectorAll(`.cm[data-id="${CSS.escape(id)}"]`)]; if (!ps.length) return null;
+  const r = document.createRange(); r.selectNodeContents(block); r.setEndBefore(ps[0]);
+  const from = r.toString().length; r.setEndAfter(ps.at(-1));
+  return [from, r.toString().length];
+}
+// a character offset in a paragraph on the page → an editor position
+function mPos(block, off) {
+  const w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT); let n, at = 0, last = null;
+  while ((n = w.nextNode())) { if (off <= at + n.length) return ED.posAt(n, off - at); at += n.length; last = n; }
+  return last ? ED.posAt(last, last.length) : null;
+}
+function mAnchorAt(id, block, from, to) {
+  const a = mPos(block, from), b = mPos(block, to);
+  return a != null && b != null && ED.addComment(id, a, b);
+}
+// a comment that lost its words: its quote, if it's somewhere on the page; else the whole paragraph given
+function mReanchor(id, quote, fallback) {
+  if (anchorOf(id)) return true;
+  const q = (quote || '').replace(/\s+/g, ' ').trim();
+  if (q) for (const b of page.querySelectorAll(':scope > *')) { const i = b.textContent.indexOf(q); if (i >= 0 && !b.matches('[data-rvgone],[data-rvp]')) return mAnchorAt(id, b, i, i + q.length); }
+  return !!fallback && fallback.isConnected && mAnchorAt(id, fallback, 0, fallback.textContent.length);
+}
+// a changed paragraph while it's reviewed: its words, yours and theirs, with only what differs marked. Accepting puts
+// their paragraph in (with its formatting and comments), rejecting puts yours back.
+function mWordDiff(mineText, theirText, tag, rid) {
+  const A = mineText.split(/(\s+)/).filter(Boolean), B = theirText.split(/(\s+)/).filter(Boolean), n = A.length, m = B.length;
+  const L = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const el = document.createElement(tag); el.dataset.rvx = rid; let i = 0, j = 0;
+  const put = (kind, t) => { const last = el.lastChild; if (kind && last && last.nodeType === 1 && last.tagName === kind.toUpperCase()) last.append(t); else if (kind) el.append(rvMark(kind, rid, t)); else el.append(t); };
+  while (i < n || j < m) {
+    if (i < n && j < m && A[i] === B[j]) { put(null, A[i]); i++; j++; }
+    else if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) put('ins', B[j++]);
+    else put('del', A[i++]);
+  }
+  return el;
+}
+// a paragraph's words inside a review mark (a list: each item's words)
+function mWrap(el, tag, rid) {
+  const parts = /^(UL|OL)$/.test(el.tagName) ? [...el.children] : [el];
+  parts.forEach(x => { const m = rvMark(tag, rid); m.append(...x.childNodes); x.append(m); });
+}
+const mWhoName = ks => { const ns = [...new Set(ks.filter(k => !isMe(k)).map(k => PEOPLE[k].name))]; return ns.length ? (ns.length > 2 ? ns.slice(0, 2).join(', ') + ' and others' : ns.join(' and ')) : null; };
+
+function mergeCopy(id, f, base) {
+  if (RV) { toast('Finish the review you’re in first, then open the copy again'); return; }
+  if (DATAKEY !== id || !window.ED) { toast(`Couldn’t merge “${base}”: its file isn’t on the page`); return; }
+  let data = {}; try { data = f.data ? JSON.parse(f.data) : {}; } catch {}
+  addPeople(data.people, id);
+  const theirs = ownAuthors(JSON.parse(JSON.stringify(data.comments || [])));
+  histFlush?.();
+  const before = page.innerHTML;
+  // which comments you once had (in a saved version) but deleted
+  const hadBefore = cid => versionsOf(id).some(v => v.html && v.html.includes(`data-id="${cid}"`));
+  const mine = new Map(comments.map(c => [c.id, c]));
+  // the comments this merge looks after: yours that are on the text now, and the ones it adds. (A comment that had
+  // already lost its words stays as it was.)
+  const tended = new Set(comments.filter(c => anchorOf(c.id)).map(c => c.id));
+  const tBlocks = mBlocks(f.html);
+  const added = [], conflicts = [], back = [], newReplyAuthors = []; let replies = 0;
+  for (const t of theirs) {
+    let m = mine.get(t.id);
+    // the same id for a different comment (two computers both counted to c7): theirs gets a new id
+    if (m && m.author !== t.author && m.original !== t.original && m.body !== t.body) {
+      const nid = 'c' + crypto.randomUUID().replace(/-/g, '').slice(0, 10);
+      tBlocks.forEach(b => b.querySelectorAll(`.cm[data-id="${CSS.escape(t.id)}"]`).forEach(s => { s.dataset.id = nid; }));
+      t.id = nid; m = null;
+    }
+    if (!m) { (hadBefore(t.id) ? back : added).push(t); continue; }
+    // replies: theirs that yours doesn't have join the thread
+    for (const r of t.replies || []) if (!m.replies.some(x => x.body === r.body && (x.author === r.author || (isMe(x.author) && r.author === 'u:unknown')))) { m.replies.push(r); replies++; newReplyAuthors.push(r.author); }
+    const diff = [];
+    if (m.body !== t.body) diff.push('text');
+    if (!!m.resolved !== !!t.resolved) diff.push('resolved');
+    if (m.author !== t.author && !(isMe(m.author) && (isMe(t.author) || t.author === 'u:unknown'))) diff.push('author');   // their app didn't know it was yours
+    if (diff.length) conflicts.push({ kind: 'diff', id: m.id, mine: { body: m.body, resolved: !!m.resolved, author: m.author }, theirs: { body: t.body, resolved: !!t.resolved, author: t.author }, diff });
+  }
+  // whose copy it is: the people (with the app, not imported names) behind what's new in it
+  const fresh = [...added.map(c => c.author), ...newReplyAuthors, ...conflicts.map(x => x.theirs.author)].filter(k => /^[up]:/.test(k) && k !== 'u:unknown' && !isMe(k));
+  const who = mWhoName(fresh), whoCopy = who ? `${who}’s copy` : `the copy “${base}”`;
+  const whoKey = fresh[0] || ('copy' in PEOPLE ? 'copy' : (newPerson('copy', 'The copy', 'var(--muted)'), 'copy'));
+  // the text: paragraph by paragraph
+  const myBlocks = [...page.querySelectorAll(':scope > *')], ops = mAlign(mBlocks(before), tBlocks);
+  // new comments in paragraphs both copies have: where their words are, now
+  const placed = new Set();
+  for (const [k, i, j] of ops) if (k === 'same') for (const c of added) {
+    if (placed.has(c.id)) continue;
+    const o = mSpanOffsets(tBlocks[j], c.id); if (o && mAnchorAt(c.id, page.querySelectorAll(':scope > *')[i], o[0], o[1])) placed.add(c.id);
+  }
+  added.forEach(c => { comments.push(c); tended.add(c.id); });
+  const safe = page.innerHTML;   // what the file keeps while the review is on: your text with their comments placed so far
+  // changed, added and removed paragraphs become changes to review. The review keeps its own plan (each paragraph:
+  // yours, theirs, or both on offer) and draws the whole text from it through the editor after every decision.
+  const myB = mBlocks(safe), items = [], plan = [];
+  const wrapped = (html, tag, rid, attrs) => { const w = document.createElement('div'); w.innerHTML = html; const el = w.firstElementChild; Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v)); mWrap(el, tag, rid); return el.outerHTML; };
+  for (const [k, i, j] of ops) {
+    const mine = i != null ? myB[i].outerHTML : null, theirs = j != null ? tBlocks[j].outerHTML : null;
+    if (k === 'same') { plan.push({ k, mine }); continue; }
+    const rid = 'm' + (items.length + 1), e = { k, rid, mine, theirs };
+    if (k === 'del') { e.show = wrapped(mine, 'del', rid, { 'data-rvgone': rid }); items.push({ id: rid, label: `Deleted “${rvClip(mText(myB[i]))}”` }); }
+    else if (k === 'add') { e.show = wrapped(theirs, 'ins', rid, { 'data-rvp': rid, class: ((tBlocks[j].className || '') + ' rvp').trim() }); items.push({ id: rid, label: `Added “${rvClip(mText(tBlocks[j]))}”` }); }
+    else {
+      const lists = /^(UL|OL)$/.test(myB[i].tagName) || /^(UL|OL)$/.test(tBlocks[j].tagName);
+      e.show = lists ? wrapped(mine, 'del', rid, { 'data-rvgone': rid }) + wrapped(theirs, 'ins', rid, { 'data-rvp': rid, class: 'rvp' })
+        : mWordDiff(myB[i].textContent, tBlocks[j].textContent, tBlocks[j].tagName.toLowerCase(), rid).outerHTML;   // word by word
+      items.push({ id: rid, label: `Changed “${rvClip(mText(tBlocks[j]))}”` });
+    }
+    plan.push(e);
+  }
+  const draw = () => {
+    let sp = page.parentElement; while (sp && !/(auto|scroll)/.test(getComputedStyle(sp).overflowY)) sp = sp.parentElement;   // stay where you are
+    const sc = sp?.scrollTop;
+    page.innerHTML = plan.map(e => e.k === 'same' ? e.mine : !(e.rid in RV.res) ? e.show : RV.res[e.rid] ? (e.theirs || '') : (e.mine || '')).join('');
+    if (sp && sc != null) sp.scrollTop = sc;
+    render();
+  };
+  // once everything's decided: comments that lost their words (yours in a paragraph you let go, theirs in one you
+  // didn't take) go where their quote is, else on the paragraph next to where they were
+  const finish = (acc, rej) => {
+    const near = new Map(); let lastKept = null;
+    plan.forEach(e => {
+      const kept = e.k === 'same' ? e.mine : RV_RES_FINAL[e.rid] ? e.theirs : e.mine, w = document.createElement('div'); w.innerHTML = (e.mine || '') + (e.theirs || '');
+      w.querySelectorAll('.cm[data-id]').forEach(sp => near.has(sp.dataset.id) || near.set(sp.dataset.id, kept ? mText(new DOMParser().parseFromString(kept, 'text/html').body) : lastKept));
+      if (kept) lastKept = mText(new DOMParser().parseFromString(kept, 'text/html').body);
+    });
+    const blockByText = t => t ? [...page.querySelectorAll(':scope > *')].find(b => mText(b) === t) : null;
+    comments.forEach(c => { if (tended.has(c.id) && !anchorOf(c.id)) mReanchor(c.id, c.original, blockByText(near.get(c.id)) || page.querySelector(':scope > p')); });
+    render(); onEdit();
+    mergeConflicts(conflicts, back, who, () => {
+      const n = added.length + back.filter(c => c.kept).length, parts = [];
+      if (n) parts.push(`${n} ${n === 1 ? 'comment' : 'comments'}`); if (replies) parts.push(`${replies} ${replies === 1 ? 'reply' : 'replies'}`);
+      if (items.length) parts.push(`${acc} of ${items.length} ${items.length === 1 ? 'change' : 'changes'} taken`);
+      toast(parts.length ? `Merged ${whoCopy} · ${parts.join(', ')} · the version from before is in History` : `${whoCopy} has nothing new`);
+    });
+  };
+  let RV_RES_FINAL = {};
+  if (!added.length && !replies && !conflicts.length && !back.length && !items.length) { toast(`${whoCopy} has nothing new`); return; }
+  saveVersion(id, `Before merging ${whoCopy}`, before, true);
+  if (!items.length) { finish(0, 0); return; }
+  RV = { items, cur: 0, res: {}, before, safe, who: whoKey, plan: true, onResolve: () => { RV_RES_FINAL = { ...RV.res }; draw(); }, onDone: finish };
+  histReset();
+  app.classList.add('reviewing'); page.contentEditable = 'false'; selmenu.hidden = true;
+  draw(); drawRv(true);
+}
+// the comments where you choose: the same comment changed on both sides, or one you deleted that they kept
+function mergeConflicts(conflicts, back, who, done) {
+  if (!conflicts.length && !back.length) { done(); return; }
+  const q = s => esc(rvClip(s || ''));
+  const row = (x, i) => {
+    const c = comments.find(y => y.id === x.id) || {}, quote = c.original ? `<span class="mq">“${q(c.original)}”</span>` : '';
+    const lines = [];
+    if (x.diff.includes('text')) lines.push(`<div class="md"><span>Yours</span>${esc(x.mine.body)}</div><div class="md"><span>Theirs</span>${esc(x.theirs.body)}</div>`);
+    if (x.diff.includes('resolved')) lines.push(`<div class="md"><span>Status</span>${x.theirs.resolved ? 'Resolved in their copy, open in yours' : 'Open in their copy, resolved in yours'}</div>`);
+    if (x.diff.includes('author')) lines.push(`<div class="md"><span>Belongs to</span>${esc(PEOPLE[x.mine.author].name)} in yours, ${esc(PEOPLE[x.theirs.author].name)} in theirs</div>`);
+    const whose = isMe(x.mine.author) ? 'Your comment' : `${esc(PEOPLE[x.mine.author].name)}’s comment`;
+    return `<div class="mrow" data-mi="${i}"><div class="mh">${whose} ${quote}</div>${lines.join('')}
+      <div class="mch" role="radiogroup"><button data-pick="mine" aria-pressed="true">Keep yours</button><button data-pick="theirs" aria-pressed="false">Use theirs</button></div></div>`;
+  };
+  const brow = (c, i) => `<div class="mrow" data-bi="${i}"><div class="mh">${isMe(c.author) ? 'Your comment' : esc(PEOPLE[c.author].name) + '’s comment'} <span class="mq">“${q(c.original)}”</span></div>
+      <div class="md"><span>Deleted</span>You deleted it; their copy still has it: “${q(c.body)}”</div>
+      <div class="mch" role="radiogroup"><button data-pick="mine" aria-pressed="true">Leave it deleted</button><button data-pick="theirs" aria-pressed="false">Bring it back</button></div></div>`;
+  const n = conflicts.length + back.length;
+  modal.innerHTML = `<div class="scrim"><div class="dialog mergedlg" role="dialog" aria-modal="true" aria-label="Choose what to keep">
+    <h3>${n === 1 ? 'One comment differs' : `${n} comments differ`}</h3>
+    <p class="dsub">${esc(who ? who + '’s copy' : 'Their copy')} and yours don’t agree on ${n === 1 ? 'this comment' : 'these'}. Choose what to keep.</p>
+    <div class="mlist">${conflicts.map(row).join('')}${back.map(brow).join('')}</div>
+    <div class="dact"><button class="post" data-mdone>Done</button></div></div></div>`;
+  const apply = () => {
+    modal.querySelectorAll('.mrow').forEach(r => {
+      const theirs = r.querySelector('[data-pick="theirs"]').getAttribute('aria-pressed') === 'true';
+      if (r.dataset.mi != null) { const x = conflicts[+r.dataset.mi], c = comments.find(y => y.id === x.id);   // theirs: only what differs
+        if (c && theirs) { if (x.diff.includes('text')) c.body = x.theirs.body; if (x.diff.includes('resolved')) c.resolved = x.theirs.resolved; if (x.diff.includes('author')) c.author = x.theirs.author; } }
+      else if (theirs) { const c = back[+r.dataset.bi]; c.kept = true; comments.push(c); mReanchor(c.id, c.original, page.querySelector(':scope > p')); }
+    });
+    closeModal(); render(); onEdit(); done();
+  };
+  modal.querySelector('.mlist').addEventListener('click', e => {
+    const b = e.target.closest('[data-pick]'); if (!b) return;
+    b.parentElement.querySelectorAll('[data-pick]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  });
+  modal.querySelector('[data-mdone]').addEventListener('click', apply);
+  modal.querySelector('[data-mdone]').focus();
 }
 const sprintMenu = () => `<div class="ctxh">Writing sprint</div>${mi('spause', SPR.paused ? 'reopen' : 'clock', SPR.paused ? 'Resume' : 'Pause')}${mi('send', 'check', 'End sprint now')}`;
 

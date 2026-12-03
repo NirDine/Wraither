@@ -1679,3 +1679,16 @@ select.sinp option{background:var(--raised)}
 .pi.lifted{position:fixed;z-index:60;margin:0;pointer-events:none;transform:rotate(1.5deg) scale(1.03);box-shadow:0 1px 0 rgba(0,0,0,.3),0 26px 44px -16px rgba(0,0,0,.85);transition:transform .15s,box-shadow .15s}
 .pgap{margin-bottom:22px;border-radius:3px;border:1.5px dashed var(--border);background:color-mix(in srgb,var(--text) 3%,transparent)}
 .wall-dragging,.wall-dragging *{cursor:grabbing!important;user-select:none}
+
+/* merging a copy that came back: the comments where you choose */
+.mergedlg{width:min(560px,calc(100vw - 48px))}
+.mergedlg .mlist{display:grid;gap:10px;max-height:min(52vh,460px);overflow-y:auto;margin:4px 0 16px;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+.mrow{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:6px;background:var(--deep)}
+.mrow .mh{font-size:12px;font-weight:500;color:var(--text)}
+.mrow .mq{font-weight:400;font-style:italic;color:var(--muted)}
+.mrow .md{font-size:12.5px;line-height:1.5;color:var(--soft);display:grid;grid-template-columns:76px 1fr;gap:8px;overflow-wrap:anywhere}
+.mrow .md>span{font-size:11px;color:var(--muted);padding-top:1px}
+.mrow .mch{display:flex;gap:6px;margin-top:2px}
+.mrow .mch button{height:28px;padding:0 12px;border-radius:8px;font-size:12px;color:var(--soft);border:1px solid var(--border)}
+.mrow .mch button:hover{background:var(--hover);color:var(--text)}
+.mrow .mch button[aria-pressed="true"]{background:color-mix(in srgb,var(--brand) 18%,transparent);border-color:color-mix(in srgb,var(--brand-text) 45%,var(--border));color:var(--bright)}

@@ -30,7 +30,9 @@
     const ids = new Set(['main', ...TABS.list.map(t => t.id), ...Object.keys(TABS.cache)]);
     for (const id of ids) {
       const t = tabOf(id) || TABS.cache[id];
-      const html = onPage(id) ? page.innerHTML : t && t.html;
+      // during a review the page shows the changes on offer (struck out, underlined); the file keeps the text as it
+      // was before them until the review is done
+      const html = onPage(id) ? (typeof RV !== 'undefined' && RV && (RV.safe ?? RV.before) || page.innerHTML) : t && t.html;
       if (html != null) out[id] = html;
     }
     return out;

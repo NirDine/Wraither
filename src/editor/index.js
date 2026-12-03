@@ -453,6 +453,12 @@ function setCommentRange(id, from, to) {
   view.dispatch(view.state.tr.removeMark(r.from, r.to, m).addMark(from, to, m));
   return true;
 }
+// A comment's words (a merged copy's comment, put where its words are in this text)
+function addComment(id, from, to) {
+  flushDOM(); if (!(from < to)) return false;
+  view.dispatch(view.state.tr.addMark(from, to, M.cm.create({ id })));
+  return true;
+}
 const posAt = (node, off) => view.posAtDOM(node, off);
 const textBetween = (from, to) => view.state.doc.textBetween(from, to, ' ', ' ');
 
@@ -499,7 +505,7 @@ function setLink(r, href) {
 }
 
 window.ED = {
-  mount, getHTML, setHTML, htmlToDoc, docToHTML, schema, syncSelection, moveBlocks, keepSpan, rewrapSpan, setSpanRange, commentRange, commentsBetween, setCommentRange, posAt, textBetween, linkInfo, setLink,
+  mount, getHTML, setHTML, htmlToDoc, docToHTML, schema, syncSelection, moveBlocks, keepSpan, rewrapSpan, setSpanRange, commentRange, commentsBetween, setCommentRange, addComment, posAt, textBetween, linkInfo, setLink,
   // the file's text with a line break between blocks (the "Draft" label is not text)
   text: () => {
     if (!view) return '';

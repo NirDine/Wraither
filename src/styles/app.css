@@ -1000,7 +1000,10 @@ padding:14px;display:grid;gap:12px;background:var(--raised);border:1px solid var
 .ghead{transition:box-shadow .2s}
 .gmain.scrolled .ghead{box-shadow:0 1px 0 var(--line)}   /* hairline only once projects pass under the row */
 /* titles in the top row are chrome labels, the same size as the "Comments" title and tab text, not page headings */
-.ghead h1{margin:0 auto 0 0;font-size:14px;font-weight:600;color:var(--text)}
+/* laid out like Notes: the title (with its count) in a row of its own; the search up beside the window buttons */
+.ghead{height:72px}
+.ghead h1{margin:0 auto 0 0;font-size:18px;font-weight:600;color:var(--text);display:flex;align-items:center;gap:8px}
+.ghead .bsearch{align-self:flex-start;margin-top:9px}
 .ghead .bsearch{margin-left:0;height:30px}.ghead .gaddsec{margin-left:0}
 .ggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:24px 22px}
 .card{position:relative;display:grid;gap:10px;text-align:left;min-width:0;user-select:none}
@@ -1034,8 +1037,8 @@ padding:14px;display:grid;gap:12px;background:var(--raised);border:1px solid var
 .gempty{display:grid;place-items:center;aspect-ratio:4/3;padding:0 22px;border:1px dashed var(--line);border-radius:10px;font-size:12px;line-height:1.5;color:var(--muted);text-align:center}
 .gaddsec{margin-left:4px}
 /* Trash view: same cards, greyed covers, Restore + delete-forever under each; nothing opens from here */
-.gallery.at-trash #gAddSec,.gallery.at-trash .gsec,.gallery.at-trash .glist{display:none}
-.gallery.at-flat #gAddSec,.gallery.at-flat .gsec,.gallery.at-flat .glist{display:none}
+.gallery.at-trash .gsec,.gallery.at-trash .glist{display:none}
+.gallery.at-flat .gsec,.gallery.at-flat .glist{display:none}
 /* All projects: a flat sortable list */
 .galist{min-width:0}   /* All projects: the list spans the gallery, like the project grid */
 .garow{display:grid;grid-template-columns:minmax(0,1fr) 170px 90px 120px;align-items:center;gap:16px;width:100%;height:44px;padding:0 12px;margin:0 -12px;border-radius:8px;text-align:left;font-size:13px;color:var(--soft);box-sizing:content-box}
@@ -1083,7 +1086,7 @@ button.garow:hover+button.garow{border-top-color:transparent}
 .sheet .ln{height:3px;border-radius:2px;background:var(--hover);margin-top:7px}
 .cmeta{display:grid;gap:2px;min-width:0;padding:0 2px}
 .cmeta .n{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:500;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cmeta .n i{width:7px;height:7px;border-radius:50%;background:var(--p);flex:none}
+.cmeta .n i{width:7px;height:7px;border-radius:50%;background:var(--st,var(--muted));flex:none}   /* the file's status colour (Idea, Draft, Revising…) */
 .cmeta .s{font-size:11.5px;color:var(--muted);padding-left:14px}
 .cover.newc{display:grid;place-items:center;align-content:center;gap:8px;padding:0;background:none;border:1px dashed var(--border);color:var(--muted);font-size:12.5px}
 .card:hover .cover.newc{color:var(--bright);border-color:var(--thread)}
@@ -1740,5 +1743,10 @@ body.no-motion .sprint.done,body.no-motion .app.focus .foot.sprlit{animation:non
 #gdropline{position:fixed;z-index:199;pointer-events:none;border-radius:2px;background:var(--brand-text)}
 body.gdragging,body.gdragging *{cursor:grabbing!important;user-select:none!important}
 .gsect{border-radius:12px;transition:background .12s,box-shadow .12s}
+/* while a project is dragged: a place below the sections (kept in view at the bottom) that makes a new section */
+.gnewsec{position:sticky;bottom:14px;z-index:3}
+.gnewdrop{display:flex;align-items:center;justify-content:center;gap:8px;height:56px;border:1px dashed var(--border);border-radius:10px;background:var(--editor);font-size:12.5px;color:var(--muted);transition:color .15s,border-color .15s,background .15s}
+.gnewsec.gdropin{background:none;box-shadow:none}
+.gnewsec.gdropin .gnewdrop{border-color:var(--brand);color:var(--bright);background:color-mix(in srgb,var(--brand) 10%,var(--editor))}
 .gsect.gdropin{background:color-mix(in srgb,var(--brand) 6%,transparent);box-shadow:0 0 0 10px color-mix(in srgb,var(--brand) 6%,transparent)}
 .card.gdragsrc,.gsect.gdragsrc{opacity:.4}

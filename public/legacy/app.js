@@ -2508,7 +2508,7 @@ const galleryItems = () => {
 };
 function allGalleryItems() {
   const items = isV3()
-    ? singleProjects().map(p => ({ key: p.name, cover: GAL.names[p.name] || p.name, color: p.color, meta: [p.words ? fmt(p.words) + ' words' : '', p.edited].filter(Boolean).join(' · ') }))
+    ? singleProjects().map(p => ({ key: p.name, cover: GAL.names[p.name] || p.name, color: p.color, st: p.status ? p.status[1] : '', stName: p.status ? p.status[0] : '', meta: [p.words ? fmt(p.words) + ' words' : '', p.edited].filter(Boolean).join(' · ') }))
     : PROJECTS.map(p => ({ key: p.name, cover: p.docs[0].t, color: p.color, meta: `${p.docs.length} ${p.docs.length === 1 ? 'file' : 'files'} · ${p.edited}`, extra: p.docs.map(d => d.t).join(' ') }));
   return items.filter(it => !GAL.gone.has(it.key));
 }
@@ -2517,7 +2517,9 @@ function renderGallery() {
   const inTrash = GAL.view === 'trash';
   gallery.classList.toggle('at-trash', inTrash);
   gallery.classList.toggle('at-flat', GAL.view === 'all');
-  $('.ghead h1').textContent = { trash: 'Trash', all: 'All projects' }[GAL.view] || 'Projects';
+  // the title and how many projects it holds, as Notes shows its count
+  const gn = inTrash ? GAL.trash.size : allGalleryItems().filter(it => !GAL.trash.has(it.key)).length;
+  $('.ghead h1').innerHTML = `${{ trash: 'Trash', all: 'All projects' }[GAL.view] || 'Projects'} <span class="count">${gn}</span>`;
   if (inTrash) { renderTrash(m); return; }
   $('#gEmpty').hidden = true;
   if (GAL.view === 'all') { renderAllProjects(m); return; }
@@ -2526,10 +2528,10 @@ function renderGallery() {
   const newCard = `<button class="card" data-gnew><span class="cover newc">${icon('plus', 20)}New project</span></button>`;
   const shown = galleryItems().filter(it => m(`${galName(it)} ${it.cover} ${it.extra || ''}`));
   let n = 0;
-  const card = it => `<button class="card${GAL.sel.has(it.key) ? ' picked' : ''}" data-proj="${esc(it.key)}" style="--p:${it.color}">
+  const card = it => `<button class="card${GAL.sel.has(it.key) ? ' picked' : ''}" data-proj="${esc(it.key)}" style="--p:${it.color}${it.st ? `;--st:${it.st}` : ''}"${it.stName ? ` data-status="${it.stName}"` : ''}>
       ${GAL.selMode ? `<span class="gchk">${GAL.sel.has(it.key) ? icon('check', 12) : ''}</span>` : ''}
       <span class="cover"><span class="sheet"><span class="st">${esc(it.cover)}</span>${LINES[n++ % LINES.length].map(w => `<span class="ln" style="width:${w}%"></span>`).join('')}</span></span>
-      <span class="cmeta"><span class="n"><i></i><span class="nt">${esc(galName(it))}</span></span><span class="s">${esc(it.meta)}</span></span></button>`;
+      <span class="cmeta"><span class="n"><i${it.stName ? ` title="${it.stName}"` : ''}></i><span class="nt">${esc(galName(it))}</span></span><span class="s">${esc(it.meta)}</span></span></button>`;
   const secs = [...GAL.sections, { id: '', name: 'Projects', fixed: true }];
   $('#ggrid').innerHTML = secs.map(sec => {
     const mine = shown.filter(it => (GAL.sections.some(s => s.id === GAL.of[it.key]) ? GAL.of[it.key] : '') === sec.id);
@@ -2691,8 +2693,19 @@ function showGallery() {
 const singleProjects = () => PROJECTS.flatMap(p => p.docs.map(d => {
   const id = d.cur ? 'main' : d.t, at = FILEAT[id] || 0;
   return { name: d.cur ? mainName() : d.t, color: p.color, cur: d.cur, at,
-    edited: at ? 'Edited ' + editedLabel(at).replace(/^Just now$/, 'just now') : BW ? '' : d.when || '', words: d.cur ? mainWords() : fileWords(id, d) };
+    edited: at ? 'Edited ' + editedLabel(at).replace(/^Just now$/, 'just now') : BW ? '' : d.when || '', words: d.cur ? mainWords() : fileWords(id, d),
+    status: fileStatus(id) };
 }));
+// a file's status (the tag above its title: Idea, Draft, Revising…): read from the page for the file on it, else from
+// its saved text (remembered per text, so the gallery doesn't parse every file on every redraw)
+const statusText = new WeakMap();
+function fileStatus(id) {
+  if (id === TABS.onPage) return statusOf(page.querySelector(':scope > .meta')?.textContent);
+  const t = tabOf(id) || TABS.cache[id]; if (!t || t.html == null) return null;
+  let s = statusText.get(t);
+  if (!s || s.html !== t.html) { const m = /<div[^>]*class="[^"]*\bmeta\b[^"]*"[^>]*>([^<]*)</.exec(t.html); s = { html: t.html, text: m ? m[1] : '' }; statusText.set(t, s); }
+  return statusOf(s.text);
+}
 // a file's word count: the open tab's own count, else counted from its saved text
 function fileWords(id, d) {
   const t = tabOf(id) || TABS.cache[id];
@@ -3081,6 +3094,8 @@ document.addEventListener('pointermove', e => {
     // an empty Projects section is hidden; while a project is dragged it's there to drop into
     if (gDrag.keys && !$('#ggrid').querySelector('.gsect[data-sec=""]')) $('#ggrid').insertAdjacentHTML('beforeend',
       `<section class="gsect gtemp" data-sec=""><div class="gsech nocol" data-sec=""><span class="tg"></span><span class="gi">${icon('folder', 15)}</span><span class="gsn">Projects</span></div><div class="ggrid"><div class="gempty">Drop here to take it out of its section.</div></div></section>`);
+    // and below the sections, a place to drop it that makes a new section around it (the gallery's New section)
+    if (gDrag.keys) $('#ggrid').insertAdjacentHTML('beforeend', `<section class="gsect gtemp gnewsec" data-sec="__new"><div class="gnewdrop">${icon('plus', 15)}Drop here for a new section</div></section>`);
     (gDrag.card || gallery.querySelector(`.gsect[data-sec="${gDrag.sec}"]`))?.classList.add('gdragsrc');
   }
   gDrag.ghost.style.transform = `translate(${e.clientX + 12}px, ${e.clientY + 10}px)`;
@@ -3118,6 +3133,7 @@ function endGDrag(e) {
   gallery.querySelectorAll('.gtemp').forEach(x => x.remove());
   skipClick = true; gDragEnded = true; setTimeout(() => { skipClick = false; gDragEnded = false; }, 0);
   if (!d.to || e.type === 'pointercancel') return;
+  if (d.keys && d.to.sec === '__new') { newSection(d.keys, true); return; }   // a new section with them in it, its name ready to type
   if (d.keys) {
     const sec = d.to.sec, all = galleryItems().map(it => it.key), moved = d.keys, rest = all.filter(k => !moved.includes(k));
     const inSec = k => (GAL.sections.some(s => s.id === GAL.of[k]) ? GAL.of[k] : '') === sec;
@@ -3143,8 +3159,9 @@ function galPin(keys) {
   keys.forEach(k => { if (unpin) delete GAL.of[k]; else GAL.of[k] = 'pinned'; });
   toast(`${unpin ? 'Unpinned' : 'Pinned'} ${keys.length > 1 ? keys.length + ' projects' : '“' + (GAL.names[keys[0]] || keys[0]) + '”'}`);
 }
-function galMove(keys, sec) {
+function galMove(keys, sec, quiet) {
   keys.forEach(k => { if (sec) GAL.of[k] = sec; else delete GAL.of[k]; });
+  if (quiet) return;
   const name = sec ? GAL.sections.find(s => s.id === sec).name : 'Projects';
   toast(`Moved ${keys.length > 1 ? keys.length + ' projects' : 'to'} ${keys.length > 1 ? 'to ' : ''}${name}`);
 }
@@ -3159,9 +3176,9 @@ function galTrash(keys, fromEditor) {
     if (fromEditor && open.length) open.forEach(k => openProject(k)); else if (!gallery.hidden) renderGallery();
   });
 }
-function newSection(thenMove) {
+function newSection(thenMove, quiet) {
   const id = 'g' + GAL.nextSec++; GAL.sections.push({ id, name: 'New section' });
-  if (thenMove) galMove(thenMove, id);
+  if (thenMove) galMove(thenMove, id, quiet);
   GAL.collapsed.delete(id); renderGallery(); renameSection(id);
 }
 function renameSection(id) {
@@ -3225,22 +3242,30 @@ function projectMenu(keys) {
     ${one ? mi('rename', 'pencil', 'Rename') + mi('dup', 'copy', 'Duplicate') + mi('reveal', 'folder', 'Show in folder') + SEP : ''}
     ${one ? mi('select', 'check', 'Select') : mi('clear', 'x', 'Clear selection')}${mi('trash', 'trash', 'Move to trash', '', 'danger')}`;
 }
+// A section's menu (its ⋯ button, or a right-click anywhere in it): your own sections can be renamed, moved and
+// deleted; Pinned and Projects only fold. New section is here too (and dropping a project below the last section).
+function secMenu(id) {
+  const own = GAL.sections.find(s => s.id === id && s.id !== 'pinned'), mine = GAL.sections.filter(s => s.id !== 'pinned'), i = own ? mine.indexOf(own) : -1;
+  return `${own ? mi('srename', 'pencil', 'Rename section') : ''}${mi('scol', GAL.collapsed.has(id) ? 'chevron' : 'chevup', GAL.collapsed.has(id) ? 'Expand' : 'Collapse')}`
+    + (own && mine.length > 1 ? `${i > 0 ? mi('sup', 'chevup', 'Move up') : ''}${i < mine.length - 1 ? mi('sdown', 'chevron', 'Move down') : ''}` : '')
+    + `${SEP}${mi('snew', 'plus', 'New section')}${own ? SEP + mi('sdel', 'trash', 'Delete section', '', 'danger') : ''}`;
+}
 function openSecMenu(btn, id) {
   btn.setAttribute('aria-expanded', 'true'); const r = btn.getBoundingClientRect();
-  openGctx(r.left, r.bottom + 4, { sec: id }, `${mi('srename', 'pencil', 'Rename section')}${SEP}${mi('sdel', 'trash', 'Delete section', '', 'danger')}`);
+  openGctx(r.left, r.bottom + 4, { sec: id }, secMenu(id));
 }
 gallery.addEventListener('contextmenu', e => {
-  const c = e.target.closest('.card[data-proj]'), h = e.target.closest('.gsech'), tc = e.target.closest('.tcard');
+  const c = e.target.closest('.card[data-proj]'), h = e.target.closest('.gsect[data-sec]'), tc = e.target.closest('.tcard');
   if (tc) { e.preventDefault(); openGctx(e.clientX, e.clientY, { keys: [tc.dataset.tproj] }, `${mi('trestore', 'reopen', 'Restore')}${SEP}${mi('tgone', 'trash', 'Delete forever…', '', 'danger')}`); return; }
   if (c) {
     e.preventDefault(); clearTimeout(holdT); c.classList.remove('holding');
     const k = c.dataset.proj;
     const keys = GAL.selMode && GAL.sel.has(k) && GAL.sel.size > 1 ? [...GAL.sel] : [k];
     openGctx(e.clientX, e.clientY, { keys }, projectMenu(keys));
-  } else if (h) {
-    const sec = GAL.sections.find(s => s.id === h.dataset.sec);
-    if (!sec || sec.fixed) return;
-    e.preventDefault(); openGctx(e.clientX, e.clientY, { sec: sec.id }, `${mi('srename', 'pencil', 'Rename section')}${SEP}${mi('sdel', 'trash', 'Delete section', '', 'danger')}`);
+  } else if (h && GAL.view === 'home') {   // anywhere in a section that isn't a project: the section's menu
+    e.preventDefault(); openGctx(e.clientX, e.clientY, { sec: h.dataset.sec }, secMenu(h.dataset.sec));
+  } else if (GAL.view === 'home' && e.target.closest('.gmain') && !e.target.closest('input,[contenteditable]')) {
+    e.preventDefault(); openGctx(e.clientX, e.clientY, {}, mi('snew', 'plus', 'New section'));
   }
 });
 gctx.addEventListener('mousedown', e => e.preventDefault());
@@ -3263,6 +3288,12 @@ gctx.addEventListener('click', e => {
   else if (k === 'clear') { GAL.selMode = false; GAL.sel.clear(); }
   else if (k === 'trash') { galTrash(keys); keys.forEach(x => GAL.sel.delete(x)); if (!GAL.sel.size) GAL.selMode = false; }
   else if (k === 'srename') { renameSection(t.sec); return; }
+  else if (k === 'snew') { newSection(); return; }
+  else if (k === 'scol') { GAL.collapsed.has(t.sec) ? GAL.collapsed.delete(t.sec) : GAL.collapsed.add(t.sec); }
+  else if (k === 'sup' || k === 'sdown') {   // swap with the next of your own sections that way (Pinned stays first)
+    const mine = GAL.sections.filter(s => s.id !== 'pinned'), i = mine.findIndex(s => s.id === t.sec), j = i + (k === 'sup' ? -1 : 1);
+    if (i >= 0 && mine[j]) { [mine[i], mine[j]] = [mine[j], mine[i]]; GAL.sections = [...GAL.sections.filter(s => s.id === 'pinned'), ...mine]; }
+  }
   else if (k === 'sdel') { const s = GAL.sections.find(x => x.id === t.sec); GAL.sections = GAL.sections.filter(x => x.id !== t.sec);
     Object.keys(GAL.of).forEach(x => { if (GAL.of[x] === t.sec) delete GAL.of[x]; }); toast(`Deleted “${s.name}”. Its projects moved to Projects.`); }
   if (k !== 'mvnew') renderGallery();
@@ -3277,7 +3308,6 @@ gselbar.addEventListener('click', e => {
     const gr = gallery.getBoundingClientRect(); gctx.style.top = (r.top - gr.top - gctx.offsetHeight - 6) + 'px'; }
   else if (k === 'trash') { galTrash(keys); GAL.sel.clear(); setSelMode(false); }
 });
-$('#gAddSec').addEventListener('click', () => newSection());
 document.addEventListener('mousedown', e => { if (!gctx.hidden && !gctx.contains(e.target)) closeGctx(); });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || gallery.hidden) return;

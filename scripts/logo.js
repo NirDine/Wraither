@@ -101,3 +101,6 @@ if (img.w !== img.h) throw new Error(`${SRC} should be square (it's ${img.w} × 
 writePng(ICON, img.w > 1024 ? shrink(img, 1024) : img);
 writePng(MARK, markOf(shrink(img, MARK_SIZE)));
 console.log(`${SRC} (${img.w} × ${img.h}) → ${ICON}, ${MARK}`);
+// The icons are built into the program file, but only when these change: mark them, so the next build uses the new ones
+const now = new Date();
+for (const f of ['src-tauri/build.rs', 'src-tauri/tauri.conf.json', 'src-tauri/src/main.rs']) fs.utimesSync(f, now, now);

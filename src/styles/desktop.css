@@ -26,9 +26,3 @@ body.dev .proto{display:flex;padding:8px 16px;border-bottom:1px solid var(--line
    layout (sidebar width, theme, open view), so the first thing on screen is the finished layout, not one sliding into place. */
 .booting body{visibility:hidden}
 .booting *,.booting *::before,.booting *::after{transition:none!important;animation:none!important}
-
-/* Trying Deadbeat (Måns Grebäck) for the app's name. Personal-use licence only: the file is in public/fonts/trial,
-   which git ignores, and a commercial licence is needed before Wraither ships with it. Without the file the name
-   falls back to the app's own font. */
-@font-face{font-family:'Deadbeat';src:url(/fonts/trial/Deadbeat.otf) format('opentype');font-display:block}
-.app.wide .rname,.gbrand .gl{font-family:'Deadbeat','Poppins',sans-serif;font-weight:400;font-size:28px;line-height:1;letter-spacing:.01em}

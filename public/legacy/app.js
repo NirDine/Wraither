@@ -871,7 +871,9 @@ function showPeek(el, mx, my) {
   cpeek.style.left = Math.max(8, Math.min(mx - ar.left - 24, ar.width - w - 8)) + 'px';
   cpeek.style.top = (r.bottom + 6 + h > ar.bottom - 8 ? Math.max(8, r.top - ar.top - 6 - h) : r.bottom - ar.top + 6) + 'px';
 }
-const peeking = () => SET.peek !== false && app.classList.contains('no-comments') && !app.classList.contains('focus') && !app.classList.contains('at-gallery');
+// in focus mode the panel is out of sight unless it's pinned (its rail button) or brought out at the edge
+const peeking = () => SET.peek !== false && !app.classList.contains('at-gallery') && (app.classList.contains('focus')
+  ? !app.classList.contains('pin-r') && !app.classList.contains('edge-r') : app.classList.contains('no-comments'));
 page.addEventListener('mouseover', e => {
   const el = e.target.closest('span.cm,span.il');
   if (el === peekEl) return;

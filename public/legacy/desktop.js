@@ -37,9 +37,12 @@
     window.addEventListener('DOMContentLoaded', paint);
   }
 
-  // Ctrl Shift D shows the prototype's demo switches
+  // Ctrl Shift D shows the prototype's demo switches, in development builds only (the installed app never has them)
   window.addEventListener('keydown', e => {
-    if (e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyD') { e.preventDefault(); document.body.classList.toggle('dev'); }
+    if (e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyD') {
+      e.preventDefault();
+      window.__TAURI__.core.invoke('dev_build').then(dev => { if (dev) document.body.classList.toggle('dev'); }).catch(() => {});
+    }
   }, true);
 
   // Browser shortcuts a desktop app shouldn't have (reload, browser find, print dialog, zoom of the whole UI…).

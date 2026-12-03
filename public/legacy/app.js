@@ -282,7 +282,7 @@ function replyBlock(c) {
   if (selected !== c.id || editing?.id === c.id || !canDo('comment')) return '';
   const d = RDRAFT[c.id] || '', open = !!d;   // also opens while focused (:focus-within)
   return `<div class="rbox${open ? ' open' : ''}"><span class="rav" style="background:${PEOPLE.you.color}">${PEOPLE.you.ini}</span>
-    <div class="rin"><textarea class="rtext" rows="1" aria-label="Reply" placeholder="Reply… (@ to mention)">${esc(d)}</textarea>
+    <div class="rin"><textarea class="rtext" rows="1" aria-label="Reply" placeholder="Reply…${window.__TAURI__ ? '' : ' (@ to mention)'}">${esc(d)}</textarea>
     <div class="cact"><span class="hint">${sendHint('send')}</span><span class="btns"><button class="cancel" data-act="rcancel">Cancel</button><button class="post" data-act="rsend">Reply</button></span></div></div></div>`;
 }
 function startReply(id) { const c = comments.find(x => x.id === id); if (!c || c.resolved) return; openMenu = null; editing = null; selected = id; replyFocus = id; render(); }
@@ -299,7 +299,7 @@ function composerBlock() {
       <button class="who" data-act="who" title="Change author">${'<span class="dot"></span>'}${p.name}${icon('chevron', 12)}</button>
       <div class="content" style="padding-left:0;margin-top:10px;gap:10px">
         <div class="orig" style="cursor:default">${icon('quotemark', 11)}<span class="otext">${esc(composer.text)}</span></div>
-        <textarea id="ctext" aria-label="Comment" placeholder="Add a comment… (@ to mention someone)">${esc(composer.draft || '')}</textarea>
+        <textarea id="ctext" aria-label="Comment" placeholder="Add a comment…${window.__TAURI__ ? '' : ' (@ to mention someone)'}">${esc(composer.draft || '')}</textarea>
         ${composer.error ? '<p class="err">Write a comment first.</p>' : ''}
         <div class="cact"><span class="hint">${sendHint('post')}</span><span class="btns"><button class="cancel" data-act="cancel">Cancel</button><button class="post" data-act="post">Comment</button></span></div>
       </div></div></div>`;
@@ -1966,7 +1966,10 @@ document.addEventListener('keydown', e => {
 }, true);
 // Sharing: everyone on the file shows as a face stack in the comments footer; Invite opens a small share card above it
 // perm: owner / edit / comment / view; pending: invited but not joined yet
-const SHARE = [{ k: 'you', perm: 'owner' }, { k: 'ana', perm: 'edit' }, { k: 'leo', perm: 'comment' }];
+// The desktop app has no sharing until live sync (step 8): no invites, room codes, faces or @mentions. Comments stay.
+const SOLO = DESK;
+if (SOLO) document.body.classList.add('solo');
+const SHARE = SOLO ? [{ k: 'you', perm: 'owner' }] : [{ k: 'you', perm: 'owner' }, { k: 'ana', perm: 'edit' }, { k: 'leo', perm: 'comment' }];
 const PERMS = { edit: ['Can edit', 'Change the text, comment and add notes'], comment: ['Can comment', 'Read and comment, not change the text'] };
 const escH = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const sharePerson = s => s.p ? s.p : s.k ? PEOPLE[s.k] : s.fid ? FRIEND_BY[s.fid] : { name: s.mail, ini: s.mail[0].toUpperCase(), color: 'var(--thread)' };
@@ -3535,6 +3538,7 @@ const SETTINGS = [
     ['impTitle', 'Name the file after its first heading', 'Off uses the file’s name instead.', ['toggle']]]],
   ['keys', 'Shortcuts', 'keyboard', 'Click a shortcut, then press the new keys.', KEYS.map(([l, k]) => ['key:' + l, l, '', ['key', k]])]
 ];
+if (SOLO) SETTINGS.splice(SETTINGS.findIndex(x => x[0] === 'share'), 1);
 let setFrom = null, setQ = '', recKey = null;
 function setControl(k, c) {
   const v = SET[k], [type] = c;
@@ -3874,6 +3878,7 @@ const COMMANDS = [
   { k: 'prefs', l: 'Settings', ic: 'settings', h: 'Ctrl ,' }, { k: 'keys', l: 'Keyboard shortcuts', ic: 'keyboard', h: 'Ctrl /' },
   { k: 'zin', l: 'Bigger text', ic: 'plus', h: 'Ctrl +' }, { k: 'zout', l: 'Smaller text', ic: 'heading', h: 'Ctrl −' }
 ];
+if (SOLO) COMMANDS.splice(COMMANDS.findIndex(c => c.k === 'join'), 1);
 let pal = null;
 function palGroups() {
   const q = pal.q.trim().toLowerCase(), m = s => !q || s.toLowerCase().includes(q);
@@ -3883,7 +3888,7 @@ function palGroups() {
     : p0.docs.map(d => ({ doc: true, l: d.t, h: d.when, ic: 'essays', cur: d.cur }))).filter(d => m(d.l));
   const heads = [...page.querySelectorAll('h1,h2,h3')].map(h => ({ head: h, l: h.textContent.trim(), h: 'Heading', ic: 'heading' })).filter(x => q && m(x.l));
   const cmds = v3 ? COMMANDS.filter(c => c.k !== 'dash').map(c => c.k === 'new' ? { ...c, l: 'New project' } : c) : COMMANDS;
-  if (pal.mode === 'open') return [['', [{ k: 'new', l: v3 ? 'New project' : 'New file', ic: 'plus', h: 'Ctrl N' }, DESK ? { k: 'import', l: 'Open a file on this computer…', ic: 'folderopen', h: '.wrth .docx .odt .md .txt .html' } : { k: 'import', l: 'Import a file…', ic: 'upload', h: '.md .txt .docx .odt .html' }].filter(c => m(c.l))], [v3 ? 'Projects' : curProject, docs], ['Shared with you', [{ k: 'join', l: 'Join with code…', ic: 'join', h: '' }].filter(c => m(c.l) || m('room code'))]];
+  if (pal.mode === 'open') return [['', [{ k: 'new', l: v3 ? 'New project' : 'New file', ic: 'plus', h: 'Ctrl N' }, DESK ? { k: 'import', l: 'Open a file on this computer…', ic: 'folderopen', h: '.wrth .docx .odt .md .txt .html' } : { k: 'import', l: 'Import a file…', ic: 'upload', h: '.md .txt .docx .odt .html' }].filter(c => m(c.l))], [v3 ? 'Projects' : curProject, docs], ['Shared with you', [{ k: 'join', l: 'Join with code…', ic: 'join', h: '' }].filter(c => !SOLO && (m(c.l) || m('room code')))]];
   const [all, recent] = v3 ? ['Projects', 'Recent projects'] : ['Files', 'Recent files'];
   return q ? [['Commands', cmds.filter(c => m(c.l))], [all, docs], ['In this file', heads]] : [['Commands', cmds], [recent, docs.slice(0, 3)]];
 }
@@ -5399,6 +5404,7 @@ const sprintMenu = () => `<div class="ctxh">Writing sprint</div>${mi('spause', S
 /* ---------- @mentions in comments ---------- */
 // Type @ in a comment to pick someone on this file; they're told (through Steam in the real app).
 function mentionables() {   // function declarations: comments render before this part of the script has run
+  if (window.__TAURI__) return [];   // the desktop app: nobody to tell until live sync (same test as SOLO, which may not exist yet)
   const ps = Object.values(PEOPLE).filter(p => p.name !== 'You').map(p => ({ name: p.name, color: p.color, ini: p.ini }));
   let share = []; try { share = SHARE; } catch {}
   share.forEach(s => { if (s.p && s.p.name && !ps.some(x => x.name === s.p.name.split(' ')[0]) && s.p.name !== 'You') ps.push({ name: s.p.name.split(' ')[0], color: s.p.color, ini: s.p.ini }); });

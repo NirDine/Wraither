@@ -26,3 +26,6 @@ body.dev .proto{display:flex;padding:8px 16px;border-bottom:1px solid var(--line
    layout (sidebar width, theme, open view), so the first thing on screen is the finished layout, not one sliding into place. */
 .booting body{visibility:hidden}
 .booting *,.booting *::before,.booting *::after{transition:none!important;animation:none!important}
+
+/* No sharing until live sync: the comments footer (faces + Invite), its share cards and Join with code are hidden */
+body.solo .cfoot,body.solo .sharepop,body.solo .gjoin{display:none!important}

@@ -1,5 +1,5 @@
 //! Files on disk. Everything the app keeps lives under one projects folder
-//! (default: Documents\Writing Editor). The page reads and writes text files there by relative path;
+//! (default: Documents\Wraither). The page reads and writes text files there by relative path;
 //! paths are checked so nothing can reach outside that folder, and writes are atomic
 //! (write a temp file, then rename over the old one) so a crash never leaves half a file.
 

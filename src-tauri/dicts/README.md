@@ -1,6 +1,6 @@
 # Dictionaries and thesauri
 
-Spell checking (Hunspell format) and synonyms (MyThes format) for the languages Writing Editor offers.
+Spell checking (Hunspell format) and synonyms (MyThes format) for the languages Wraither offers.
 They are the same files LibreOffice ships, copied unchanged from its dictionary extensions; each folder keeps
 the original readme and license files.
 

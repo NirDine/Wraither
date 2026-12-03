@@ -487,7 +487,7 @@ ${ps('Footer', 'Footer', ' fo:text-align="center"', ` fo:font-size="${pt(0.8)}"`
 <office:master-styles><style:master-page style:name="Standard" style:page-layout-name="PL">${o.nums ? '<style:footer><text:p text:style-name="Footer"><text:page-number text:select-page="current">1</text:page-number></text:p></style:footer>' : ''}</style:master-page></office:master-styles>
 </office:document-styles>`);
   z.file('meta.xml', `<?xml version="1.0" encoding="UTF-8"?>
-<office:document-meta ${ODF_NS}><office:meta><dc:title>${xml(o.title)}</dc:title>${o.author ? `<meta:initial-creator>${xml(o.author)}</meta:initial-creator>` : ''}<meta:creation-date>${now}</meta:creation-date><meta:generator>Writing Editor</meta:generator></office:meta></office:document-meta>`);
+<office:document-meta ${ODF_NS}><office:meta><dc:title>${xml(o.title)}</dc:title>${o.author ? `<meta:initial-creator>${xml(o.author)}</meta:initial-creator>` : ''}<meta:creation-date>${now}</meta:creation-date><meta:generator>Wraither</meta:generator></office:meta></office:document-meta>`);
   z.file('META-INF/manifest.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3">
 <manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text"/>

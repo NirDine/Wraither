@@ -1,5 +1,5 @@
-// No console window behind the app in release builds
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// No console window behind the app, in development builds too
+#![windows_subsystem = "windows"]
 
 mod drops;
 mod export;
@@ -128,7 +128,8 @@ fn main() {
             wrth::launch_files
         ])
         .setup(move |app| {
-            // The projects folder: Documents\Writing Editor (Settings › Files & saving will be able to move it)
+            // The projects folder: Documents\Wraither (Settings › Files & saving can move it). A folder made before
+            // the app was renamed, Documents\Writing Editor, stays in use as long as there's no Documents\Wraither.
             // WRITING_EDITOR_ROOT points a test run at a throwaway folder, so tests never touch real work
             // WRITING_EDITOR_ROOT also keeps the test run's app config (moved folder, backup folder) apart
             let test_root = std::env::var_os("WRITING_EDITOR_ROOT").filter(|p| !p.is_empty()).map(std::path::PathBuf::from);
@@ -142,7 +143,11 @@ fn main() {
                 (Some(t), Some(m)) if m != t => m,
                 (Some(t), _) => t,
                 (None, Some(m)) => m,
-                (None, None) => app.path().document_dir().unwrap_or_else(|_| std::env::temp_dir()).join("Writing Editor"),
+                (None, None) => {
+                    let docs = app.path().document_dir().unwrap_or_else(|_| std::env::temp_dir());
+                    let (new, old) = (docs.join("Wraither"), docs.join("Writing Editor"));
+                    if !new.exists() && old.is_dir() { old } else { new }
+                }
             };
             app.manage(store::Store::new(root));
             app.manage(folders);
@@ -162,5 +167,5 @@ fn main() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running Writing Editor");
+        .expect("error while running Wraither");
 }

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!--
+    Wraither's logo. Edit freely in any vector editor (Figma, Illustrator, Inkscape) or by hand.
+
+    - "bg" is the rounded square behind the mark. In the app's sidebar it takes the accent colour chosen in
+      Settings, so only the app icon (taskbar, Explorer) uses the colour written here.
+    - "mark" is the drawing on top. Inside the app it's shown at the same size as before: the mark area is the
+      middle 320 × 320 (from 96 to 416), so keep the drawing inside that square.
+    - After editing, run `npm run icons` to make the Windows icons from this file.
+  -->
+  <rect class="bg" width="512" height="512" rx="112" fill="#6C47FF"/>
+  <g class="mark" transform="translate(96 96) scale(13.3333)" fill="none" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"/>
+    <path d="M16 8 2 22"/>
+    <path d="M17.5 15H9"/>
+  </g>
+</svg>

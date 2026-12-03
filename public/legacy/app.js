@@ -95,6 +95,16 @@ const ICONS = {
 };
 const icon = (n, s = 20) => `<svg class="i" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 document.querySelectorAll('[data-icon]').forEach(el => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon, +(el.dataset.size || 22))));
+// The logo comes from public/logo.svg, the file to edit for a new logo. Its square is left out here: the logo box
+// is painted in the accent colour instead. The file's 320px mark area is drawn 26px wide, the size it always was.
+fetch('/logo.svg').then(r => r.ok ? r.text() : Promise.reject()).then(svg => {
+  document.querySelectorAll('[data-logo]').forEach(el => {
+    el.insertAdjacentHTML('afterbegin', svg.replace(/<!--[\s\S]*?-->/g, ''));
+    const s = el.firstElementChild;
+    s.setAttribute('class', 'i lg'); s.setAttribute('aria-hidden', 'true');
+    s.setAttribute('width', 26 * 512 / 320); s.setAttribute('height', 26 * 512 / 320);
+  });
+}).catch(() => document.querySelectorAll('[data-logo]').forEach(el => el.insertAdjacentHTML('afterbegin', icon('feather', 26))));
 
 const $ = s => document.querySelector(s);
 const doc = $('#doc'), page = $('#page'), editor = $('#editor'), list = $('#list');
@@ -1775,7 +1785,7 @@ const escH = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;'
 const sharePerson = s => s.p ? s.p : s.k ? PEOPLE[s.k] : s.fid ? FRIEND_BY[s.fid] : { name: s.mail, ini: s.mail[0].toUpperCase(), color: 'var(--thread)' };
 // Steam version: friends come from the Steam friends list (Steamworks), sorted online first
 const FRIENDS = [
-  { id: 'mira', name: 'Mira Okafor', st: 'online', note: 'In Writing Editor', color: '#7EB2F0' },
+  { id: 'mira', name: 'Mira Okafor', st: 'online', note: 'In Wraither', color: '#7EB2F0' },
   { id: 'jonas', name: 'Jonas Berg', st: 'online', note: 'Online', color: '#E6D27C' },
   { id: 'priya', name: 'Priya Nair', st: 'away', note: 'Away', color: '#F0A27E' },
   { id: 'tom', name: 'Tom Reyes', st: 'offline', note: 'Last online 2 h ago', color: '#7DD3A8' },
@@ -1789,7 +1799,7 @@ function drawFriends() {
   const invited = new Set(SHARE.filter(s => s.fid).map(s => s.fid));
   const list = FRIENDS.filter(f => !sfQ || f.name.toLowerCase().includes(sfQ));
   const row = f => `<div class="sf${f.st === 'offline' ? ' off' : ''}"><span class="av" data-st="${f.st}" style="background:${f.color}">${f.ini}</span>
-    <span class="who"><b>${escH(f.name)}</b><span class="${f.note === 'In Writing Editor' ? 'inapp' : ''}">${f.note}</span></span>
+    <span class="who"><b>${escH(f.name)}</b><span class="${f.note === 'In Wraither' ? 'inapp' : ''}">${f.note}</span></span>
     ${invited.has(f.id) ? `<button class="sfinv done" disabled>${icon('check', 13)}Invited</button>` : `<button class="sfinv" data-fid="${f.id}">Invite</button>`}</div>`;
   const on = list.filter(f => f.st !== 'offline'), off = list.filter(f => f.st === 'offline');
   $('#sfl').innerHTML = !list.length ? `<div class="sfnone">No friends match “${escH(sfQ)}”</div>`
@@ -1991,7 +2001,7 @@ $('#shform').addEventListener('submit', e => {
   SHARE.push({ mail: m, perm: invitePerm(), pending: true }); drawPeople(); $('#shmail').value = ''; toast('Invite sent to ' + m);
 });
 $('#shCopy').addEventListener('click', () => {
-  try { navigator.clipboard.writeText('https://writing-editor.app/f/' + docTitle().toLowerCase().replace(/\W+/g, '-')); } catch (err) {}
+  try { navigator.clipboard.writeText('https://wraither.app/f/' + docTitle().toLowerCase().replace(/\W+/g, '-')); } catch (err) {}
   toast('Link copied');
 });
 
@@ -3619,7 +3629,7 @@ function startRename() {
 function closeModal() { modal.innerHTML = ''; pal = null; }
 function openSaveAs(mode) {
   const ex = mode === 'export';
-  const fmts = ex ? ['PDF', 'Word (.docx)', 'Markdown', 'Plain text', 'HTML'] : ['Writing Editor', 'Markdown', 'Word (.docx)', 'Plain text'];
+  const fmts = ex ? ['PDF', 'Word (.docx)', 'Markdown', 'Plain text', 'HTML'] : ['Wraither', 'Markdown', 'Word (.docx)', 'Plain text'];
   modal.innerHTML = `<div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-label="${ex ? 'Export' : 'Save as'}">
     <h3>${ex ? 'Export' : 'Save as'}</h3>
     <label class="fld">Name<input id="saName" value="${esc(docTitle() + (ex ? '' : ' (copy)'))}"></label>

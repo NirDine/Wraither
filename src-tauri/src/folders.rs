@@ -15,7 +15,7 @@ use tauri_plugin_dialog::DialogExt;
 
 #[derive(Default, Serialize, Deserialize, Clone)]
 pub struct Config {
-    /// the projects folder, when it isn't the default Documents\Writing Editor
+    /// the projects folder, when it isn't the default Documents\Wraither
     #[serde(default)]
     pub root: Option<PathBuf>,
     /// the second folder daily backups go to (None = off)
@@ -29,7 +29,7 @@ pub struct Folders {
     pub config: Mutex<Config>,
 }
 
-const BACKUP_DIR: &str = "Writing Editor backups";
+const BACKUP_DIR: &str = "Wraither backups";
 const BACKUP_DAYS: usize = 30;
 
 impl Folders {
@@ -85,12 +85,12 @@ pub async fn folder_pick(app: tauri::AppHandle, folders: tauri::State<'_, Folder
 
 /// Moves the projects folder into a picked folder: everything is copied, every file is checked, and only then
 /// does the app switch to it. The old folder is left where it was (nothing is deleted); the page says so.
-/// If the picked folder isn't empty, a "Writing Editor" folder is made inside it.
+/// If the picked folder isn't empty, a "Wraither" folder is made inside it.
 #[tauri::command]
 pub fn store_move(store: tauri::State<'_, Store>, folders: tauri::State<'_, Folders>, dest: String) -> Result<String, String> {
     let picked = folders.check(&dest)?;
     let old = store.root_path();
-    let target = if is_empty_dir(&picked) { picked.clone() } else { picked.join("Writing Editor") };
+    let target = if is_empty_dir(&picked) { picked.clone() } else { picked.join("Wraither") };
     if target.exists() && !is_empty_dir(&target) {
         return Err(format!("{} already has files in it", target.display()));
     }
@@ -155,7 +155,7 @@ pub fn backup_info(folders: tauri::State<'_, Folders>) -> Option<String> {
     folders.config.lock().unwrap().backup.as_ref().map(|p| p.join(BACKUP_DIR).to_string_lossy().into_owned())
 }
 
-/// Copies the whole projects folder (without its own Backups) to <backup>\Writing Editor backups\<date>, once a
+/// Copies the whole projects folder (without its own Backups) to <backup>\Wraither backups\<date>, once a
 /// day (or now, with force), and keeps the newest 30 days. Returns the day folder written, or None if off or done.
 #[tauri::command]
 pub async fn backup_run(

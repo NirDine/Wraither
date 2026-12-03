@@ -1,7 +1,7 @@
 [package]
 name = "writing-editor"
 version = "0.1.0"
-description = "Writing Editor"
+description = "Wraither"
 edition = "2021"
 
 [build-dependencies]

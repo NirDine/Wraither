@@ -317,7 +317,20 @@ pub fn wrth_exists(path: String) -> bool {
 #[tauri::command]
 pub fn wrth_reveal(path: String) -> Result<(), String> {
     let p = check_path(&path)?;
-    std::process::Command::new("explorer").arg(format!("/select,{}", p.display())).spawn().map(|_| ()).map_err(|e| e.to_string())
+    let mut cmd = std::process::Command::new("explorer");
+    // Explorer wants /select,"<path>" as is; the usual argument quoting ("/select,<path>" whole, for paths with
+    // spaces) makes it ignore the path and open Documents instead
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        if !p.is_file() {
+            return Err(format!("{} isn't there", p.display()));
+        }
+        cmd.raw_arg(format!("/select,\"{}\"", p.display()));
+    }
+    #[cfg(not(windows))]
+    cmd.arg(p.parent().unwrap_or(&p));
+    cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// What Open… accepts besides .wrth files: documents that are imported into a new file

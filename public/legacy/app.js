@@ -3273,9 +3273,10 @@ window.addEventListener('resize', () => { if (!exv.hidden) exZoom(); });
 // Export: the Save dialog, then the file. PDF is the preview's own pages printed to a file; the rest are built
 // from the same content (src/export/formats.js). The folder you exported to last is offered next time.
 const LANG_TAGS = { 'English (US)': 'en-US', 'English (UK)': 'en-GB', 'English (Canada)': 'en-CA', 'English (Australia)': 'en-AU', 'Español (España)': 'es-ES', 'Español (Argentina)': 'es-AR', 'Français': 'fr-FR', 'Deutsch': 'de-DE', 'Português (Portugal)': 'pt-PT', 'Português (Brasil)': 'pt-BR', 'Italiano': 'it-IT' };
-// the languages there's a dictionary for (src-tauri/dicts), and each one's dictionary
+// every language there can be a dictionary for (src-tauri/src/spell.rs), and each one's dictionary. The menus list
+// the ones installed: some ship with the app, the others come as language packs.
 const SPELL_DICTS = { 'English (US)': 'en_US', 'English (UK)': 'en_GB', 'English (Canada)': 'en_CA', 'English (Australia)': 'en_AU', 'Español (España)': 'es_ES', 'Español (Argentina)': 'es_AR', 'Français': 'fr', 'Deutsch': 'de_DE', 'Português (Portugal)': 'pt_PT', 'Português (Brasil)': 'pt_BR' };
-const SPELL_LANGS = Object.keys(SPELL_DICTS);
+const SPELL_LANGS = Object.keys(SPELL_DICTS).filter(n => !window.SPELL_INSTALLED || window.SPELL_INSTALLED.includes(SPELL_DICTS[n]));
 function exOptions() {
   const [, , , kind] = exFmt(), paper = EX_PAPER.find(p => p[0] === EX.paper), head = EX_HEAD.find(x => x[0] === EX.head)[1];
   const [W, H] = EX_SIZES[EX.size] || EX_SIZES.A4;

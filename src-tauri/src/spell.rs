@@ -15,21 +15,39 @@ pub struct Spell {
     thes: Mutex<HashMap<String, Arc<Thesaurus>>>,
 }
 
+/// Every language Wraither knows: (code from the page, folder in dicts/, dictionary name, thesaurus name).
+/// Only some ship with the app; the others come as language packs (planned: optional downloads through Steam) that
+/// put their folder in dicts/. A language shows in the app once its dictionary's .aff and .dic are there.
+const LANGS: &[(&str, &str, &str, &str)] = &[
+    ("en_US", "en", "en_US", "th_en_US_v2"),
+    ("en_GB", "en", "en_GB", "th_en_US_v2"),
+    ("en_CA", "en", "en_CA", "th_en_US_v2"),
+    ("en_AU", "en", "en_AU", "th_en_US_v2"),
+    ("es_ES", "es", "es_ES", "th_es_v2"),
+    ("es_AR", "es", "es_AR", "th_es_v2"),
+    ("fr", "fr", "fr", "thes_fr"),
+    ("pt_PT", "pt", "pt_PT", "th_pt_PT"),
+    // language packs
+    ("de_DE", "de", "de_DE_frami", "th_de_DE_v2"),
+    ("pt_BR", "pt_BR", "pt_BR", "th_pt_BR"),
+];
+
 /// language code from the page → (folder, dictionary name, thesaurus name)
 fn files(lang: &str) -> Option<(&'static str, &'static str, &'static str)> {
-    Some(match lang {
-        "en_US" => ("en", "en_US", "th_en_US_v2"),
-        "en_GB" => ("en", "en_GB", "th_en_US_v2"),
-        "en_CA" => ("en", "en_CA", "th_en_US_v2"),
-        "en_AU" => ("en", "en_AU", "th_en_US_v2"),
-        "es_ES" => ("es", "es_ES", "th_es_v2"),
-        "es_AR" => ("es", "es_AR", "th_es_v2"),
-        "fr" => ("fr", "fr", "thes_fr"),
-        "de_DE" => ("de", "de_DE_frami", "th_de_DE_v2"),
-        "pt_PT" => ("pt", "pt_PT", "th_pt_PT"),
-        "pt_BR" => ("pt_BR", "pt_BR", "th_pt_BR"),
-        _ => return None,
-    })
+    LANGS.iter().find(|l| l.0 == lang).map(|l| (l.1, l.2, l.3))
+}
+
+/// The languages whose dictionaries are installed, for the language menus
+#[tauri::command]
+pub fn spell_langs(spell: tauri::State<'_, Spell>) -> Vec<String> {
+    LANGS
+        .iter()
+        .filter(|(_, folder, dict, _)| {
+            let base = spell.dir.join(folder);
+            base.join(format!("{dict}.aff")).is_file() && base.join(format!("{dict}.dic")).is_file()
+        })
+        .map(|l| l.0.to_string())
+        .collect()
 }
 
 impl Spell {

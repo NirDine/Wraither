@@ -114,6 +114,7 @@ fn main() {
             spell::spell_suggest,
             spell::thes_lookup,
             spell::spell_warm,
+            spell::spell_langs,
             store::store_reveal,
             wrth::wrth_read,
             wrth::wrth_write,

@@ -191,6 +191,8 @@
     if (T) {
       try { window.BOOT = await readFolder(); }
       catch (e) { console.error('projects folder unreadable', e); window.BOOT = null; window.BOOT_ERROR = String(e); }
+      // the spelling languages installed (some come as language packs), so the menus list only those
+      try { window.SPELL_INSTALLED = await T.core.invoke('spell_langs'); } catch (e) { console.warn('spelling languages', e); }
     }
     // the editor (a module, loaded from index.html) takes over the page before app.js reads it
     if (!window.ED) await new Promise(ok => window.addEventListener('ed-ready', ok, { once: true }));

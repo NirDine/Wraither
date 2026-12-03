@@ -109,6 +109,13 @@ fn main() {
             if let Some(w) = app.get_webview_window("main") {
                 paint_border(&w, "#22262C");
                 perms::answer_permissions(&w);
+                // The window starts hidden (tauri.conf.json) and is shown here. A development build run with
+                // WRITING_EDITOR_TEST_HIDDEN stays hidden: automated tests drive it over the debug port without
+                // ever appearing on screen or taking the keyboard from whoever is using the computer.
+                let hidden_test = cfg!(debug_assertions) && std::env::var_os("WRITING_EDITOR_TEST_HIDDEN").is_some();
+                if !hidden_test {
+                    let _ = w.show();
+                }
             }
             Ok(())
         })

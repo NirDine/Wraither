@@ -2273,12 +2273,11 @@ function renderGallery() {
   const q = galleryQ.trim().toLowerCase(), m = s => !q || s.toLowerCase().includes(q);
   const inTrash = GAL.view === 'trash';
   gallery.classList.toggle('at-trash', inTrash);
-  gallery.classList.toggle('at-flat', GAL.view === 'all' || GAL.view === 'notes');
-  $('.ghead h1').textContent = { trash: 'Trash', all: 'All projects', notes: 'Notes' }[GAL.view] || 'Projects';
+  gallery.classList.toggle('at-flat', GAL.view === 'all');
+  $('.ghead h1').textContent = { trash: 'Trash', all: 'All projects' }[GAL.view] || 'Projects';
   if (inTrash) { renderTrash(m); return; }
   $('#gEmpty').hidden = true;
   if (GAL.view === 'all') { renderAllProjects(m); return; }
-  if (GAL.view === 'notes') { renderGalNotes(m); return; }
   $('#gEmpty').hidden = true;
   // the New project card always stays first, whatever the search
   const newCard = `<button class="card" data-gnew><span class="cover newc">${icon('plus', 20)}New project</span></button>`;
@@ -2381,26 +2380,11 @@ function renderAllProjects(m) {
     || '<div class="gempty flat">No projects match.</div>'}</div>`;
   gselbar.hidden = true;
 }
-// Notes: every note in one wall; a note opens in its project's Notes board
-function renderGalNotes(m) {
-  const shown = notes.filter(n => m(`${n.title} ${n.body}`));
-  if (SET?.noteSort === 'Oldest first') shown.reverse();
-  $('#ggrid').innerHTML = `<div class="gnotes">${shown.map((n, i) => {
-    const files = [...new Set([...(linksOf(n.id).length ? [mainName()] : []), ...n.ext.map(x => x.essay)])];
-    return `<div class="pi" role="button" tabindex="0" data-gnote="${n.id}" style="--n:${noteColor(n)};--r:${TILT[i % TILT.length]}deg">
-      <h3>${esc(n.title || 'Untitled')}</h3>${n.body ? `<p>${esc(n.body)}</p>` : ''}
-      <div class="pfoot">${files.length ? icon('link', 12) + `<span>${esc(files.length > 1 ? `${files[0]} +${files.length - 1}` : files[0])}</span>` : '<span>Not linked</span>'}<span class="when">${esc(n.when)}</span></div></div>`;
-  }).join('') || '<p class="gempty flat">No notes match.</p>'}</div>`;
-  gselbar.hidden = true;
-}
 gallery.addEventListener('click', e => {
   const s = e.target.closest('[data-gsort]');
   if (s) { const k = s.dataset.gsort; GAL.sort = { k, dir: GAL.sort.k === k ? -GAL.sort.dir : (k === 'name' || k === 'sec' ? 1 : -1) }; renderGallery(); return; }
-  const n = e.target.closest('[data-gnote]');
-  if (n) { e.stopPropagation(); openProject(mainName()); openNote(n.dataset.gnote, false); }
 }, true);
-gallery.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-gnote]')) { e.preventDefault(); e.target.click(); } });
-const GAL_VIEWS = { home: 'Recent', all: 'All projects', notes: 'Notes', trash: 'Trash' };
+const GAL_VIEWS = { home: 'Recent', all: 'All projects', trash: 'Trash' };   // notes live in each file now, on its own wall
 function setGalView(v) {
   GAL.view = v; GAL.selMode = false; GAL.sel.clear(); closeGctx();
   gallery.querySelectorAll('.gnav button').forEach(b => b.toggleAttribute('aria-current', b.getAttribute('aria-label') === GAL_VIEWS[v]));

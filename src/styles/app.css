@@ -1019,7 +1019,6 @@ button.garow:hover+button.garow{border-top-color:transparent}
 .gaw{text-align:right;font-variant-numeric:tabular-nums}
 .gempty.flat{aspect-ratio:auto;padding:40px 22px}
 /* Notes: every note on one wall */
-.gnotes{columns:232px;column-gap:22px;padding-top:6px}
 @media (max-width:760px){.garow{grid-template-columns:minmax(0,1fr) 80px}.gas,.gae,.gahead .gath:nth-child(2),.gahead .gath:nth-child(4){display:none}}
 .gtnote{margin:-6px 0 0;font-size:12.5px;color:var(--muted)}
 .gtnote:empty{display:none}

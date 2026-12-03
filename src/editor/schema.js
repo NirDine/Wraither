@@ -1,7 +1,7 @@
 // The document schema. It mirrors the prototype's page HTML exactly, so ProseMirror draws the same elements and
 // classes the stylesheet already styles, and the HTML saved in files/ reads back unchanged.
 //
-//   blocks:  div.meta · h1 (title) · p.sub (subtitle) · p · h2 · h3 · blockquote · ul/ol > li · hr.sbreak
+//   blocks:  div.meta · h1 (title) · p.sub (subtitle) · p · h2 · h3 · h4 · blockquote · ul/ol > li · hr.sbreak
 //   inline:  text · br · span.cite (citation chip) · sup.fn (footnote marker) · i.bm-a (bookmark)
 //   marks:   a (link) · span.cm (comment) · span.il (idea link) · ins.rv / del.rv (review) ·
 //            span[style=background-color] (highlight) · span.typo · b · i · u · s
@@ -42,7 +42,7 @@ const nodes = {
   },
   heading: {
     group: 'block', content: 'inline*', defining: true, attrs: { level: { default: 2 }, ...blockAttrs },
-    parseDOM: [1, 2, 3, 4, 5, 6].map(l => ({ tag: 'h' + l, getAttrs: el => ({ level: Math.min(l, 3), ...domAttrs(el) }) })),
+    parseDOM: [1, 2, 3, 4, 5, 6].map(l => ({ tag: 'h' + l, getAttrs: el => ({ level: Math.min(l, 4), ...domAttrs(el) }) })),
     toDOM: n => ['h' + n.attrs.level, out(n.attrs), 0]
   },
   // quotes hold their text directly, as the prototype writes them

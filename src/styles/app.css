@@ -79,6 +79,8 @@ svg.i{flex:none;display:block}
 /* fade only on the way in: hiding is instant, so collapsing the sidebar never flashes a bubble per label */
 .nb:hover .tip,.nb:focus-visible .tip,.rail .logo:hover .tip{opacity:1;transition:opacity .15s}
 .app.wide .nb .tip{transition:none}
+/* while a rail panel is open its title says what it is, and a tooltip would only show behind it */
+.app:not(.wide):has(#flyout:not([hidden])) .rail .nb .tip{display:none}
 body.v2 .rail .logo{position:relative;z-index:20;cursor:pointer;transition:filter .15s}   /* z-index: the hover filter makes the logo a layer of its own, and its tooltip must clear the tab row and window strip */
 body.v2 .rail .logo:hover{filter:brightness(1.12)}
 .search{margin-bottom:36px}
@@ -133,6 +135,7 @@ body.v2 .rail .logo:hover{filter:brightness(1.12)}
 .frow .fs{display:block;font-family:var(--serif);font-style:italic;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .frow.h1 .ft{font-weight:600;color:var(--text)}
 .frow.h3{padding-left:24px}
+.frow.h4{padding-left:38px}
 /* outline rows drag to move their section: a grip on hover, a brand line where it will land */
 .frow .grip{display:grid;color:var(--muted);opacity:0;flex:none;transform:rotate(90deg);cursor:grab}
 .frow[draggable]:hover .grip{opacity:1}
@@ -175,6 +178,7 @@ body.v2 .rail .logo:hover{filter:brightness(1.12)}
 .sb-tick{position:absolute;right:1px;height:9px;width:10px;transform:translateY(-50%);padding:0}
 .sb-tick::before{content:"";position:absolute;right:0;top:50%;height:1.5px;width:100%;margin-top:-.75px;border-radius:1px;background:var(--thread);transition:background .15s}
 .sb-tick.h3{width:6px}
+.sb-tick.h4{width:3px}
 .sb-tick:hover::before{background:var(--bright)}
 .sb-dot{position:absolute;left:-2px;width:5px;height:5px;margin-top:-2.5px;border-radius:50%;background:var(--c);padding:0}
 .sb-thumb{position:absolute;right:4px;width:4px;min-height:24px;border-radius:4px;background:color-mix(in srgb,var(--text) 18%,transparent);cursor:grab;transition:width .15s,right .15s,background .15s}
@@ -182,12 +186,20 @@ body.v2 .rail .logo:hover{filter:brightness(1.12)}
 .sb-thumb.drag{background:rgba(185,166,255,.55)!important;cursor:grabbing}
 .page{max-width:728px;margin:0 auto;padding:112px 24px 200px;outline:none;caret-color:var(--brand-text);font-family:var(--serif);color:var(--body);font-size:18px;line-height:1.75}
 .page .meta{font-family:var(--ui);font-size:11px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:16px;user-select:none}
+/* the status tag: a dot in the status's colour, a pill on hover, a menu on click */
+.page>.meta{display:flex;align-items:center;gap:7px;width:fit-content;margin-left:-8px;padding:3px 8px;border-radius:999px;cursor:pointer;transition:background .15s,color .15s}
+.page>.meta::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--st,var(--muted));flex:none}
+.page>.meta:hover{background:var(--hover,rgba(255,255,255,.05));color:var(--text)}
+.stmenu{position:fixed;width:150px;z-index:40}
+.stmenu .stdot{width:7px;height:7px;border-radius:50%;background:var(--st);flex:none}
+.stmenu .mi[aria-checked="true"]{background:var(--brand-wash)}
 .page h1{font-family:var(--serif);font-weight:600;font-size:2.333em;line-height:1.2;color:var(--text);margin:0 0 12px;text-wrap:balance}
 .page .sub{font-style:italic;font-size:1.056em;line-height:1.5;color:var(--muted);margin:0 0 40px}
 .page p{margin:0 0 22px}
 .page b,.page strong{color:var(--text);font-weight:700}
 .page h2{font-weight:600;font-size:1.444em;line-height:1.3;color:var(--text);margin:36px 0 14px}
 .page h3{font-weight:600;font-size:1.167em;line-height:1.3;color:var(--text);margin:36px 0 12px}
+.page h4{font-weight:600;font-size:1em;line-height:1.4;color:var(--text);margin:28px 0 8px}
 .page blockquote{margin:28px 0;padding-left:20px;border-left:3px solid var(--brand);font-style:italic;font-size:1.222em;line-height:1.5;color:var(--text)}
 .page a{color:var(--brand-text)}
 .page ul,.page ol{padding-left:1.4em;margin:0 0 22px}
@@ -235,7 +247,7 @@ body:not(.marks-underline) .cm.sel:not(.resolved){background:color-mix(in srgb,v
 .trail-wrap.on .trow{opacity:1;transform:none;pointer-events:auto}
 .trail-wrap.typing .trow:not(.cur){opacity:0}
 .trow.d1{color:var(--icon);font-size:12px;letter-spacing:0}
-.trow.d2{font-size:13px;letter-spacing:0}
+.trow.d2,.trow.d3{font-size:13px;letter-spacing:0}
 .trow.cur{color:var(--text);font-weight:500}
 .trow .mark{width:5px;height:5px;border-radius:50%;background:var(--you)}
 .trow:hover{color:var(--bright)}
@@ -251,6 +263,7 @@ button.dd:hover,button.dd[aria-expanded="true"]{background:var(--hover)}
 .blockmenu .mi .l{font-size:15px}
 .blockmenu .bk-h2 .l{font-size:19px;font-weight:600;color:var(--text)}
 .blockmenu .bk-h3 .l{font-size:16.5px;font-weight:600;color:var(--text)}
+.blockmenu .bk-h4 .l{font-size:15px;font-weight:600;color:var(--text)}
 .blockmenu .bk-q .l{font-style:italic;padding-left:9px;border-left:2px solid var(--brand)}
 .blockmenu .mi[aria-checked="true"]{background:var(--brand-wash)}
 /* footnotes: a small raised number in the text; the notes themselves sit under the essay, numbered in order */
@@ -1232,6 +1245,7 @@ select.sinp option{background:var(--raised)}
 .xpc h2{font-size:1.35em;line-height:1.3;font-weight:600;color:var(--xhead);margin:1.6em 0 .5em}
 .xpc h2:first-child{margin-top:0}
 .xpc h3{font-size:1.1em;font-weight:600;color:var(--xhead);margin:1.3em 0 .4em}
+.xpc h4{font-size:1em;font-weight:600;color:var(--xhead);margin:1.2em 0 .3em}
 .xpc blockquote{margin-left:0;padding-left:1em;border-left:2px solid color-mix(in srgb,var(--xhead) 45%,transparent);font-style:italic}
 .xpc sup{font-size:.65em;color:var(--xhead);font-family:var(--ui);font-weight:600;margin-left:1px}
 .xpc .xcite{opacity:.8}
@@ -1311,6 +1325,7 @@ select.sinp option{background:var(--raised)}
 .cc.h1 p{font-size:25px;line-height:1.25;font-weight:600;color:var(--text);padding-top:6px}
 .cc.h2 p{font-size:19px;line-height:1.35;font-weight:600;color:var(--text);padding-top:14px}
 .cc.h3 p{font-size:16px;font-weight:600;color:var(--text);padding-top:10px}
+.cc.h4 p{font-size:15px;font-weight:600;color:var(--text);padding-top:8px}
 .cc.sub p{font-style:italic;color:var(--muted)}
 .cc.blockquote p{padding-left:14px;border-left:2px solid var(--line);font-style:italic}
 .cc.hr p{text-align:center;color:var(--muted);letter-spacing:.4em}

@@ -51,7 +51,8 @@ function makeView(node, view, getPos) {
   const nv = {
     dom, contentDOM,
     update(n) {
-      if (n.type !== node.type) return false;
+      // another kind of block, or a heading of another level (h2 → h3): a new element, since the tag itself changes
+      if (n.type !== node.type || n.attrs.level !== node.attrs.level) return false;
       if (!sameAttrs(n.attrs, node.attrs)) {
         // re-draw the attributes, keep the app's transient classes
         const fresh = DOMSerializer.renderSpec(document, n.type.spec.toDOM(n)).dom;
@@ -190,7 +191,7 @@ const plainAfter = (state, dispatch) => {
 
 function setBlock(tag) {
   tag = String(tag || 'p').toLowerCase().replace(/[<>]/g, '');
-  if (/^h[1-6]$/.test(tag)) return setBlockType(S.heading, { level: Math.min(+tag[1], 3) });
+  if (/^h[1-6]$/.test(tag)) return setBlockType(S.heading, { level: Math.min(+tag[1], 4) });
   if (tag === 'blockquote') return setBlockType(S.blockquote);
   return setBlockType(S.paragraph);
 }
@@ -222,11 +223,11 @@ const smartRules = [
     return state.tr.replaceWith(from, end, [schema.text(m[2], [M.em.create()]), schema.text(' ')]).removeStoredMark(M.em);
   }),
   // block shortcuts at the very start of a plain paragraph, then a space ("#" is a heading: the file title is h1)
-  new InputRule(/^(#|##|>|-|\*|1\.) $/, (state, m, start, end) => {
+  new InputRule(/^(#|##|###|>|-|\*|1\.) $/, (state, m, start, end) => {
     const $s = state.doc.resolve(start);
     if (!on('mdkeys') || !plainPara($s)) return null;
     const tr = state.tr.delete(start, end), k = m[1];
-    const cmd = k === '#' ? setBlockType(S.heading, { level: 2 }) : k === '##' ? setBlockType(S.heading, { level: 3 })
+    const cmd = k === '#' ? setBlockType(S.heading, { level: 2 }) : k === '##' ? setBlockType(S.heading, { level: 3 }) : k === '###' ? setBlockType(S.heading, { level: 4 })
       : k === '>' ? setBlockType(S.blockquote) : toggleList(k === '1.' ? S.ordered_list : S.bullet_list);
     // run the block command on the text without its marker, then add its steps to this one edit
     cmd(state.apply(tr), next => { next.steps.forEach(s => tr.step(s)); tr.setSelection(TextSelection.create(tr.doc, next.selection.from)); });

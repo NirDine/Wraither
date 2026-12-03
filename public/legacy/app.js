@@ -452,7 +452,7 @@ function decorateAnchors() {
 }
 window.ED_redraw = () => { decorateAnchors(); if (typeof drawFootnotes === 'function') drawFootnotes(); };
 function render() {
-  decorateAnchors();
+  decorateAnchors(); paintStatus();
   const order = [...comments, ...links].filter(c => anchorOf(c.id)).sort((x, y) => anchorOf(x.id).compareDocumentPosition(anchorOf(y.id)) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
   let html = order.map(x => x.note ? linkBlock(x) : threadBlock(x)).join('');
   if (composer) html += composerBlock();
@@ -989,11 +989,11 @@ toolbar.addEventListener('click', e => {
   else document.execCommand(b.dataset.cmd);
   updateToolbarState(); onEdit();
 });
-/* text style: Paragraph / Heading / Subheading / Quote, picked from a menu above the bar */
+/* text style: Paragraph / Heading / Subheading / Minor heading / Quote, picked from a menu above the bar */
 const blockMenuEl = $('#blockMenu');
 function curBlockTag() {
   const s = getSelection(); if (!s.rangeCount || !page.contains(s.anchorNode)) return 'p';
-  const n = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement, blk = n.closest('h1,h2,h3,blockquote,p,li');
+  const n = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement, blk = n.closest('h1,h2,h3,h4,blockquote,p,li');
   return blk ? blk.tagName.toLowerCase() : 'p';
 }
 function blockMenu(open) {
@@ -1018,6 +1018,49 @@ blockMenuEl.addEventListener('click', e => {
 document.addEventListener('mousedown', e => { if (!blockMenuEl.hidden && !e.target.closest('#blockMenu,#blockLabel')) blockMenu(false); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !blockMenuEl.hidden) { e.stopImmediatePropagation(); blockMenu(false); page.focus(); } }, true);
 
+/* ---------- the status tag: the label above the title ("Draft"), clicked to say how far along the file is ---------- */
+// It's the text's own first line (div.meta), so it's saved with the text, kept in versions and undone with Ctrl Z.
+// Older labels such as "Draft · Essay" keep what follows the dot.
+function docStatuses() { return [['Idea', 'var(--muted)'], ['Draft', 'var(--leo)'], ['Revising', 'var(--you)'], ['Editing', 'var(--amber)'], ['Done', 'var(--green)']]; }
+const statusOf = t => { const w = String(t || '').split('·')[0].trim().toLowerCase(); return docStatuses().find(s => s[0].toLowerCase() === w); };
+function paintStatus() {
+  const m = page.querySelector(':scope > .meta'); if (!m) return;
+  const s = statusOf(m.textContent);
+  m.style.setProperty('--st', s ? s[1] : 'var(--muted)'); m.title = 'Change the status';
+}
+let stMenuEl = null;
+function closeStatusMenu() { if (stMenuEl) { stMenuEl.remove(); stMenuEl = null; } }
+function openStatusMenu(m) {
+  closeStatusMenu();
+  const cur = statusOf(m.textContent);
+  stMenuEl = Object.assign(document.createElement('div'), { className: 'menu stmenu', role: 'menu' });
+  stMenuEl.innerHTML = docStatuses().map(([l, c]) => `<button class="mi" role="menuitemradio" aria-checked="${cur && cur[0] === l}" data-st="${l}" style="--st:${c}"><i class="stdot"></i><span class="l">${l}</span></button>`).join('');
+  document.body.append(stMenuEl);
+  const r = m.getBoundingClientRect();
+  stMenuEl.style.left = r.left + 'px'; stMenuEl.style.top = (r.bottom + 6) + 'px';
+}
+function setStatus(label) {
+  const v = window.ED && ED.view; if (!v) return;
+  let pos = null, node = null;
+  v.state.doc.forEach((b, off) => { if (pos == null && b.type.name === 'meta') { pos = off; node = b; } });
+  if (pos == null) return;
+  const rest = String(node.attrs.text || '').split('·').slice(1).map(s => s.trim()).filter(Boolean);
+  const text = [label, ...rest].join(' · ');
+  if (text !== node.attrs.text) { v.dispatch(v.state.tr.setNodeMarkup(pos, null, { ...node.attrs, text })); onEdit(); }
+  paintStatus();
+}
+page.addEventListener('mousedown', e => {
+  const m = e.target.closest('.meta'); if (!m || m.parentElement !== page || page.contentEditable === 'false') return;
+  e.preventDefault(); stMenuEl ? closeStatusMenu() : openStatusMenu(m);
+});
+document.addEventListener('mousedown', e => {
+  if (!stMenuEl || e.target.closest('.stmenu') || e.target.closest('.page > .meta')) return;
+  closeStatusMenu();
+});
+document.addEventListener('click', e => { const b = e.target.closest('.stmenu [data-st]'); if (!b) return; setStatus(b.dataset.st); closeStatusMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && stMenuEl) { e.stopImmediatePropagation(); closeStatusMenu(); } }, true);
+document.addEventListener('scroll', closeStatusMenu, true);
+
 /* clear formatting: bold, italic, underline, strikethrough, links and highlight go; comments, idea links, citations and footnotes stay */
 function clearFormatting() {
   const s = getSelection();
@@ -1034,7 +1077,7 @@ function clearFormatting() {
 function insertBreak() {
   const s = getSelection(); if (!s.rangeCount || !page.contains(s.anchorNode)) return;
   const n = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement;
-  const blk = n.closest('p,h2,h3,blockquote,ul,ol,hr') || page.lastElementChild;
+  const blk = n.closest('p,h2,h3,h4,blockquote,ul,ol,hr') || page.lastElementChild;
   if (blk.matches('h1') || blk.closest('h1')) { toast('A section break goes after the title, in the text'); return; }
   const hr = document.createElement('hr'); hr.className = 'sbreak'; hr.contentEditable = 'false';
   const p = document.createElement('p'); p.innerHTML = '<br>';
@@ -1163,7 +1206,7 @@ page.addEventListener('beforeinput', e => {
     // block shortcuts: typed at the very start of a plain paragraph, then a space
     if (d === ' ' && blk.tagName === 'P' && !blk.classList.contains('sub')) {
       const pre = document.createRange(); pre.setStart(blk, 0); pre.setEnd(r.startContainer, r.startOffset);
-      const t = pre.toString(), map = { '#': ['formatBlock', 'h2'], '##': ['formatBlock', 'h3'], '>': ['formatBlock', 'blockquote'], '-': ['insertUnorderedList'], '*': ['insertUnorderedList'], '1.': ['insertOrderedList'] };
+      const t = pre.toString(), map = { '#': ['formatBlock', 'h2'], '##': ['formatBlock', 'h3'], '###': ['formatBlock', 'h4'], '>': ['formatBlock', 'blockquote'], '-': ['insertUnorderedList'], '*': ['insertUnorderedList'], '1.': ['insertOrderedList'] };
       if (map[t]) { e.preventDefault(); const s = getSelection(); s.removeAllRanges(); s.addRange(pre); document.execCommand('delete'); document.execCommand(...(map[t].length > 1 ? [map[t][0], false, map[t][1]] : [map[t][0]])); updateToolbarState(); render(); }
     }
   }
@@ -1183,7 +1226,7 @@ function inlineMark(tn, start, inner, cmd, after) {
   if (after) document.execCommand('insertText', false, after);
 }
 // Paste: keep the structure (paragraphs, headings, quotes, lists, bold/italic, links), drop everyone else's fonts, sizes, colours and images
-const PASTE_TAGS = { P: 'p', DIV: 'p', H1: 'h2', H2: 'h2', H3: 'h3', H4: 'h3', H5: 'h3', H6: 'h3', BLOCKQUOTE: 'blockquote', UL: 'ul', OL: 'ol', LI: 'li', B: 'b', STRONG: 'b', I: 'i', EM: 'i', U: 'u', S: 's', STRIKE: 's', DEL: 's', A: 'a', BR: 'br', TR: 'p' };
+const PASTE_TAGS = { P: 'p', DIV: 'p', H1: 'h2', H2: 'h2', H3: 'h3', H4: 'h4', H5: 'h4', H6: 'h4', BLOCKQUOTE: 'blockquote', UL: 'ul', OL: 'ol', LI: 'li', B: 'b', STRONG: 'b', I: 'i', EM: 'i', U: 'u', S: 's', STRIKE: 's', DEL: 's', A: 'a', BR: 'br', TR: 'p' };
 function cleanPaste(html) {
   const src = new DOMParser().parseFromString(html, 'text/html').body;
   let dropped = 0;
@@ -1206,7 +1249,7 @@ function cleanPaste(html) {
     walk(n, el); if (k === 'br' || el.textContent.trim() || el.querySelector('br')) to.append(el);
   });
   const out = document.createElement('div'); walk(src, out);
-  out.querySelectorAll('p,h2,h3,li,blockquote').forEach(b => { b.innerHTML = b.innerHTML.trim(); if (!b.textContent.trim()) b.remove(); });
+  out.querySelectorAll('p,h2,h3,h4,li,blockquote').forEach(b => { b.innerHTML = b.innerHTML.trim(); if (!b.textContent.trim()) b.remove(); });
   return { html: out.innerHTML, dropped };
 }
 page.addEventListener('paste', e => {
@@ -1240,13 +1283,13 @@ function pasteData(html, text, hadFiles) {
   } else if (hadFiles) toast('Images can’t go in a file. Only text can be pasted.');
   onEdit(); render();
 }
-const BLOCKS = { h1: 'Title', h2: 'Heading', h3: 'Subheading', blockquote: 'Quote', p: 'Paragraph', div: 'Paragraph' };
+const BLOCKS = { h1: 'Title', h2: 'Heading', h3: 'Subheading', h4: 'Minor heading', blockquote: 'Quote', p: 'Paragraph', div: 'Paragraph' };
 function updateToolbarState() {
   const s = window.getSelection();
   if (!s.rangeCount || !page.contains(s.anchorNode)) return;
   toolbar.querySelectorAll('[data-cmd]').forEach(b => { let on = false; try { on = document.queryCommandState(b.dataset.cmd); } catch (e) {} b.classList.toggle('on', on); });
   let n = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement;
-  const blk = n.closest('h1,h2,h3,blockquote,p,li');
+  const blk = n.closest('h1,h2,h3,h4,blockquote,p,li');
   const tag = blk ? blk.tagName.toLowerCase() : 'p';
   $('#blockLabel').firstChild.textContent = tag === 'li' ? 'List' : (BLOCKS[tag] || 'Paragraph');
 }
@@ -1424,7 +1467,7 @@ const CONNECTOR = '<svg class="i" width="12" height="12" viewBox="0 0 12 12" fil
 function headingChain() {
   const st = doc.scrollTop, dr = doc.getBoundingClientRect();
   const chain = [];
-  page.querySelectorAll('h1,h2,h3').forEach(h => {
+  page.querySelectorAll('h1,h2,h3,h4').forEach(h => {
     const top = h.getBoundingClientRect().top - dr.top + st;
     if (top + h.offsetHeight < st + 40) { const lv = +h.tagName[1] - 1; chain[lv] = h; chain.length = lv + 1; }
   });
@@ -1751,7 +1794,7 @@ function updateDocNav() {
 function fillFlyout() {
   let rows = [], empty = '';
   if (flyKind === 'outline') {
-    const hs = [...page.querySelectorAll('h1,h2,h3')];
+    const hs = [...page.querySelectorAll('h1,h2,h3,h4')];
     const cur = hs.filter(h => docY(h) <= doc.scrollTop + 140).pop() || hs[0];
     rows = hs.map((h, i) => `<button class="frow ${h.tagName.toLowerCase()}${h === cur ? ' on' : ''}" data-i="${i}"${h.tagName !== 'H1' ? ' draggable="true" title="Drag to move this section"' : ''}><span class="ft">${esc(h.textContent.trim())}</span>${h.tagName !== 'H1' ? `<span class="grip" aria-hidden="true">${icon('dots', 13)}</span>` : ''}</button>`);  } else if (flyKind === 'bookmarks') {
     rows = [...page.querySelectorAll('.bm-a')].map((a, i) => `<button class="frow" data-i="${i}">${icon('bookmark', 14)}<span class="ft">${esc(blockText(a))}</span></button>`);
@@ -1833,7 +1876,7 @@ try {
 flyout.addEventListener('click', e => {
   const r = e.target.closest('.frow'); if (!r) return;
   if (handleV2Row(r)) return;
-  if (flyKind === 'outline') goTo(page.querySelectorAll('h1,h2,h3')[+r.dataset.i]);
+  if (flyKind === 'outline') goTo(page.querySelectorAll('h1,h2,h3,h4')[+r.dataset.i]);
   else if (flyKind === 'bookmarks') doc.scrollTo({ top: anchorY(page.querySelectorAll('.bm-a')[+r.dataset.i]) - doc.clientHeight / 3, behavior: 'smooth' });
   else if (flyKind === 'ideas') { const id = r.dataset.link; selected = id; render(); goTo(anchorOf(id), doc.clientHeight / 3); }
   closeFly();
@@ -1844,7 +1887,7 @@ document.addEventListener('mousedown', e => { if (flyKind && !e.target.closest('
 const lvl = h => +h.tagName[1];
 function sectionOf(h) {
   const nodes = [h]; let n = h.nextElementSibling;
-  while (n && !(/^H[1-3]$/.test(n.tagName) && lvl(n) <= lvl(h))) { nodes.push(n); n = n.nextElementSibling; }
+  while (n && !(/^H[1-4]$/.test(n.tagName) && lvl(n) <= lvl(h))) { nodes.push(n); n = n.nextElementSibling; }
   return nodes;
 }
 function moveSection(h, beforeEl) {   // beforeEl null = to the end
@@ -1861,7 +1904,7 @@ function moveSection(h, beforeEl) {   // beforeEl null = to the end
 let dragHead = null;
 flyout.addEventListener('dragstart', e => {
   const r = e.target.closest('.frow[draggable]'); if (!r || flyKind !== 'outline') return;
-  dragHead = page.querySelectorAll('h1,h2,h3')[+r.dataset.i]; r.classList.add('dragging');
+  dragHead = page.querySelectorAll('h1,h2,h3,h4')[+r.dataset.i]; r.classList.add('dragging');
   e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragHead.textContent);
 });
 flyout.addEventListener('dragover', e => {
@@ -1874,7 +1917,7 @@ flyout.addEventListener('drop', e => {
   if (!dragHead) return; e.preventDefault();
   const r = flyout.querySelector('.dropb,.dropa'); flyout.querySelectorAll('.dropb,.dropa').forEach(x => x.classList.remove('dropb', 'dropa'));
   if (!r) return;
-  const hs = [...page.querySelectorAll('h1,h2,h3')], t = hs[+r.dataset.i];
+  const hs = [...page.querySelectorAll('h1,h2,h3,h4')], t = hs[+r.dataset.i];
   // dropping "after" a heading means after that heading's whole section
   let before = r.classList.contains('dropa') ? (sectionOf(t).at(-1).nextElementSibling) : t;
   if (t.tagName === 'H1' && !r.classList.contains('dropa')) return;   // nothing goes above the title
@@ -1885,9 +1928,9 @@ flyout.addEventListener('dragend', () => { dragHead = null; flyout.querySelector
 document.addEventListener('keydown', e => {
   if (!(e.altKey && e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) || document.activeElement !== page) return;
   const r = caretRange(); let b = r && topBlock(r.startContainer); if (!b) return;
-  while (b && !/^H[23]$/.test(b.tagName)) b = b.previousElementSibling;   // the heading of the section you're in
+  while (b && !/^H[234]$/.test(b.tagName)) b = b.previousElementSibling;   // the heading of the section you're in
   if (!b) return; e.preventDefault();
-  const L = lvl(b), sibs = [...page.querySelectorAll('h1,h2,h3')].filter(h => lvl(h) <= L && h !== b);
+  const L = lvl(b), sibs = [...page.querySelectorAll('h1,h2,h3,h4')].filter(h => lvl(h) <= L && h !== b);
   if (e.key === 'ArrowUp') { const prev = sibs.filter(h => h.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).pop(); if (prev && prev.tagName !== 'H1' && lvl(prev) === L) moveSection(b, prev); }
   else { const next = sibs.find(h => b.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING); if (next && lvl(next) === L) moveSection(b, sectionOf(next).at(-1).nextElementSibling); }
 });
@@ -1991,7 +2034,7 @@ function updateSbar() {
 }
 function drawSbarMarks() {
   const H = sbar.clientHeight, sh = doc.scrollHeight;
-  const ticks = [...page.querySelectorAll('h2,h3')].map(h =>
+  const ticks = [...page.querySelectorAll('h2,h3,h4')].map(h =>
     `<button class="sb-tick ${h.tagName.toLowerCase()}" tabindex="-1" data-y="${docY(h)}" title="${esc(h.textContent.trim())}" style="top:${docY(h) / sh * H}px"></button>`);
   const dots = comments.filter(c => !c.resolved && anchorOf(c.id)).map(c =>
     `<button class="sb-dot" tabindex="-1" data-id="${c.id}" title="${PEOPLE[c.author].name}: ${esc(c.body.slice(0, 60))}" style="--c:${PEOPLE[c.author].color};top:${docY(anchorOf(c.id)) / sh * H}px"></button>`);
@@ -3257,7 +3300,7 @@ const READ_BANDS = [[90, 'Very easy', 'An 11-year-old could follow it.'], [80, '
   [30, 'Difficult', 'College level. Worth checking whether every long sentence earns its length.'], [-999, 'Very difficult', 'Academic density. Readers will have to slow down.']];
 function renderStats() {
   const words = countWords(); STATS.goal = GOAL;
-  const blocks = [...page.querySelectorAll('p,h1,h2,h3,blockquote,li')].filter(b => !b.closest('.meta'));
+  const blocks = [...page.querySelectorAll('p,h1,h2,h3,h4,blockquote,li')].filter(b => !b.closest('.meta'));
   const ps = [...page.querySelectorAll('p')].filter(p => !p.classList.contains('sub')).map(p => p.innerText.trim()).filter(Boolean);
   const text = ps.join(' ');
   const sentences = text.split(/(?<=[.!?])\s+/).map(s => s.trim()).filter(s => /\w/.test(s));
@@ -3454,6 +3497,7 @@ function exSource(blocks) {
     if (b.tagName === 'H1') return md ? `${mk('#')} ${t}` : t.toUpperCase();
     if (b.tagName === 'H2') return md ? `${mk('##')} ${t}` : t;
     if (b.tagName === 'H3') return md ? `${mk('###')} ${t}` : t;
+    if (b.tagName === 'H4') return md ? `${mk('####')} ${t}` : t;
     if (b.classList.contains('sub')) return md ? `${mk('*')}${t}${mk('*')}` : t;
     if (md) return b.innerHTML.replace(/\s+/g, ' ').trim().replace(/<\/?(b|strong)>/g, '<span class="xmk">**</span>').replace(/<\/?(i|em)>/g, '<span class="xmk">*</span>').replace(/<sup>(\d+)<\/sup>/g, '<span class="xmk">[^$1]</span>').replace(/<(?!\/?span)[^>]+>/g, '');
     return t;
@@ -3516,7 +3560,7 @@ function exPreview() {
     blocks.forEach((b, i) => {
       pc.append(b);
       if (pc.scrollHeight > pc.clientHeight + 1 && pc.children.length > 1) {
-        const prev = pc.children[pc.children.length - 2], move = /^H[1-3]$/.test(prev.tagName) ? [prev, b] : [b];
+        const prev = pc.children[pc.children.length - 2], move = /^H[1-4]$/.test(prev.tagName) ? [prev, b] : [b];
         pc = newPage(); pc.append(...move);
       }
     });
@@ -3696,10 +3740,10 @@ const SETTINGS = [
     ['zoomPct', 'Zoom on this screen', 'Only you see it, and lines keep their length. Ctrl + and Ctrl − change it while you write.', ['select', ZOOMS]],
     ['width', 'Line width', 'How wide the writing column gets.', ['seg', Object.keys(WIDTHS)]],
     ['spacing', 'Line spacing', '', ['seg', Object.keys(SPACING)]],
-    ['trail', 'Heading trail', 'Shows where you are (H1 › H2 › H3) when you scroll past a heading.', ['toggle']],
+    ['trail', 'Heading trail', 'Shows where you are (H1 › H2 › H3 › H4) when you scroll past a heading.', ['toggle']],
     ['typewriter', 'Typewriter scrolling', 'Keeps the line you’re writing in the middle of the screen.', ['toggle']],
     ['dim', 'Focus mode keeps bright', 'Everything else fades while you write.', ['seg', ['Paragraph', 'Sentence', 'Everything']]],
-    ['mdkeys', 'Typing shortcuts', '# heading, ## subheading, > quote, - list, 1. numbered list, **bold**, *italic*, --- then Enter for a section break.', ['toggle']]]],
+    ['mdkeys', 'Typing shortcuts', '# heading, ## subheading, ### minor heading, > quote, - list, 1. numbered list, **bold**, *italic*, --- then Enter for a section break.', ['toggle']]]],
   ['look', 'Appearance', 'palette', '', [
     ['theme', 'Theme', '', ['seg', ['Light', 'Dark', 'Darker']]],
     ['accent', 'Accent colour', 'Used for selection, the caret, links and your own comments.', ['swatch']],
@@ -4102,7 +4146,7 @@ function palGroups() {
   const inTab = n => { const t = TABS.list.find(x => (x.id === 'main' ? mainName() : x.id) === n); return t && (t.id === TABS.active ? 'Open now' : 'In a tab'); };
   const docs = (v3 ? singleProjects().map(p => isV4() ? { doc: true, l: p.name, h: inTab(p.name) || p.edited, ic: 'essays' } : { doc: true, l: p.name, h: p.cur ? '' : p.edited, ic: 'essays', cur: p.cur })
     : p0.docs.map(d => ({ doc: true, l: d.t, h: d.when, ic: 'essays', cur: d.cur }))).filter(d => m(d.l));
-  const heads = [...page.querySelectorAll('h1,h2,h3')].map(h => ({ head: h, l: h.textContent.trim(), h: 'Heading', ic: 'heading' })).filter(x => q && m(x.l));
+  const heads = [...page.querySelectorAll('h1,h2,h3,h4')].map(h => ({ head: h, l: h.textContent.trim(), h: 'Heading', ic: 'heading' })).filter(x => q && m(x.l));
   const cmds = v3 ? COMMANDS.filter(c => c.k !== 'dash').map(c => c.k === 'new' ? { ...c, l: 'New project' } : c) : COMMANDS;
   if (pal.mode === 'open') return [['', [{ k: 'new', l: v3 ? 'New project' : 'New file', ic: 'plus', h: 'Ctrl N' }, DESK ? { k: 'import', l: 'Open a file on this computer…', ic: 'folderopen', h: '.wrth .docx .odt .md .txt .html' } : { k: 'import', l: 'Import a file…', ic: 'upload', h: '.md .txt .docx .odt .html' }].filter(c => m(c.l))], [v3 ? 'Projects' : curProject, docs], ['Shared with you', [{ k: 'join', l: 'Join with code…', ic: 'join', h: '' }].filter(c => !SOLO && (m(c.l) || m('room code')))]];
   const [all, recent] = v3 ? ['Projects', 'Recent projects'] : ['Files', 'Recent files'];
@@ -4379,7 +4423,7 @@ function openKeys() {
         ${grp('View', [['Focus mode', kb('Focus mode', 'Ctrl Shift F')], ['Bigger / smaller text', 'Ctrl + / Ctrl −'], ['Text size back to 100%', 'Ctrl 0'], ['Sidebar', kb('Expand or collapse the sidebar', 'Ctrl \\')], ['Settings', kb('Settings', 'Ctrl ,')], ['Back out one step', 'Esc']])}</div>
       <div>${grp('Writing', [['Bold / italic / underline', 'Ctrl B / I / U'], ['Undo / redo', 'Ctrl Z / Ctrl Y'], ['Find and replace', kb('Find and replace', 'Ctrl F')], ['Footnote', 'Ctrl Alt F'], ['Bookmark this line', 'Ctrl Alt B'], ['Move section up / down', 'Alt Shift ↑ / ↓']])}
         ${grp('Comments', [['Comment on selection', kb('Comment on selection', 'Ctrl Alt M')], ['Resolve comment', 'Ctrl Alt R']])}
-        ${md ? grp('As you type', [['Heading / subheading', '`# or ## then space'], ['Quote', '`> then space'], ['List / numbered list', '`- or 1. then space'], ['Bold / italic', '`**word** or *word*'], ['Section break', '`--- then Enter']]) : ''}</div>
+        ${md ? grp('As you type', [['Heading / subheading / minor', '`#, ## or ### then space'], ['Quote', '`> then space'], ['List / numbered list', '`- or 1. then space'], ['Bold / italic', '`**word** or *word*'], ['Section break', '`--- then Enter']]) : ''}</div>
     </div>
     <p class="kfoot">Change any of these in Settings › Shortcuts.</p></div></div>`;
   modal.querySelector('.scrim').addEventListener('mousedown', e => { if (e.target.classList.contains('scrim')) closeModal(); });
@@ -4813,8 +4857,8 @@ function renderCompare() {
     else if (r.k === 'del') { rem += wordsIn(a.text); r.html = cell(a, esc(a.text), back(r)) + gap; }
     else { add += wordsIn(b.text); r.html = gap + cell(b, esc(b.text)); }
     const blk = b || a;
-    if (r.k !== 'eq') { r.n = ch.length; ch.push({ k: r.k, ctx: /^h[1-3]$/.test(blk.k) ? '' : head, q: blk.text, head: /^h[1-3]$/.test(blk.k) }); }
-    if (/^h[1-3]$/.test(blk.k)) head = blk.text;
+    if (r.k !== 'eq') { r.n = ch.length; ch.push({ k: r.k, ctx: /^h[1-4]$/.test(blk.k) ? '' : head, q: blk.text, head: /^h[1-4]$/.test(blk.k) }); }
+    if (/^h[1-4]$/.test(blk.k)) head = blk.text;
   });
   // rows, with unchanged runs folded away in "Changes only"
   let html = '';
@@ -4983,7 +5027,7 @@ function mdToHTML(t, fns) {
     let m;
     if (!line.trim()) { flush(); return; }
     if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { flush(); out.push('<hr class="sbreak">'); return; }
-    if ((m = line.match(/^(#{1,6})\s+(.*)$/))) { flush(); const n = Math.min(m[1].length, 3); out.push(`<h${n}>${mdInline(m[2].replace(/\s+#+\s*$/, ''))}</h${n}>`); return; }
+    if ((m = line.match(/^(#{1,6})\s+(.*)$/))) { flush(); const n = Math.min(m[1].length, 4); out.push(`<h${n}>${mdInline(m[2].replace(/\s+#+\s*$/, ''))}</h${n}>`); return; }
     if ((m = line.match(/^\s*>\s?(.*)$/))) { flushP(); flushL(); quote.push(m[1]); return; }
     if ((m = line.match(/^\s*([-*+]|\d+[.)])\s+(.*)$/))) { flushP(); flushQ(); const tg = /\d/.test(m[1]) ? 'ol' : 'ul'; if (!list || list.t !== tg) { flushL(); list = { t: tg, items: [] }; } list.items.push(m[2]); return; }
     if (list) { list.items[list.items.length - 1] += ' ' + line.trim(); return; }
@@ -5082,7 +5126,7 @@ function odtToHTML(xml, fns = []) {
   }).join('');
   const block = el => {
     const ln = el.localName;
-    if (ln === 'h') { const lv = Math.min(3, Math.max(1, +el.getAttributeNS(NS.text, 'outline-level') || 1)); return `<h${lv}>${inl(el)}</h${lv}>`; }
+    if (ln === 'h') { const lv = Math.min(4, Math.max(1, +el.getAttributeNS(NS.text, 'outline-level') || 1)); return `<h${lv}>${inl(el)}</h${lv}>`; }
     if (ln === 'p') {
       const b = base(sty(el)), h = inl(el); if (!h.replace(/\w+|\w+|[]/g, '').trim()) return '';
       if (/^title$/i.test(b)) return `<h1>${h}</h1>`;
@@ -5141,7 +5185,7 @@ async function docxPrep(buf) {
 function finishImportMarks(box, notes) {
   box.querySelectorAll('p').forEach(p => { if (p.textContent.startsWith('')) { p.className = 'sub'; p.innerHTML = p.innerHTML.replace('', ''); } });
   const placed = new Set();
-  box.querySelectorAll('p,h1,h2,h3,li,blockquote').forEach(b => {
+  box.querySelectorAll('p,h1,h2,h3,h4,li,blockquote').forEach(b => {
     if (!/[]/.test(b.innerHTML)) return;
     let h = b.innerHTML;
     // whole-paragraph comments (no end mark)
@@ -5199,7 +5243,7 @@ async function importFile(f) {
   let { html, dropped } = cleanPaste(doc0.innerHTML), imported = [];
   if (/[-]/.test(html)) {   // .odt comment anchors and subtitle marker
     const box = document.createElement('div'); box.innerHTML = html; imported = finishImportMarks(box, notes);
-    box.querySelectorAll('p,h2,h3,li,blockquote').forEach(b => { if (!b.textContent.trim()) b.remove(); });
+    box.querySelectorAll('p,h2,h3,h4,li,blockquote').forEach(b => { if (!b.textContent.trim()) b.remove(); });
     html = box.innerHTML;
   }
   html = fnMarks(html, fns);   // Markdown footnotes

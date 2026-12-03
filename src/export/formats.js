@@ -11,7 +11,7 @@ const enc = new TextEncoder();
 const xml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /* ---------- the model: blocks of runs ---------- */
-// block: { type: title | subtitle | h2 | h3 | p | quote | li | break | note | notesHead, list: 'ul'|'ol', listId, runs }
+// block: { type: title | subtitle | h2 | h3 | h4 | p | quote | li | break | note | notesHead, list: 'ul'|'ol', listId, runs }
 // run:   { t, b, i, u, s, sup, href } · { br: true } · { cmStart: n } · { cmEnd: n }
 //        a note reference is { t: its number, sup: true, fn: the note's text }; the Notes section's heading has
 //        fnList and its notes fnDef, so Word and OpenDocument can write real footnotes and leave that section out
@@ -47,6 +47,7 @@ export function model(blocks) {
     if (tag === 'H1') type = 'title';
     else if (tag === 'H2') { type = 'h2'; inNotes = /^(Notes|Bibliography)$/.test(b.textContent.trim()); if (inNotes) type = 'notesHead'; }
     else if (tag === 'H3') type = 'h3';
+    else if (tag === 'H4') type = 'h4';
     else if (tag === 'BLOCKQUOTE') type = 'quote';
     else if (b.classList.contains('sub')) type = 'subtitle';
     else if (b.classList.contains('xbreak')) type = 'break';
@@ -88,12 +89,13 @@ export function toMarkdown(m) {
     const gap = !(prev && prev.type === 'li' && b.type === 'li' && prev.listId === b.listId);
     if (lines.length && gap) lines.push('');
     if (b.type === 'notesHead') notes = /Notes/.test(plain(b.runs));
-    else if (b.type === 'h2' || b.type === 'h3') notes = false;
+    else if (b.type === 'h2' || b.type === 'h3' || b.type === 'h4') notes = false;
     const t = mdInline(b.runs);
     if (b.type === 'title') lines.push(`# ${t}`);
     else if (b.type === 'subtitle') lines.push(`*${plain(b.runs).trim()}*`);
     else if (b.type === 'h2' || b.type === 'notesHead') lines.push(`## ${t}`);
     else if (b.type === 'h3') lines.push(`### ${t}`);
+    else if (b.type === 'h4') lines.push(`#### ${t}`);
     else if (b.type === 'quote') lines.push(`> ${t}`);
     else if (b.type === 'break') lines.push('* * *');
     else if (b.type === 'li') { const n = m.filter(x => x.listId === b.listId).indexOf(b) + 1; lines.push(b.list === 'ol' ? `${n}. ${t}` : `- ${t}`); }
@@ -144,7 +146,7 @@ function htmlBody(m, cm = () => '') {
     if (b.type !== 'li' || !open || open.listId !== b.listId) close();
     const t = htmlInline(b.runs, cm);
     if (b.type === 'li') { if (!open) { open = b; h += `<${b.list}>\n`; } h += `<li>${t}</li>\n`; return; }
-    h += ({ title: `<h1>${t}</h1>`, subtitle: `<p class="sub">${t}</p>`, h2: `<h2>${t}</h2>`, notesHead: `<h2 class="notes">${t}</h2>`, h3: `<h3>${t}</h3>`,
+    h += ({ title: `<h1>${t}</h1>`, subtitle: `<p class="sub">${t}</p>`, h2: `<h2>${t}</h2>`, notesHead: `<h2 class="notes">${t}</h2>`, h3: `<h3>${t}</h3>`, h4: `<h4>${t}</h4>`,
       quote: `<blockquote>${t}</blockquote>`, break: '<p class="break">*&ensp;*&ensp;*</p>', note: `<p class="note">${t}</p>` })[b.type] ?? `<p>${t}</p>`;
     h += '\n';
   });
@@ -156,10 +158,11 @@ export function toHTML(m, o) {
   const css = `:root{color-scheme:light}
 body{margin:0;background:${o.paper};color:${o.ink};font:${o.pt * 4 / 3}px/${o.lh} ${CSS_FONTS[o.font]};-webkit-font-smoothing:antialiased}
 main{max-width:680px;margin:0 auto;padding:72px 28px 96px}
-h1,h2,h3{color:${o.head};line-height:1.25;font-weight:600}
+h1,h2,h3,h4{color:${o.head};line-height:1.25;font-weight:600}
 h1{font-size:2.2em;margin:0 0 .3em}
 h2{font-size:1.45em;margin:1.6em 0 .5em}
 h3{font-size:1.2em;margin:1.4em 0 .4em}
+h4{font-size:1em;margin:1.2em 0 .3em}
 p{margin:0 0 1em}
 .sub{font-style:italic;opacity:.72;font-size:1.1em;margin-bottom:2em}
 blockquote{margin:1.2em 0;padding-left:1em;border-left:3px solid ${o.head};font-style:italic}
@@ -213,12 +216,13 @@ ${body}</body>
 </ol></nav></body>
 </html>`);
   z.file('OEBPS/style.css', `body{font-family:${CSS_FONTS[o.font]};line-height:${o.lh};margin:0 5%}
-h1,h2,h3{line-height:1.25;font-weight:600}
+h1,h2,h3,h4{line-height:1.25;font-weight:600}
 h1{font-size:1.8em;margin:1em 0 .3em}
 h2{font-size:1.35em;margin:1.5em 0 .5em}
 h3{font-size:1.15em}
+h4{font-size:1em}
 p{margin:0;text-indent:1.4em}
-h1+p,h2+p,h3+p,.sub,.break+p,.note,blockquote+p{text-indent:0}
+h1+p,h2+p,h3+p,h4+p,.sub,.break+p,.note,blockquote+p{text-indent:0}
 p+p.note{margin-top:.4em}
 .sub{font-style:italic;margin:0 0 2em}
 blockquote{margin:1em 1.5em;font-style:italic}
@@ -270,6 +274,7 @@ export function toRTF(m, o) {
       case 'subtitle': return `\\pard\\plain\\sa${tw(24)}\\f0\\fs${hs(o.pt * 1.1)}\\i\\cf1 ${rtf}\\par\n`;
       case 'h2': case 'notesHead': return `\\pard\\plain\\keepn\\sb${tw(24)}\\sa${tw(8)}\\f0\\fs${hs(o.pt * 1.45)}\\b\\cf2 ${rtf}\\par\n`;
       case 'h3': return `\\pard\\plain\\keepn\\sb${tw(18)}\\sa${tw(6)}\\f0\\fs${hs(o.pt * 1.2)}\\b\\cf2 ${rtf}\\par\n`;
+      case 'h4': return `\\pard\\plain\\keepn\\sb${tw(14)}\\sa${tw(4)}\\f0\\fs${hs(o.pt)}\\b\\cf2 ${rtf}\\par\n`;
       case 'quote': return `\\pard\\plain\\li${tw(32)}\\sl${sl}\\slmult1\\sa${tw(12)}\\f0\\fs${hs(o.pt)}\\i\\cf1 ${rtf}\\par\n`;
       case 'break': return `\\pard\\plain\\qc\\sb${tw(12)}\\sa${tw(12)}\\f0\\fs${hs(o.pt)}\\cf1 *\\tab *\\tab *\\par\n`.replace(/\\tab/g, '  ');
       case 'note': return `\\pard\\plain\\sa${tw(6)}\\f0\\fs${hs(o.pt * 0.88)}\\cf1 ${rtf}\\par\n`;
@@ -335,7 +340,7 @@ export async function toDOCX(m, o) {
   // numbering: one bullet style, one numbered style; every numbered list restarts at 1
   const olIds = [...new Set(m.filter(b => b.list === 'ol').map(b => b.listId))];
   const numOf = b => b.list === 'ul' ? 1 : 2 + olIds.indexOf(b.listId);
-  const STY = { title: 'Title', subtitle: 'Subtitle', h2: 'Heading1', notesHead: 'Heading1', h3: 'Heading2', quote: 'Quote', note: 'NoteText', break: 'Break', li: 'ListParagraph' };
+  const STY = { title: 'Title', subtitle: 'Subtitle', h2: 'Heading1', notesHead: 'Heading1', h3: 'Heading2', h4: 'Heading3', quote: 'Quote', note: 'NoteText', break: 'Break', li: 'ListParagraph' };
   const body = m.filter(b => !b.fnList && !b.fnDef).map(b => {   // the Notes section: its notes are footnotes now
     let pPr = `<w:pStyle w:val="${STY[b.type] || 'Normal'}"/>`;
     if (b.type === 'li') pPr += `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${numOf(b)}"/></w:numPr>`;
@@ -360,6 +365,7 @@ ${pstyle('Title', 'Title', `<w:b/><w:color w:val="${head}"/><w:sz w:val="${Math.
 ${pstyle('Subtitle', 'Subtitle', `<w:i/><w:sz w:val="${Math.round(sz * 1.1)}"/>`, '<w:spacing w:after="480"/>')}
 ${pstyle('Heading1', 'heading 1', `<w:b/><w:color w:val="${head}"/><w:sz w:val="${Math.round(sz * 1.45)}"/><w:szCs w:val="${Math.round(sz * 1.45)}"/>`, '<w:keepNext/><w:keepLines/><w:spacing w:before="480" w:after="160" w:line="276" w:lineRule="auto"/><w:outlineLvl w:val="0"/>')}
 ${pstyle('Heading2', 'heading 2', `<w:b/><w:color w:val="${head}"/><w:sz w:val="${Math.round(sz * 1.2)}"/><w:szCs w:val="${Math.round(sz * 1.2)}"/>`, '<w:keepNext/><w:keepLines/><w:spacing w:before="360" w:after="120" w:line="276" w:lineRule="auto"/><w:outlineLvl w:val="1"/>')}
+${pstyle('Heading3', 'heading 3', `<w:b/><w:color w:val="${head}"/><w:sz w:val="${Math.round(sz)}"/><w:szCs w:val="${Math.round(sz)}"/>`, '<w:keepNext/><w:keepLines/><w:spacing w:before="280" w:after="80" w:line="276" w:lineRule="auto"/><w:outlineLvl w:val="2"/>')}
 ${pstyle('Quote', 'Quote', '<w:i/>', `<w:pBdr><w:left w:val="single" w:sz="18" w:space="12" w:color="${head}"/></w:pBdr><w:ind w:left="480"/>`)}
 ${pstyle('NoteText', 'Note Text', `<w:sz w:val="${Math.round(sz * 0.88)}"/>`, '<w:spacing w:after="80"/>')}
 ${pstyle('Break', 'Section Break', '', '<w:jc w:val="center"/><w:spacing w:before="240" w:after="240"/>')}
@@ -471,6 +477,7 @@ export async function toODT(m, o) {
     }
     if (b.type === 'h2' || b.type === 'notesHead') body += `<text:h text:style-name="Heading_20_1" text:outline-level="1">${t}</text:h>\n`;
     else if (b.type === 'h3') body += `<text:h text:style-name="Heading_20_2" text:outline-level="2">${t}</text:h>\n`;
+    else if (b.type === 'h4') body += `<text:h text:style-name="Heading_20_3" text:outline-level="3">${t}</text:h>\n`;
     else body += `<text:p text:style-name="${P[b.type] || 'Text_20_body'}">${b.type === 'break' ? '*  *  *' : t}</text:p>\n`;
   });
   close();
@@ -494,6 +501,7 @@ ${ps('Title', 'Title', ' fo:margin-bottom="6pt" fo:line-height="115%"', ` fo:fon
 ${ps('Subtitle', 'Subtitle', ' fo:margin-bottom="24pt"', ` fo:font-size="${pt(1.1)}" fo:font-style="italic"`, 'Standard', 'Text_20_body', ' style:class="chapter"')}
 ${ps('Heading_20_1', 'Heading 1', ' fo:margin-top="24pt" fo:margin-bottom="8pt" fo:keep-with-next="always" fo:line-height="115%"', ` fo:font-size="${pt(1.45)}" fo:font-weight="bold" fo:color="${o.head}"`, 'Standard', 'Text_20_body', ' style:default-outline-level="1" style:class="text"')}
 ${ps('Heading_20_2', 'Heading 2', ' fo:margin-top="18pt" fo:margin-bottom="6pt" fo:keep-with-next="always" fo:line-height="115%"', ` fo:font-size="${pt(1.2)}" fo:font-weight="bold" fo:color="${o.head}"`, 'Standard', 'Text_20_body', ' style:default-outline-level="2" style:class="text"')}
+${ps('Heading_20_3', 'Heading 3', ' fo:margin-top="14pt" fo:margin-bottom="4pt" fo:keep-with-next="always" fo:line-height="115%"', ` fo:font-size="${pt(1)}" fo:font-weight="bold" fo:color="${o.head}"`, 'Standard', 'Text_20_body', ' style:default-outline-level="3" style:class="text"')}
 ${ps('Quotations', 'Quotations', ` fo:margin-left="0.33in" fo:margin-bottom="${pt(0.75)}" fo:border-left="1.5pt solid ${o.head}" fo:padding-left="0.12in"`, ' fo:font-style="italic"')}
 ${ps('Note', 'Note', ' fo:margin-bottom="4pt"', ` fo:font-size="${pt(0.88)}"`)}
 ${ps('Footnote', 'Footnote', ' fo:margin-left="0.2in" fo:text-indent="-0.2in" fo:margin-bottom="0pt" fo:line-height="100%"', ` fo:font-size="${pt(0.8)}"`, 'Standard', 'Footnote', ' style:class="extra"')}

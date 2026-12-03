@@ -465,8 +465,8 @@ kbd{font-family:var(--ui);font-size:10px;font-weight:500;color:var(--muted);bord
 .ctx .ctxsub::before{content:"";position:absolute;left:-10px;top:0;bottom:0;width:10px}
 .ctx.subleft .ctxsub{left:auto;right:calc(100% + 6px)}
 .ctx.subleft .ctxsub::before{left:auto;right:-10px}
-.ctx .msub:hover>.ctxsub,.ctx .msub:focus-within>.ctxsub{display:grid}
-.ctx .msub:hover{background:var(--hover)}
+.ctx .msub.open>.ctxsub,.ctx .msub:focus-within>.ctxsub{display:grid}
+.ctx .msub.open{background:var(--hover)}
 .mi .q{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 .composer .who{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:var(--text);padding:2px 4px 2px 0;border-radius:6px}

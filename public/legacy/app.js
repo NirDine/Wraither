@@ -2706,7 +2706,7 @@ function openGctx(x, y, t, html) {
   gctxT = t; gctx.innerHTML = html; gctx.hidden = false;
   const gr = gallery.getBoundingClientRect(), w = gctx.offsetWidth, h = gctx.offsetHeight;
   gctx.style.left = Math.min(x - gr.left + 2, gr.width - w - 8) + 'px';
-  gctx.style.top = Math.max(8, Math.min(y - gr.top + 2, gr.height - h - 8)) + 'px';
+  const gy = y - gr.top; gctx.style.top = Math.max(8, gy + 2 + h > gr.height - 8 ? gy - h - 2 : gy + 2) + 'px';   // above the pointer near the bottom
 }
 function closeGctx() { gctx.hidden = true; gctxT = null; gallery.querySelectorAll('[data-secmenu][aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false')); }
 function projectMenu(keys) {
@@ -3962,7 +3962,7 @@ const POS = { adj: 'Adjective', noun: 'Noun', verb: 'Verb', adv: 'Adverb', nom: 
 function synItem(t) {
   const ms = (t.syn || []).slice(0, 5); if (!ms.length) return '';
   return `${SEP}<div class="mi msub" role="menuitem" aria-haspopup="menu" tabindex="-1">${icon('book', 14)}<span class="l">Synonyms</span>${icon('chevron', 12)}
-    <div class="menu ctxsub" role="menu">${ms.map((m, i) => `${m.pos ? `<div class="ctxh">${esc(POS[m.pos] || m.pos)}</div>` : i ? SEP : ''}${m.words.slice(0, 6).map(w => `<button class="mi" role="menuitem" data-c="syn" data-w="${esc(w)}"><span class="l">${esc(w)}</span></button>`).join('')}`).join('')}</div></div>`;
+    <div class="menu ctxsub" role="menu">${ms.map((m, i) => `${m.pos && m.pos !== ms[i - 1]?.pos ? `<div class="ctxh">${esc(POS[m.pos] || m.pos)}</div>` : i ? SEP : ''}${m.words.slice(0, 6).map(w => `<button class="mi" role="menuitem" data-c="syn" data-w="${esc(w)}"><span class="l">${esc(w)}</span></button>`).join('')}`).join('')}</div></div>`;
 }
 function openCtx(e, t) {
   ctxT = t; if (t.kind !== 'ver') closeFly(); toggleFileMenu(false); selmenu.hidden = true;   // a version's menu sits on top of the History panel
@@ -3971,10 +3971,31 @@ function openCtx(e, t) {
   ctx.innerHTML = ctxItems(t); ctx.hidden = false;
   const ar = app.getBoundingClientRect(), w = ctx.offsetWidth, h = ctx.offsetHeight;
   ctx.style.left = Math.min(e.clientX - ar.left + 2, ar.width - w - 8) + 'px';
-  ctx.style.top = Math.max(8, Math.min(e.clientY - ar.top + 2, ar.height - h - 8)) + 'px';
+  // below the pointer, or above it when there's no room underneath
+  const y = e.clientY - ar.top;
+  ctx.style.top = Math.max(8, y + 2 + h > ar.height - 8 ? y - h - 2 : y + 2) + 'px';
   // the synonyms submenu opens to the left when there's no room on the right
   ctx.classList.toggle('subleft', ctx.offsetLeft + w + 230 > ar.width);
 }
+// Submenus open on hover and stay open for a moment after the pointer leaves, so it can travel across to them
+// (even diagonally, over other items); they're kept inside the window, moving up when near the bottom.
+let subT = null;
+function openSub(sub) {
+  clearTimeout(subT);
+  ctx.querySelectorAll('.msub.open').forEach(o => o !== sub && o.classList.remove('open'));
+  if (sub.classList.contains('open')) return;
+  sub.classList.add('open');
+  const m = sub.querySelector('.ctxsub'), ar = app.getBoundingClientRect();
+  m.style.top = ''; m.style.maxHeight = (ar.height - 16) + 'px';
+  const r = m.getBoundingClientRect(), over = r.bottom - (ar.bottom - 8);
+  if (over > 0) m.style.top = (m.offsetTop - Math.min(over, r.top - ar.top - 8)) + 'px';
+}
+function closeSubSoon(ms = 350) { clearTimeout(subT); subT = setTimeout(() => ctx.querySelectorAll('.msub.open').forEach(o => o.classList.remove('open')), ms); }
+ctx.addEventListener('mouseover', e => {
+  const sub = e.target.closest('.msub');
+  if (sub) openSub(sub); else if (e.target.closest('.mi')) closeSubSoon();
+});
+ctx.addEventListener('mouseleave', () => closeSubSoon(500));
 function closeCtx() { if (!ctx.hidden) { ctx.hidden = true; ctxT = null; } flyout.querySelectorAll('.ctxon').forEach(r => r.classList.remove('ctxon')); }
 page.addEventListener('contextmenu', async e => {
   if (!isV2()) return;                                  // v1 keeps the browser's own menu
@@ -5002,7 +5023,7 @@ function updateMention(ta) {
   mstate = { ta, at: pos - m[2].length - 1, q, idx: Math.min(mstate?.idx || 0, list.length - 1), list };
   mpop.innerHTML = `<div class="mlabel">On this file</div>${list.map((p, i) => `<button class="mi${i === mstate.idx ? ' on' : ''}" data-mi="${i}"><span class="mav" style="background:${p.color}">${esc(p.ini || p.name[0])}</span><span class="l">${esc(p.name)}</span></button>`).join('')}`;
   const r = ta.getBoundingClientRect(); mpop.hidden = false;
-  mpop.style.left = Math.min(r.left, innerWidth - mpop.offsetWidth - 8) + 'px'; mpop.style.top = (r.bottom + 6) + 'px';
+  mpop.style.left = Math.min(r.left, innerWidth - mpop.offsetWidth - 8) + 'px'; mpop.style.top = Math.max(8, r.bottom + 6 + mpop.offsetHeight > innerHeight - 8 ? r.top - mpop.offsetHeight - 6 : r.bottom + 6) + 'px';
 }
 function closeMention() { mpop.hidden = true; mstate = null; }
 function pickMention(i) {

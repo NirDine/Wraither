@@ -218,6 +218,10 @@ const noteOf = id => notes.find(n => n.id === id);
 const noteColor = n => NOTE_COLORS[n.color] || NOTE_COLORS.lemon;
 
 const anchorOf = id => page.querySelector(`.cm[data-id="${id}"],.il[data-id="${id}"]`);
+// a comment that shares words with another comes out of the editor in pieces (nested or split spans): all of them
+const anchorsOf = id => [...page.querySelectorAll(`.cm[data-id="${id}"]`)];
+// a comment's words, from all its pieces (they follow each other in the text)
+const cmText = id => anchorsOf(id).map(a => a.textContent).join('').replace(/\s+/g, ' ').trim();
 const anchorText = el => (el ? el.textContent : '').replace(/\s+/g, ' ').trim();
 function ensureMarkers(span) {
   if (!span.firstChild || !(span.firstChild.classList && span.firstChild.classList.contains('s'))) span.insertAdjacentHTML('afterbegin', '<i class="mk s" contenteditable="false"></i>');
@@ -249,7 +253,7 @@ function deleteNote(n) {
 
 /* ---------- render the panel ---------- */
 function origBlock(c) {
-  const changed = anchorText(anchorOf(c.id)) !== c.original;
+  const changed = cmText(c.id) !== c.original;
   if (expanded.has(c.id)) {
     return `<div class="orig open" role="button" tabindex="0" data-act="orig" aria-expanded="true">
       <div class="orow">${icon('quotemark', 11)}<span>Original text</span>${changed ? '<span class="chg">Changed since</span>' : ''}${icon('chevron', 12)}</div>
@@ -391,11 +395,17 @@ function pickerBlock() {
 // calls this after it redraws part of the page (window.ED_redraw), since a redrawn span comes back plain.
 function decorateAnchors() {
   comments.forEach(c => {
-    const a = anchorOf(c.id); if (!a) return;
-    ensureMarkers(a);
-    a.style.setProperty('--c', PEOPLE[c.author].color);
-    a.classList.toggle('resolved', !!c.resolved);
-    a.classList.toggle('sel', selected === c.id && !c.resolved);
+    const as = anchorsOf(c.id); if (!as.length) return;
+    // corners: the start on the first piece, the end on the last, as the piece's own children (never a piece's
+    // inner comment's corners, which belong to that comment)
+    as.forEach((a, i) => {
+      a.querySelectorAll(':scope > .mk').forEach(m => { if (m.classList.contains('s') ? i > 0 : i < as.length - 1) m.remove(); });
+      if (i === 0 && !a.querySelector(':scope > .mk.s')) a.insertAdjacentHTML('afterbegin', '<i class="mk s" contenteditable="false"></i>');
+      if (i === as.length - 1 && !a.querySelector(':scope > .mk.e')) a.insertAdjacentHTML('beforeend', '<i class="mk e" contenteditable="false"></i>');
+      a.style.setProperty('--c', PEOPLE[c.author].color);
+      a.classList.toggle('resolved', !!c.resolved);
+      a.classList.toggle('sel', selected === c.id && !c.resolved);
+    });
   });
   links.forEach(l => {
     const a = anchorOf(l.id), n = noteOf(l.note); if (!a || !n) return;
@@ -623,8 +633,10 @@ document.addEventListener('mousedown', e => {
 page.addEventListener('click', e => {
   const il = e.target.closest('.il');
   if (il && !il.classList.contains('pending') && selected !== il.dataset.id) { selected = il.dataset.id; render(); return; }
-  const cm = e.target.closest('.cm');
-  if (cm && !cm.classList.contains('pending')) { const c = comments.find(x => x.id === cm.dataset.id); if (c && !c.resolved && selected !== c.id) { selected = c.id; render(); } }
+  // text under more than one comment: the innermost first, and each click on it picks the next one out
+  const ids = []; for (let el = e.target.closest('.cm'); el; el = el.parentElement.closest('.cm')) {
+    const c = !el.classList.contains('pending') && comments.find(x => x.id === el.dataset.id); if (c && !c.resolved && !ids.includes(c.id)) ids.push(c.id); }
+  if (ids.length) { const i = ids.indexOf(selected), next = ids[(i + 1) % ids.length]; if (next !== selected) { selected = next; render(); } }
 });
 
 /* ---------- drag a selected comment's corners to adjust its range ---------- */
@@ -651,15 +663,38 @@ function snapPt([n, o], isStart, exact) {
   return [n, o];
 }
 page.addEventListener('pointerdown', e => {
-  const mk = e.target.closest('.mk'), span = mk && mk.closest('.cm.sel');
-  if (!span || document.body.classList.contains('marks-underline')) return;
+  const mk = e.target.closest('.mk'), span = mk && mk.parentElement;
+  if (!span || !span.matches('.cm.sel') || document.body.classList.contains('marks-underline')) return;
   e.preventDefault(); e.stopPropagation();
   window.getSelection().removeAllRanges(); selmenu.hidden = true;
   mkDrag = { span, isStart: mk.classList.contains('s'), id: span.dataset.id, block: span.closest(BLOCK) };
+  if (window.ED) {   // desktop: where the comment is, in the editor, and the comments it already shares words with
+    const r = ED.commentRange(mkDrag.id); if (!r) { mkDrag = null; return; }
+    Object.assign(mkDrag, { r0: r, shared: ED.commentsBetween(r.from, r.to) });
+  }
   mk.classList.add('drag'); document.body.classList.add('mk-dragging');
 });
+// Desktop: the dragged corner moves the comment's range in the editor. It stays in its paragraph, keeps at least one
+// letter, and never moves onto words another comment covers (unless the comment already shared those with it).
+function mkDragTo(e) {
+  const { isStart, id, r0, shared } = mkDrag;
+  let pt = caretAt(e.clientX, e.clientY);
+  if (!pt || pt[0].nodeType !== 3 || pt[0].parentElement.closest('.mk,[contenteditable="false"]') || !page.contains(pt[0])) return;
+  pt = snapPt(pt, isStart, e.shiftKey);
+  const pos = ED.posAt(pt[0], pt[1]); if (pos < r0.start || pos > r0.end) return;
+  const cur = ED.commentRange(id); if (!cur) return;
+  const from = isStart ? pos : cur.from, to = isStart ? cur.to : pos;
+  if (from >= to || !ED.textBetween(from, to).trim() || (from === cur.from && to === cur.to)) return;
+  const grow = isStart ? [from, r0.from] : [r0.to, to];
+  for (const k of ED.commentsBetween(...grow)) if (!shared.has(k) && comments.some(c => c.id === k)) return;
+  ED.setCommentRange(id, from, to);
+  const as = anchorsOf(id), ns = isStart ? as[0] : as.at(-1); if (!ns) return;
+  mkDrag.span = ns; ns.querySelector(`:scope > .mk.${isStart ? 's' : 'e'}`)?.classList.add('drag');
+  layout();
+}
 document.addEventListener('pointermove', e => {
   if (!mkDrag) return;
+  if (window.ED) { mkDragTo(e); return; }
   const { span, isStart, id, block } = mkDrag;
   let pt = caretAt(e.clientX, e.clientY);
   if (!pt || pt[0].nodeType !== 3 || pt[0].parentElement.closest('.mk') || pt[0].parentElement.closest(BLOCK) !== block) return;
@@ -672,13 +707,6 @@ document.addEventListener('pointermove', e => {
   if (!cmpPt(a, first) && !cmpPt(b, last)) return;                 // nothing changed
   const r = document.createRange(); r.setStart(...a); r.setEnd(...b);
   if (!r.toString().trim() || r.cloneContents().querySelector(`.cm:not([data-id="${id}"])`)) return;
-  if (window.ED) {   // desktop: the editor moves the comment's range; the span comes back redrawn
-    ED.setSpanRange(span, a, b);
-    const ns = anchorOf(id); if (!ns) return;
-    mkDrag.span = ns; mkDrag.block = ns.closest(BLOCK);
-    ns.querySelector(`:scope > .mk.${isStart ? 's' : 'e'}`)?.classList.add('drag');
-    layout(); return;
-  }
   // rewrap: keep the marker elements, rebuild the span around the new range
   const s = span.querySelector(':scope > .mk.s'), en = span.querySelector(':scope > .mk.e');
   s.remove(); en.remove();
@@ -694,10 +722,10 @@ function endMkDrag() {
   if (!mkDrag) return;
   const { span, id, block } = mkDrag; mkDrag = null;
   document.body.classList.remove('mk-dragging');
-  span.querySelectorAll('.mk.drag').forEach(m => m.classList.remove('drag'));
-  if (block) block.normalize();
+  page.querySelectorAll('.mk.drag').forEach(m => m.classList.remove('drag'));
+  if (block && !window.ED) block.normalize();
   const c = comments.find(x => x.id === id);
-  if (c) c.original = anchorText(anchorOf(id));                    // the adjusted range becomes the snapshot
+  if (c) c.original = cmText(id) || c.original;                    // the adjusted range becomes the snapshot
   render();
 }
 document.addEventListener('pointerup', endMkDrag);
@@ -1985,7 +2013,7 @@ page.addEventListener('input', () => {
   list.querySelectorAll('.thread[data-id]').forEach(th => {
     const c = comments.find(x => x.id === th.dataset.id); if (!c || c.resolved) return;
     const ob = th.querySelector('.orig[data-act]'); if (!ob) return;
-    const changed = anchorText(anchorOf(c.id)) !== c.original;
+    const changed = cmText(c.id) !== c.original;
     if (changed !== !!ob.querySelector('.cdot,.chg')) { ob.outerHTML = origBlock(c); layout(); }
   });
 });
@@ -5007,7 +5035,7 @@ function finishImportMarks(box, notes) {
   notes.forEach(c => {
     const a = box.querySelector(`span.cm[data-id="${c.id}"]`); if (!a) return;
     const when = ms => ms ? whenLabel(ms) : '';
-    out.push({ id: c.id, author: who(c.author), time: when(c.at), body: c.body, original: a.textContent.replace(/\s+/g, ' ').trim().slice(0, 120),
+    out.push({ id: c.id, author: who(c.author), time: when(c.at), body: c.body, original: a.textContent.replace(FN_TOKEN, (m, i) => String(+i + 1)).replace(/\s+/g, ' ').trim().slice(0, 120),   // a footnote in the passage reads as its number, as on the page
       replies: c.replies.map(r => ({ author: who(r.author), time: when(r.at), body: r.body })) });
   });
   return out;

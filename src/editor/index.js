@@ -433,6 +433,29 @@ function setSpanRange(span, a, b) {
   return true;
 }
 
+// A comment's range in the document (the cm mark with this id), its block's bounds, and the comments in a range.
+// The corner drag works on these, not on the DOM: comments that share words come out of the editor as nested or
+// split spans, so one span isn't the whole comment.
+function cmMark(id) { let m = null; view.state.doc.descendants(n => { if (m) return false; m = n.marks.find(k => k.type === M.cm && k.attrs.id === id) || null; }); return m; }
+function commentRange(id) {
+  flushDOM(); let from = null, to = null;
+  view.state.doc.descendants((n, pos) => { if (n.isInline && n.marks.some(k => k.type === M.cm && k.attrs.id === id)) { if (from === null) from = pos; to = pos + n.nodeSize; } });
+  if (from === null) return null;
+  const $f = view.state.doc.resolve(from);
+  return { from, to, start: $f.start(), end: $f.end() };
+}
+function commentsBetween(from, to) {
+  const ids = new Set(); if (from < to) view.state.doc.nodesBetween(from, to, n => { n.marks.forEach(k => { if (k.type === M.cm) ids.add(k.attrs.id); }); });
+  return ids;
+}
+function setCommentRange(id, from, to) {
+  const r = commentRange(id), m = cmMark(id); if (!r || !m || !(from < to)) return false;
+  view.dispatch(view.state.tr.removeMark(r.from, r.to, m).addMark(from, to, m));
+  return true;
+}
+const posAt = (node, off) => view.posAtDOM(node, off);
+const textBetween = (from, to) => view.state.doc.textBetween(from, to, ' ', ' ');
+
 // Links: what the link box works on. With the caret (or a selection start) inside a link, that whole link;
 // otherwise the selection (empty when there's only a caret: the address goes in as linked text).
 function linkInfo() {
@@ -476,7 +499,7 @@ function setLink(r, href) {
 }
 
 window.ED = {
-  mount, getHTML, setHTML, htmlToDoc, docToHTML, schema, syncSelection, moveBlocks, keepSpan, rewrapSpan, setSpanRange, linkInfo, setLink,
+  mount, getHTML, setHTML, htmlToDoc, docToHTML, schema, syncSelection, moveBlocks, keepSpan, rewrapSpan, setSpanRange, commentRange, commentsBetween, setCommentRange, posAt, textBetween, linkInfo, setLink,
   // the file's text with a line break between blocks (the "Draft" label is not text)
   text: () => {
     if (!view) return '';

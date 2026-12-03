@@ -835,7 +835,7 @@ function choosePick(o) {
 // The comment box and the idea picker live in the comments panel: starting one brings the panel back if it was
 // closed (and leaves focus mode, which hides it), so you can see what you're typing.
 function showCommentsPanel() {
-  if (app.classList.contains('focus')) toggleFocus(false);
+  if (app.classList.contains('focus')) { pinComments(true); return; }   // focus mode stays on, the panel stays open beside the text
   if (!app.classList.contains('no-comments')) return;
   app.classList.remove('no-comments');
   $('.rail [data-doc="comments"]')?.setAttribute('aria-pressed', 'true');
@@ -1513,12 +1513,17 @@ const app = $('#app'), board = $('#board'), bgrid = $('#bgrid'), nopen = $('#nop
 const TILT = [-.8, .5, -.3, .7, -.5, .3, .9, -.6];
 let openNoteId = null, openedFromEssay = false, boardQ = '';
 const linksOf = id => links.filter(l => l.note === id && anchorOf(l.id));
+// Focus mode belongs to the text. Going to another page (Notes, Bibliography, Stats, Export, a comparison) pauses it
+// properly, full screen included, and coming back to the document resumes it. The gallery ends it.
+var focusAway = false;
+function pauseFocus() { if (app.classList.contains('focus')) { focusAway = true; toggleFocus(false); } }
 function setNav(which) {
+  if (which === 'home' && focusAway) { focusAway = false; requestAnimationFrame(() => { if (!app.classList.contains('focus') && gallery.hidden) toggleFocus(true); }); }
   document.querySelectorAll('.nav .nb').forEach(b => b.removeAttribute('aria-current'));
   // the editor itself is "Home" in v1 and "Document" from v2 on
   document.querySelector(['notes', 'dash', 'bib', 'stats', 'export'].includes(which) ? `[data-nav="${which}"]` : isV2() ? '[data-nav="doc"]' : '.nav .nb[aria-label="Home"]').setAttribute('aria-current', 'page');
 }
-function showBoard() { hideDash(); hideBib(); hideStats(); hideExport(); app.classList.add('notes'); board.hidden = false; selmenu.hidden = true; setNav('notes'); renderGrid(); renderOpen(); }
+function showBoard() { pauseFocus(); hideDash(); hideBib(); hideStats(); hideExport(); app.classList.add('notes'); board.hidden = false; selmenu.hidden = true; setNav('notes'); renderGrid(); renderOpen(); }
 function closeBoard() { app.classList.remove('notes'); board.hidden = true; openNoteId = null; nopen.innerHTML = ''; setNav('home'); render(); }
 function openNote(id, fromEssay) { openNoteId = id; openedFromEssay = !!fromEssay; showBoard(); }
 function closeNote() {
@@ -1868,6 +1873,8 @@ document.querySelector('.rail').addEventListener('click', e => {
   closeFly();
   if (k === 'comments') {
     if (!board.hidden) closeBoard();
+    // focus mode: the button pins the comments beside the text (and unpins them); outside it, it shows or hides them
+    if (app.classList.contains('focus')) { pinComments(!app.classList.contains('pin-r')); return; }
     const show = app.classList.toggle('no-comments') === false;
     b.setAttribute('aria-pressed', String(show));
     rememberComments(show);
@@ -2676,7 +2683,7 @@ function showGallery() {
   closeFly(); closeFind(); closeModal(); toggleFileMenu(false); hideDash(); hideBib(); hideStats(); hideExport();
   GAL.view = 'home'; gallery.querySelectorAll('.gnav button').forEach(b => b.toggleAttribute('aria-current', b.getAttribute('aria-label') === 'Recent'));
   if (!board.hidden) { app.classList.remove('notes'); board.hidden = true; openNoteId = null; nopen.innerHTML = ''; }
-  app.classList.remove('focus');
+  pauseFocus(); focusAway = false;   // leaving the file: its focus session is over
   app.classList.add('at-gallery'); gallery.hidden = false; renderGallery();
 }
 // A project card opens the project's overview; a recent-file row goes straight to that file.
@@ -2954,7 +2961,7 @@ function renderDash() {
 function showDash() {
   closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; hideBib(); hideStats(); hideExport();
   if (!board.hidden) { app.classList.remove('notes'); board.hidden = true; openNoteId = null; nopen.innerHTML = ''; }
-  app.classList.remove('focus'); app.classList.add('at-dash'); dash.hidden = false;
+  pauseFocus(); app.classList.add('at-dash'); dash.hidden = false;
   renderDash(); setNav('dash'); dash.scrollTop = 0;
 }
 function hideDash() { if (dash.hidden) return; app.classList.remove('at-dash'); dash.hidden = true; }
@@ -3444,7 +3451,7 @@ $('#stwrap').addEventListener('click', e => {
 function showStats() {
   closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; hideDash(); hideBib(); hideExport();
   if (!board.hidden) { app.classList.remove('notes'); board.hidden = true; openNoteId = null; nopen.innerHTML = ''; }
-  app.classList.remove('focus'); app.classList.add('at-stats'); stats.hidden = false;
+  pauseFocus(); app.classList.add('at-stats'); stats.hidden = false;
   renderStats(); setNav('stats'); stats.querySelector('.stscroll').scrollTop = 0;
 }
 function hideStats() { if (stats.hidden) return; app.classList.remove('at-stats'); stats.hidden = true; }
@@ -3615,7 +3622,7 @@ function exZoom() {
 function showExport() {
   closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; hideDash(); hideBib(); hideStats(); hideCompare();
   if (!board.hidden) { app.classList.remove('notes'); board.hidden = true; openNoteId = null; nopen.innerHTML = ''; }
-  app.classList.remove('focus'); app.classList.add('at-exp'); exv.hidden = false;
+  pauseFocus(); app.classList.add('at-exp'); exv.hidden = false;
   EX.size = FILESET[fileKey()]?.size || SET.exSize || EX.size;   // File settings › Export page size, else Settings
   $('#exName').value = docTitle(); setNav('export'); renderExport(); $('#exPv').scrollTop = 0;
 }
@@ -4041,7 +4048,7 @@ function renderBibPane() {
 function showBib(id) {
   closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; hideDash(); hideStats(); hideExport();
   if (!board.hidden) { app.classList.remove('notes'); board.hidden = true; openNoteId = null; nopen.innerHTML = ''; }
-  app.classList.remove('focus'); app.classList.add('at-bib'); bib.hidden = false;
+  pauseFocus(); app.classList.add('at-bib'); bib.hidden = false;
   if (id) bibSel = id; else if (!bibSel) bibSel = SOURCES[0]?.id || null;
   renderBibTable(); renderBibPane(); setNav('bib');
   $('#btb .btr.on')?.scrollIntoView({ block: 'nearest' });
@@ -4394,7 +4401,17 @@ function toggleFocus(force) {
   $('#focusBtn').setAttribute('aria-pressed', String(on)); updateFocusDim();
   if (on) { closeFly(); const h = $('#focushint'); h.classList.add('on'); setTimeout(() => h.classList.remove('on'), 2200); }
   if (!on) setEdge(null);
+  pinComments(false, true);
   layout(); drawSbarMarks();
+}
+// Focus mode hides the comments; the comments button (or starting a comment) pins them open beside the text until it's
+// clicked again or focus mode ends. Outside focus mode the button shows whether the panel is shown.
+function pinComments(on, quiet) {
+  if (on) setEdge(null);
+  app.classList.toggle('pin-r', !!on);
+  const focus = app.classList.contains('focus');
+  $('.rail [data-doc="comments"]')?.setAttribute('aria-pressed', String(focus ? !!on : !app.classList.contains('no-comments')));
+  if (!quiet) { render(); drawSbarMarks(); }
 }
 $('#focusBtn').addEventListener('click', () => toggleFocus());
 // Focus mode, Settings › Writing › Panels at the screen edges: the pointer at the very left or right edge of the screen
@@ -4409,7 +4426,7 @@ function setEdge(side) {
 document.addEventListener('mousemove', e => {
   if (!app.classList.contains('focus') || SET.edges === false) { if (edgeSide) setEdge(null); return; }
   const x = e.clientX, W = document.documentElement.clientWidth;
-  if (!edgeSide) { if (x <= 2) setEdge('l'); else if (x >= W - 3) setEdge('r'); return; }
+  if (!edgeSide) { if (x <= 2) setEdge('l'); else if (x >= W - 3 && !app.classList.contains('pin-r')) setEdge('r'); return; }
   const busy = !ctx.hidden || [...document.querySelectorAll('.menu:not([hidden])')].some(m => m.offsetParent);
   if (edgeSide === 'l') { if (x > $('.rail').getBoundingClientRect().right + 32 && flyout.hidden && !busy) setEdge(null); }
   else { const c = $('.comments'); if (x < c.getBoundingClientRect().left - 32 && !c.contains(document.activeElement) && !busy) setEdge(null); }
@@ -4971,7 +4988,7 @@ function showCompare(o = {}) {
   // no saved versions yet: start from another file rather than the same text on both sides
   const other = singleProjects().map(p => fidOf(p.name)).find(f => f !== id);
   CM.a = o.a || (last ? `v|${id}|${last.id}` : other ? 'c|' + other : 'c|' + id); CM.b = o.b || 'c|' + id; CM.cur = -1; CM.open = new Set();
-  app.classList.remove('focus'); app.classList.add('at-cmp'); cmv.hidden = false;
+  pauseFocus(); app.classList.add('at-cmp'); cmv.hidden = false;
   renderCompare(); $('#cmPv').scrollTop = 0;
 }
 function hideCompare() { const v = $('#compare'); if (!v || v.hidden) return; app.classList.remove('at-cmp'); v.hidden = true; }

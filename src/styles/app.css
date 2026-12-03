@@ -785,6 +785,9 @@ body:not(.v2) .cite{display:none}
 /* the pointer at the screen's left or right edge brings the sidebar or the comments out over the text (Settings › Writing) */
 .app.focus.edge-l .rail{display:flex;position:absolute;left:0;top:0;bottom:0;width:var(--rail);z-index:26;box-shadow:12px 0 32px rgba(0,0,0,.35);animation:edgeInL .18s ease-out}
 .app.focus.edge-r .comments{display:block;position:absolute;right:0;top:0;bottom:0;width:392px;z-index:26;box-shadow:-12px 0 32px rgba(0,0,0,.35);animation:edgeInR .18s ease-out}
+/* the comments button pins the comments beside the text in focus mode */
+.app.focus.pin-r{grid-template-columns:minmax(0,1fr) 392px!important}
+.app.focus.pin-r .comments{display:block;grid-column:2}
 @keyframes edgeInL{from{transform:translateX(-100%)}}
 @keyframes edgeInR{from{transform:translateX(100%)}}
 body.no-motion .app.focus .rail,body.no-motion .app.focus .comments{animation:none}

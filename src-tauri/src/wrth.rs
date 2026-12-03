@@ -424,6 +424,11 @@ pub async fn wrth_pick_save(app: tauri::AppHandle, name: String, dir: Option<Str
     Ok(Some(p.to_string_lossy().into_owned()))
 }
 
+/// Is this a path to a .wrth file (as the app accepts them)?
+pub fn is_wrth(p: &str) -> bool {
+    check_path(p).is_ok()
+}
+
 /// .wrth files the app was started with (double-click in Explorer, "Open with")
 #[tauri::command]
 pub fn launch_files() -> Vec<String> {

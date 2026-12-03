@@ -60,7 +60,35 @@ fn open_url(url: String) -> Result<(), String> {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let hidden_test = cfg!(debug_assertions) && std::env::var_os("WRITING_EDITOR_TEST_HIDDEN").is_some();
+    // One Wraither at a time: opening a .wrth file while the app is open (a double-click in Explorer) hands the file
+    // to the open window, which opens it in a new tab, instead of starting a second app. Test runs (debug builds
+    // pointed at a scratch folder) stay separate from the copy someone may be using, unless a test asks for it.
+    let test_run = cfg!(debug_assertions) && std::env::var_os("WRITING_EDITOR_ROOT").is_some();
+    let single = !test_run || std::env::var_os("WRITING_EDITOR_TEST_SINGLE").is_some();
+    let mut builder = tauri::Builder::default();
+    if single {
+        builder = builder.plugin(tauri_plugin_single_instance::init(move |app, argv, cwd| {
+            use tauri::Emitter;
+            let files: Vec<String> = argv
+                .into_iter()
+                .skip(1)
+                .map(|a| { let p = std::path::PathBuf::from(&a); if p.is_absolute() { a } else { std::path::Path::new(&cwd).join(p).to_string_lossy().into_owned() } })
+                .filter(|a| wrth::is_wrth(a))
+                .collect();
+            if let Some(w) = app.get_webview_window("main") {
+                if !hidden_test {
+                    let _ = w.unminimize();
+                    let _ = w.show();
+                    let _ = w.set_focus();
+                }
+                if !files.is_empty() {
+                    let _ = w.emit("open-files", files);
+                }
+            }
+        }));
+    }
+    builder
         .plugin(tauri_plugin_dialog::init())
         .manage(export::Grants::default())
         .manage(wrth::Wrth::default())
@@ -99,7 +127,7 @@ fn main() {
             wrth::wrth_copy,
             wrth::launch_files
         ])
-        .setup(|app| {
+        .setup(move |app| {
             // The projects folder: Documents\Writing Editor (Settings › Files & saving will be able to move it)
             // WRITING_EDITOR_ROOT points a test run at a throwaway folder, so tests never touch real work
             // WRITING_EDITOR_ROOT also keeps the test run's app config (moved folder, backup folder) apart
@@ -127,7 +155,6 @@ fn main() {
                 // The window starts hidden (tauri.conf.json) and is shown here. A development build run with
                 // WRITING_EDITOR_TEST_HIDDEN stays hidden: automated tests drive it over the debug port without
                 // ever appearing on screen or taking the keyboard from whoever is using the computer.
-                let hidden_test = cfg!(debug_assertions) && std::env::var_os("WRITING_EDITOR_TEST_HIDDEN").is_some();
                 if !hidden_test {
                     let _ = w.show();
                 }

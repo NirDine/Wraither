@@ -4823,6 +4823,8 @@ function renameFileTo(id, v) {
 }
 // .wrth files dropped on the window open (desktop.js / drops.rs find where they are on disk)
 if (DESK) __TAURI__.event.listen('wrth-dropped', async e => { for (const p of e.payload || []) await openWrthPath(p); });
+// files double-clicked in Explorer while the app is already open come here, each opening in a new tab
+if (DESK) __TAURI__.event.listen('open-files', async e => { for (const p of e.payload || []) await openWrthPath(p); });
 const showEditorView = () => { closeModal(); app.classList.remove('at-gallery'); gallery.hidden = true; hideStats(); hideBib(); hideExport(); setNav('home'); };
 // Opens a .wrth file by its path (Open…, a double-click in Explorer). A file the gallery already has opens as
 // itself, even if it was moved (same uuid); a new one is added to the gallery.

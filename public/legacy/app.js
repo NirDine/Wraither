@@ -2748,7 +2748,7 @@ function openTab(name, blank) {
   if (BOOT && BOOT.missing && BOOT.missing[id]) { toast(`“${name}” isn’t available: ${/^missing/.test(BOOT.missing[id]) ? 'it wasn’t found where it was saved' : BOOT.missing[id]}`); return; }
   if (!tabOf(id)) {
     const p = singleProjects().find(x => x.name === name);
-    const t = TABS.cache[id] || { id, title: name, color: p ? p.color : '#BFA3FF', blank };
+    const t = TABS.cache[id] || { id, title: GAL.names[name] || name, color: p ? p.color : '#BFA3FF', blank };
     const at = TABS.list.indexOf(tabOf(TABS.active));
     TABS.list.splice(at < 0 ? TABS.list.length : at + 1, 0, t);
   }
@@ -3158,8 +3158,16 @@ function renameSection(id) {
   el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); el.blur(); } });
 }
 function renameProject(key) {
-  const el = $(`.card[data-proj="${CSS.escape(key)}"] .nt`); if (!el) return;
+  const btn = $(`.card[data-proj="${CSS.escape(key)}"]`); if (!btn || !btn.querySelector('.nt')) return;
+  // While its name is edited the card is a plain box, not a button: inside a button a click can't place the caret
+  // and Space presses the button (opening the project). Finishing redraws the gallery, which brings the button back.
+  const card = document.createElement('div');
+  for (const a of btn.attributes) card.setAttribute(a.name, a.value);
+  card.classList.add('renaming'); card.innerHTML = btn.innerHTML; btn.replaceWith(card);
+  const el = card.querySelector('.nt');
   el.parentElement.contentEditable = 'false'; el.contentEditable = 'plaintext-only'; el.focus();
+  // clicks, drags and keys in the name stay in the name: no opening, selecting or dragging the card
+  for (const t of ['pointerdown', 'mousedown', 'click', 'dblclick', 'contextmenu', 'keyup']) el.addEventListener(t, e => e.stopPropagation());
   const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
   const done = () => {
     const v = el.textContent.trim(); el.removeEventListener('blur', done);
@@ -3175,8 +3183,12 @@ function renameProject(key) {
     renderGallery();
   };
   el.addEventListener('blur', done);
-  el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); el.blur(); } });
-  el.addEventListener('click', e => e.stopPropagation());
+  const was = el.textContent;
+  el.addEventListener('keydown', e => {
+    e.stopPropagation();   // Space, arrows, Delete… are for the name, not the gallery's shortcuts
+    if (e.key === 'Escape') el.textContent = was;   // Escape: keep the old name
+    if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); el.blur(); }
+  });
 }
 // The menu: one project, several (when the right-clicked card is part of the selection), or a section
 function moveItems(keys) {

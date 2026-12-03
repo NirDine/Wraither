@@ -15,6 +15,7 @@ import { keymap } from 'prosemirror-keymap';
 import { inputRules, InputRule, undoInputRule } from 'prosemirror-inputrules';
 import { baseKeymap, toggleMark, setBlockType, splitBlock, chainCommands, exitCode } from 'prosemirror-commands';
 import { schema, domAttrs, TRANSIENT, UI_SELECTOR } from './schema.js';
+import { spellPlugin, completePlugin, spell, complete } from './spell.js';
 
 const parser = PMParser.fromSchema(schema);
 const serializer = DOMSerializer.fromSchema(schema);
@@ -102,7 +103,7 @@ function makeMarkView(mark) {
   if (mark.type === M.link) dom.title = `${mark.attrs.href.replace(/^mailto:/, '')}  ·  Ctrl+click to open`;
   return { dom, contentDOM: contentDOM || dom, ignoreMutation: m => m.type === 'attributes' || onlyUI(m) };
 }
-const markViews = { cm: makeMarkView, il: makeMarkView, typo: makeMarkView, hl: makeMarkView, link: makeMarkView };
+const markViews = { cm: makeMarkView, il: makeMarkView, hl: makeMarkView, link: makeMarkView };
 
 /* ---------- commands ---------- */
 const markOf = name => ({ bold: M.strong, italic: M.em, underline: M.u, strikethrough: M.s, strikeThrough: M.s })[name];
@@ -236,6 +237,8 @@ const smartRules = [
 /* ---------- the editor ---------- */
 let view = null, editable = true, lastDoc = null, lastHTML = '';
 const plugins = () => [
+  completePlugin(),   // first, so Enter accepts a word completion before anything else sees it
+  spellPlugin(),
   inputRules({ rules: smartRules }),
   keymap({ 'Backspace': undoInputRule }),
   keymap({
@@ -483,6 +486,7 @@ window.ED = {
   },
   get view() { return view; },
   focus: () => view && view.focus(),
+  spell, complete,
   NodeSelection, TextSelection, Fragment
 };
 window.dispatchEvent(new Event('ed-ready'));

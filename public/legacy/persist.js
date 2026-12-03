@@ -51,7 +51,7 @@
       format: FORMAT,
       projects: PROJECTS,
       gallery: { sections: GAL.sections, of: GAL.of, names: GAL.names, trash: GAL.trash, trashAt: GAL.trashAt, gone: GAL.gone, collapsed: GAL.collapsed, nextSec: GAL.nextSec, sort: GAL.sort },
-      fileAt: FILEAT,
+      fileAt: FILEAT, userWords: USERWORDS,
       settings, sources: SOURCES, stats: STATS, notes, links, comments, fileset: FILESET,
       counters: { nextId, nextNote, nextLink, nextSrc, verSeq },
       files: Object.fromEntries(Object.keys(texts).map(id => [id, slug(id)])),

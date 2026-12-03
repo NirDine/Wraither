@@ -4,6 +4,7 @@
 mod export;
 mod folders;
 mod perms;
+mod spell;
 mod store;
 
 use tauri::Manager;
@@ -78,6 +79,10 @@ fn main() {
             folders::backup_set,
             folders::backup_info,
             folders::backup_run,
+            spell::spell_check,
+            spell::spell_suggest,
+            spell::thes_lookup,
+            spell::spell_warm,
             store::store_reveal
         ])
         .setup(|app| {
@@ -99,6 +104,7 @@ fn main() {
             };
             app.manage(store::Store::new(root));
             app.manage(folders);
+            app.manage(spell::Spell::new(spell::dicts_dir(app)));
             // Dark theme's --line until the page says otherwise, so the accent border never flashes on start
             if let Some(w) = app.get_webview_window("main") {
                 paint_border(&w, "#22262C");

@@ -186,7 +186,10 @@ body.v2 .rail .logo:hover{filter:brightness(1.12)}
 .page blockquote{margin:28px 0;padding-left:20px;border-left:3px solid var(--brand);font-style:italic;font-size:1.222em;line-height:1.5;color:var(--text)}
 .page a{color:var(--brand-text)}
 .page ul,.page ol{padding-left:1.4em;margin:0 0 22px}
-.typo{text-decoration:underline wavy var(--red);text-decoration-thickness:1.5px;text-underline-offset:4px}
+/* a misspelt word (the spelling checker draws it; never saved in the file) */
+.misspelt{text-decoration:underline wavy var(--red);text-decoration-thickness:1.5px;text-underline-offset:4px;text-decoration-skip-ink:none}
+/* word completion: the rest of the word, faint, after the caret; Enter accepts it */
+.wcghost{color:var(--muted);opacity:.75;pointer-events:none;user-select:none}
 
 /* comment marks */
 .cm{--c:var(--you);cursor:pointer}
@@ -454,6 +457,16 @@ kbd{font-family:var(--ui);font-size:10px;font-weight:500;color:var(--muted);bord
 .ctxfmt button{flex:1;height:30px;border-radius:6px;display:grid;place-items:center;color:var(--icon)}
 .ctxfmt button:hover{background:var(--hover);color:var(--bright)}
 .mi.sug{font-family:var(--serif);font-size:14px;font-weight:600}
+.ctxh.mnone{padding:4px 8px 6px;font-size:12px}
+/* Synonyms ›: a submenu beside the right-click menu (to its left when there's no room) */
+.ctx .msub{position:relative;cursor:default}
+.ctx .msub>svg:last-of-type{transform:rotate(-90deg)}
+.ctx .ctxsub{display:none;position:absolute;left:calc(100% + 6px);top:-7px;width:220px;max-height:min(70vh,520px);overflow:auto}
+.ctx .ctxsub::before{content:"";position:absolute;left:-10px;top:0;bottom:0;width:10px}
+.ctx.subleft .ctxsub{left:auto;right:calc(100% + 6px)}
+.ctx.subleft .ctxsub::before{left:auto;right:-10px}
+.ctx .msub:hover>.ctxsub,.ctx .msub:focus-within>.ctxsub{display:grid}
+.ctx .msub:hover{background:var(--hover)}
 .mi .q{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 .composer .who{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:var(--text);padding:2px 4px 2px 0;border-radius:6px}

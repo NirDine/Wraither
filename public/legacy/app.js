@@ -1185,7 +1185,7 @@ setInterval(() => { if (SYNC.state === 'saved') drawSave(); }, 30000);
 const langBtn = $('#langBtn'), langMenu = $('#langMenu');
 function closeLang() { langMenu.hidden = true; langBtn.setAttribute('aria-expanded', 'false'); }
 langBtn.addEventListener('click', () => { const open = langMenu.hidden; langMenu.hidden = !open; langBtn.setAttribute('aria-expanded', String(open)); });
-langMenu.addEventListener('click', e => { const b = e.target.closest('[data-lang]'); if (!b) return; page.lang = b.dataset.lang; $('#langLabel').textContent = b.textContent.trim(); (FILESET[fileKey()] ||= {}).lang = b.textContent.trim(); closeLang(); });
+langMenu.addEventListener('click', e => { const b = e.target.closest('[data-lang]'); if (!b) return; (FILESET[fileKey()] ||= {}).lang = b.textContent.trim(); closeLang(); applySettings(); });   // applySettings sets the page's language and the spelling dictionary
 
 /* ---------- heading trail ---------- */
 const trailWrap = $('#trailWrap'), trail = $('#trail');
@@ -2354,9 +2354,18 @@ function switchTab(id) {
     render(); updateWords(); updateDocNav();
     doc.scrollTop = t.scroll || 0;
     if (typeof histReset === 'function') histReset();   // the history now follows this file
+    feedCompletion();
   }
   renderTabs();
 }
+// Word completion also offers the long words of your other files
+function feedCompletion() {
+  const cur = TABS.active || 'main', texts = [];
+  for (const t of [...TABS.list, ...Object.values(TABS.cache)]) if (t && t.id !== cur && t.html) texts.push(cleanBox(t.html).textContent);
+  if (cur !== 'main' && !tabOf('main') && !TABS.cache.main) texts.push(page.textContent);
+  ED.complete.setOthers(texts);
+}
+setTimeout(() => { try { feedCompletion(); } catch (e) { console.warn(e); } }, 1500);
 function openTab(name, blank) {
   const id = name === mainName() ? 'main' : name;
   if (!tabOf(id)) {
@@ -3107,6 +3116,9 @@ window.addEventListener('resize', () => { if (!exv.hidden) exZoom(); });
 // Export: the Save dialog, then the file. PDF is the preview's own pages printed to a file; the rest are built
 // from the same content (src/export/formats.js). The folder you exported to last is offered next time.
 const LANG_TAGS = { 'English (US)': 'en-US', 'English (UK)': 'en-GB', 'Español': 'es-ES', 'Français': 'fr-FR', 'Deutsch': 'de-DE', 'Português': 'pt-PT', 'Italiano': 'it-IT' };
+// the languages there's a dictionary for (src-tauri/dicts), and each one's dictionary
+const SPELL_DICTS = { 'English (US)': 'en_US', 'English (UK)': 'en_GB', 'Español': 'es_ES', 'Français': 'fr', 'Português': 'pt_PT' };
+const SPELL_LANGS = Object.keys(SPELL_DICTS);
 function exOptions() {
   const [, , , kind] = exFmt(), paper = EX_PAPER.find(p => p[0] === EX.paper), head = EX_HEAD.find(x => x[0] === EX.head)[1];
   const [W, H] = EX_SIZES[EX.size] || EX_SIZES.A4;
@@ -3153,7 +3165,7 @@ const setv = $('#settings');
 var SET = {   // var, not const: some renderers run at load before this line, and read SET?.x with a fallback
   font: 'Literata', size: 18, width: 'Medium', spacing: 'Relaxed', trail: true, typewriter: false, dim: 'Paragraph', mdkeys: true,
   theme: 'Dark', accent: '#6C47FF', rail: app.classList.contains('wide') ? 'Extended' : 'Collapsed',
-  lang: 'English (US)', spell: true, quotes: true, dashes: true,
+  lang: 'English (US)', spell: true, complete: true, completeMin: '8 letters', quotes: true, dashes: true,
   goal: 1500, daily: STATS.daily, idle: '2 min', streak: 100, sessionWords: true,
   noteColor: 'Take turns', noteSort: 'Newest first',
   name: 'You', marks: 'Corner marks', resolved: 'Collapse',
@@ -3167,6 +3179,8 @@ var SET = {   // var, not const: some renderers run at load before this line, an
 // Saved settings. Zoom and the sidebar's width are per screen (kept in this computer's local storage), never in the folder.
 if (BW && BW.settings) { const s = { ...BW.settings }; delete s.zoomPct; delete s.rail; Object.assign(SET, s); }
 if (BOOT && BOOT.root) SET.folder = BOOT.root;
+// words added with "Add to dictionary" (every language); kept in the workspace
+const USERWORDS = bootOr('userWords', []);
 if (/^~/.test(SET.exFolder || '')) SET.exFolder = '';   // the prototype's made-up path
 delete SET.library;
 // the backup folder lives in the app's own config (so it runs even before the page loads); Settings shows it
@@ -3226,8 +3240,10 @@ const SETTINGS = [
     ['rail', 'Sidebar', 'Extended shows a label beside every icon. Same in the gallery and the editor. Ctrl \\ switches it anywhere.', ['seg', ['Collapsed', 'Extended']]],
     ['motion', 'Animations', 'Panels sliding, spinners and fades. Off makes everything appear at once.', ['toggle']]]],
   ['lang', 'Language', 'spellcheck', '', [
-    ['lang', 'Spelling language', 'Each file can override this in File settings.', ['select', ['English (US)', 'English (UK)', 'Español', 'Français', 'Deutsch']]],
-    ['spell', 'Check spelling as you type', '', ['toggle']],
+    ['lang', 'Spelling language', 'Each file can override this in File settings.', ['select', SPELL_LANGS]],
+    ['spell', 'Check spelling as you type', 'Right-click a word for suggestions and synonyms.', ['toggle']],
+    ['complete', 'Complete words as you type', 'Long words you’ve already used appear as you start typing them. Enter accepts, Esc dismisses.', ['toggle']],
+    ['completeMin', 'Complete words of at least', '', ['seg', ['6 letters', '8 letters', '10 letters']]],
     ['quotes', 'Smart quotes', 'Turns "straight" quotes into “curly” ones.', ['toggle']],
     ['dashes', 'Em dashes', 'Two hyphens become —.', ['toggle']]]],
   ['goals', 'Goals & stats', 'target', '', [
@@ -3321,10 +3337,14 @@ function applySettings() {
     .forEach(([k, d]) => th === 'Darker' ? root.setProperty(k, d) : root.removeProperty(k));
   document.body.classList.toggle('marks-underline', SET.marks === 'Dotted underline');
   app.classList.toggle('no-trail', !SET.trail);
-  page.spellcheck = SET.spell;
+  // the app checks spelling itself (dictionaries per language); the browser's own checker only in the plain-browser preview
+  page.spellcheck = !DESK && SET.spell;
+  ED.spell.setOn(DESK && SET.spell); ED.spell.setUserWords(USERWORDS);
+  ED.complete.setOn(SET.complete !== false); ED.complete.setMin(parseInt(SET.completeMin) || 8);
   GOAL = FILESET[fileKey()]?.goal || SET.goal; $('#goalOf').textContent = 'of ' + fmt(GOAL);
   $('#langLabel').textContent = FILESET[fileKey()]?.lang || SET.lang || 'English (US)';
-  page.lang = LANG_TAGS[$('#langLabel').textContent] || 'en-US';   // the text's language (hyphenation, the spell checker's hint)
+  page.lang = LANG_TAGS[$('#langLabel').textContent] || 'en-US';   // the text's language (hyphenation)
+  ED.spell.setLang(SPELL_DICTS[$('#langLabel').textContent] || 'en_US');
   $('#session').style.display = SET.sessionWords ? '' : 'none';
   STATS.daily = SET.daily;
   document.body.classList.toggle('hide-resolved', SET.resolved === 'Hide');
@@ -3898,7 +3918,6 @@ const editorInFront = () => gallery.hidden && setv.hidden && !modal.innerHTML;
 // What's under the pointer decides the menu: a misspelling, a citation, an idea link, a comment,
 // a selection, or just the caret. Most entries reuse actions that already exist elsewhere.
 const ctx = $('#ctx');
-const SPELL = { arguement: ['argument', 'arguments', 'agreement'] };
 let ctxT = null;   // what the menu acts on
 const mi = (k, ic, l, kb = '', cls = '') => `<button class="mi${cls ? ' ' + cls : ''}" role="menuitem" data-c="${k}">${ic ? icon(ic, 14) : ''}<span class="l">${l}</span>${kb ? `<kbd>${kb}</kbd>` : ''}</button>`;
 const SEP = '<div class="msep"></div>';
@@ -3919,8 +3938,8 @@ function ctxItems(t) {
     return `<div class="ctxh">${esc(citeLabel(s))}</div>${mi('srccopy2', 'copy', 'Copy citation')}${n ? mi('srcshow', 'arrowright', n > 1 ? `Show in text · ${n}` : 'Show in text') : ''}${mi('srcdup', 'copy', 'Duplicate')}${SEP}
       ${mi('srcrm', 'trash', 'Remove from bibliography', '', 'danger')}`; }
   if (t.kind === 'srclist') return `${mi('srcadd', 'plus', 'Add source…')}`;
-  if (t.kind === 'typo') return `<div class="ctxh">Spelling</div>${(SPELL[t.el.textContent.toLowerCase()] || []).map(w => `<button class="mi sug" role="menuitem" data-c="fix" data-w="${esc(w)}"><span class="l">${esc(w)}</span></button>`).join('')}
-    ${SEP}${mi('learn', 'check', 'Add to dictionary')}${mi('ignore', 'x', 'Ignore')}`;
+  if (t.kind === 'typo') return `<div class="ctxh">Spelling</div>${(t.sugs || []).length ? t.sugs.map(w => `<button class="mi sug" role="menuitem" data-c="fix" data-w="${esc(w)}"><span class="l">${esc(w)}</span></button>`).join('') : '<div class="ctxh mnone">No suggestions</div>'}
+    ${SEP}${mi('learn', 'check', 'Add to dictionary')}${mi('ignore', 'x', 'Ignore')}${synItem(t)}${SEP}${mi('paste', '', 'Paste', 'Ctrl V')}`;
   if (t.kind === 'cite') { const s = srcOf(t.el.dataset.src);
     return `<div class="ctxh">${esc(s ? citeLabel(s) : 'Citation')}</div>${mi('srcopen', 'research', 'Open in Bibliography')}${mi('srcswap', 'book', 'Change source…')}${mi('srccopy', 'copy', 'Copy citation')}${SEP}${mi('srcdel', 'trash', 'Remove citation', '', 'danger')}`; }
   if (t.kind === 'idea') { const L = links.find(l => l.id === t.el.dataset.id), n = L && noteOf(L.note);
@@ -3931,12 +3950,19 @@ function ctxItems(t) {
     return `<div class="ctxfmt">${[['bold', 'Bold'], ['italic', 'Italic'], ['link', 'Link'], ['highlight', 'Highlight'], ['heading', 'Heading']].map(([k, l]) => `<button data-c="f-${k}" aria-label="${l}" title="${l}">${icon(k, 16)}</button>`).join('')}</div>${SEP}
       ${mi('cut', '', 'Cut', 'Ctrl X')}${mi('copy', '', 'Copy', 'Ctrl C')}${mi('paste', '', 'Paste', 'Ctrl V')}${SEP}
       ${mi('comment', 'message', 'Comment', 'Ctrl Alt M')}${mi('idea', 'sticky', 'Link idea')}${mi('cite', 'book', 'Cite')}${SEP}
-      <button class="mi" role="menuitem" data-c="find">${icon('find', 14)}<span class="q">Find “${esc(q)}”</span><kbd>Ctrl F</kbd></button>`;
+      <button class="mi" role="menuitem" data-c="find">${icon('find', 14)}<span class="q">Find “${esc(q)}”</span><kbd>Ctrl F</kbd></button>${synItem(t)}`;
   }
   const bm = t.line && bmOnLine(t.line.y);
   return `${mi('paste', '', 'Paste', 'Ctrl V')}${SEP}
     ${mi('bm', 'bookmark', bm ? 'Remove bookmark' : 'Bookmark this line', 'Ctrl Alt B')}${mi('cite', 'book', 'Insert citation')}${mi('h2', 'heading', 'Turn into heading')}${SEP}
-    ${mi('para', '', 'Select paragraph')}${mi('find', 'find', 'Find', 'Ctrl F')}`;
+    ${mi('para', '', 'Select paragraph')}${mi('find', 'find', 'Find', 'Ctrl F')}${synItem(t)}`;
+}
+// "Synonyms ›": the thesaurus' meanings for the word under the pointer, each with its words; one replaces the word
+const POS = { adj: 'Adjective', noun: 'Noun', verb: 'Verb', adv: 'Adverb', nom: 'Nom', adjectif: 'Adjectif', verbe: 'Verbe', adverbe: 'Adverbe' };
+function synItem(t) {
+  const ms = (t.syn || []).slice(0, 5); if (!ms.length) return '';
+  return `${SEP}<div class="mi msub" role="menuitem" aria-haspopup="menu" tabindex="-1">${icon('book', 14)}<span class="l">Synonyms</span>${icon('chevron', 12)}
+    <div class="menu ctxsub" role="menu">${ms.map((m, i) => `${m.pos ? `<div class="ctxh">${esc(POS[m.pos] || m.pos)}</div>` : i ? SEP : ''}${m.words.slice(0, 6).map(w => `<button class="mi" role="menuitem" data-c="syn" data-w="${esc(w)}"><span class="l">${esc(w)}</span></button>`).join('')}`).join('')}</div></div>`;
 }
 function openCtx(e, t) {
   ctxT = t; if (t.kind !== 'ver') closeFly(); toggleFileMenu(false); selmenu.hidden = true;   // a version's menu sits on top of the History panel
@@ -3946,21 +3972,39 @@ function openCtx(e, t) {
   const ar = app.getBoundingClientRect(), w = ctx.offsetWidth, h = ctx.offsetHeight;
   ctx.style.left = Math.min(e.clientX - ar.left + 2, ar.width - w - 8) + 'px';
   ctx.style.top = Math.max(8, Math.min(e.clientY - ar.top + 2, ar.height - h - 8)) + 'px';
+  // the synonyms submenu opens to the left when there's no room on the right
+  ctx.classList.toggle('subleft', ctx.offsetLeft + w + 230 > ar.width);
 }
 function closeCtx() { if (!ctx.hidden) { ctx.hidden = true; ctxT = null; } flyout.querySelectorAll('.ctxon').forEach(r => r.classList.remove('ctxon')); }
-page.addEventListener('contextmenu', e => {
+page.addEventListener('contextmenu', async e => {
   if (!isV2()) return;                                  // v1 keeps the browser's own menu
+  e.preventDefault();
   const el = e.target, s = window.getSelection();
   const inSel = s.rangeCount && !s.isCollapsed && s.toString().trim() && s.getRangeAt(0).intersectsNode(el.nodeType === 3 ? el.parentNode : el);
+  // the word under the pointer: a misspelling gets its suggestions; any word gets synonyms
+  const w = DESK && canDo('edit') && !el.closest('.cite,sup.fn') ? ED.spell.wordAtPoint(e.clientX, e.clientY) : null;
+  const one = inSel && w && s.toString().trim() === w.word;   // a selection that is just this word
   let t;
-  if (el.closest('.typo')) t = { kind: 'typo', el: el.closest('.typo') };
+  if (w && w.bad && (!inSel || one)) t = { kind: 'typo' };
   else if (el.closest('.cite')) t = { kind: 'cite', el: el.closest('.cite') };
   else if (inSel) t = { kind: 'sel', text: s.toString().trim().replace(/\s+/g, ' '), range: s.getRangeAt(0).cloneRange() };
   else if (el.closest('.il')) t = { kind: 'idea', el: el.closest('.il') };
   else if (el.closest('.cm')) t = { kind: 'comment', el: el.closest('.cm') };
   else t = { kind: 'caret', line: lineAt(e.clientY), block: el.closest(BLOCK) };
-  e.preventDefault(); openCtx(e, t);
+  if (w && (!inSel || one) && ['typo', 'caret', 'sel', 'comment'].includes(t.kind)) {
+    t.w = w;
+    const [sugs, syn] = await Promise.all([w.bad ? ED.spell.suggest(w.word).catch(() => []) : [], ED.spell.synonyms(w.word).catch(() => [])]);
+    t.sugs = sugs; t.syn = syn;
+  }
+  openCtx(e, t);
 });
+// a word from the menu replaces the one right-clicked, if it's still there; a capital first letter stays capital
+function replaceWord(t, w) {
+  const v = ED.view, { from, to, word } = t.w;
+  if (!v || v.state.doc.textBetween(from, to) !== word) { toast('The text changed. Right-click the word again.'); return; }
+  if (/^\p{Lu}/u.test(word) && !/^\p{Lu}/u.test(w)) w = w[0].toUpperCase() + w.slice(1);
+  ED.spell.replace(from, to, w); onEdit();
+}
 ctx.addEventListener('mousedown', e => e.preventDefault());   // keep the text selection while clicking
 ctx.addEventListener('click', e => {
   const b = e.target.closest('[data-c]'); if (!b || !ctxT) return;
@@ -3972,8 +4016,9 @@ ctx.addEventListener('click', e => {
   if (t.kind === 'sprint') { k === 'spause' ? pauseSprint() : endSprint(false); return; }
   if (t.kind === 'note' || t.kind === 'wall') { noteAction(k, t.id); return; }
   if (t.kind === 'src' || t.kind === 'srclist') { srcAction(k, t.id); return; }
-  if (k === 'fix') { t.el.replaceWith(document.createTextNode(b.dataset.w)); page.normalize(); onEdit(); }
-  else if (k === 'learn' || k === 'ignore') { const w = t.el.textContent; t.el.replaceWith(document.createTextNode(w)); page.normalize(); toast(k === 'learn' ? `Added “${w}” to the dictionary` : 'Ignored in this file'); }
+  if (k === 'fix' || k === 'syn') { replaceWord(t, b.dataset.w); return; }
+  if (k === 'learn') { const w = t.w.word.toLowerCase(); if (!USERWORDS.includes(w)) USERWORDS.push(w); ED.spell.setUserWords(USERWORDS); toast(`Added “${t.w.word}” to the dictionary`, () => { USERWORDS.splice(USERWORDS.indexOf(w), 1); ED.spell.setUserWords(USERWORDS); }); return; }
+  if (k === 'ignore') { ED.spell.ignore(t.w.word); toast(`Ignoring “${t.w.word}” until you close the app`); return; }
   else if (k === 'srcopen') showBib(t.el.dataset.src);
   else if (k === 'srcswap') { const r = document.createRange(); r.setStartAfter(t.el); r.collapse(true); citeRange = r; replaceChip = t.el; openFly('sources', srcBtn); citeMode = true; fillFlyout(); }
   else if (k === 'srccopy') { const d = document.createElement('div'); d.innerHTML = bibEntry(srcOf(t.el.dataset.src)); try { navigator.clipboard.writeText(d.textContent); } catch (er) {} toast('Citation copied'); }
@@ -4991,7 +5036,7 @@ function openFileSettings() {
     <p class="dsub">Only for “${esc(docTitle())}”. Anything left on “Same as Settings” follows Settings.</p>
     <div class="fsgrid">
       <label>Word goal</label><span class="fsnum"><input class="sinp num" type="number" min="100" max="100000" step="100" data-fs="goal" value="${f.goal || ''}" placeholder="${SET.goal}"><span>words</span></span>
-      <label>Spelling language</label>${sel('lang', ['English (US)', 'English (UK)', 'Español', 'Français', 'Deutsch'], SET.lang || 'English (US)')}
+      <label>Spelling language</label>${sel('lang', SPELL_LANGS, SET.lang || 'English (US)')}
       <label>Citation style</label>${sel('style', ['Chicago author-date', 'Chicago notes', 'MLA', 'APA'], SET.style)}
       <label>Export page size</label>${sel('size', Object.keys(EX_SIZES), SET.exSize || 'A4')}
     </div>

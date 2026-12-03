@@ -127,7 +127,6 @@ const marks = {
     parseDOM: [{ tag: 'span', priority: 40, getAttrs: el => { const c = el.style.backgroundColor; return c && c !== 'transparent' && !el.classList.length ? { color: c } : false; } }],
     toDOM: m => ['span', { style: `background-color: ${m.attrs.color};` }]
   },
-  typo: { inclusive: false, parseDOM: [{ tag: 'span.typo', priority: 55 }], toDOM: () => ['span', { class: 'typo' }] },
   strong: {
     parseDOM: [{ tag: 'b' }, { tag: 'strong' }, { style: 'font-weight', getAttrs: v => /^(bold|[6-9]00)$/.test(v) && null }],
     toDOM: () => ['b', 0]

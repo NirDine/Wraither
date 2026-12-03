@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <g class="mark" fill="#FFFFFF" fill-rule="evenodd">
+    <path d="M156 384V204a100 100 0 0 1 200 0v180z
+             M205 196h102a10 10 0 0 1 0 20h-102a10 10 0 0 1 0-20z
+             M205 236h82a10 10 0 0 1 0 20h-82a10 10 0 0 1 0-20z
+             M205 276h102a10 10 0 0 1 0 20h-102a10 10 0 0 1 0-20z
+             M205 316h50a10 10 0 0 1 0 20h-50a10 10 0 0 1 0-20z"/>
+    <path d="M126 396h260a11 11 0 0 1 0 22h-260a11 11 0 0 1 0-22z"/>
+  </g>
+</svg>

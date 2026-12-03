@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!--
+    Wraither's logo: a tombstone with writing on it. Edit freely in Illustrator, Figma, Inkscape or by hand.
+    - "bg" is the rounded square behind the mark. In the app's sidebar it takes the accent colour chosen in Settings,
+      so only the app icon (taskbar, Explorer) uses the colour written here.
+    - "mark" is the drawing on top, in white. The lines of writing are cut out of the stone (fill-rule evenodd),
+      so they show the background through them.
+    - After editing, run `npm run icons`, then rebuild.
+  -->
+  <rect class="bg" width="512" height="512" rx="112" fill="#6C47FF"/>
+  <g class="mark" fill="#FFFFFF" fill-rule="evenodd">
+    <!-- the stone, with four lines of writing -->
+    <path d="M156 384V204a100 100 0 0 1 200 0v180z
+             M205 196h102a10 10 0 0 1 0 20h-102a10 10 0 0 1 0-20z
+             M205 236h82a10 10 0 0 1 0 20h-82a10 10 0 0 1 0-20z
+             M205 276h102a10 10 0 0 1 0 20h-102a10 10 0 0 1 0-20z
+             M205 316h50a10 10 0 0 1 0 20h-50a10 10 0 0 1 0-20z"/>
+    <!-- the ground it stands on -->
+    <path d="M126 396h260a11 11 0 0 1 0 22h-260a11 11 0 0 1 0-22z"/>
+  </g>
+</svg>

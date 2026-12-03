@@ -1,15 +1,16 @@
-// Makes the app's logo files from branding/logo.psd, the logo to edit (save it from Photoshop with "Maximize
-// compatibility" on, the default, so the file keeps a flattened copy of the image). `npm run icons` runs this, then
-// makes the Windows icons.
-//   src-tauri/icons/icon-source.png  the whole logo, for `tauri icon` (taskbar, Explorer, installer)
-//   public/logo-mark.png             the mark alone: white where the logo is white, see-through elsewhere. The
-//                                    sidebar draws it over the accent colour chosen in Settings, so the logo's
-//                                    own background colour only shows in the app icon.
-// The logo is a square; the mark is everything light on it (it may run off the edges).
+// Makes the app's logo files and Windows icons from the logo to edit (`npm run icons`), then rebuild:
+//   branding/logo.svg  used when it's there: a square with a background (class="bg") and the mark on top
+//   branding/logo.psd  otherwise (save it from Photoshop with "Maximize compatibility" on, the default, so the file
+//                      keeps a flattened copy of the image); the mark is everything lighter than the background
+// Out come the app icons in src-tauri/icons (taskbar, Explorer, installer) and public/logo-mark.svg or .png: the
+// mark alone, which the sidebar draws over the accent colour chosen in Settings, so the logo's own background
+// colour only shows in the app icon.
 import fs from 'node:fs';
 import zlib from 'node:zlib';
+import { execSync } from 'node:child_process';
 
-const SRC = 'branding/logo.psd', ICON = 'src-tauri/icons/icon-source.png', MARK = 'public/logo-mark.png', MARK_SIZE = 256;
+const SVG = 'branding/logo.svg', SRC = 'branding/logo.psd';
+const ICON = 'src-tauri/icons/icon-source.png', MARK = 'public/logo-mark.png', MARK_SVG = 'public/logo-mark.svg', MARK_SIZE = 256;
 
 // --- the PSD's flattened image (8-bit RGB, with or without transparency) → RGBA pixels
 function readPsd(file) {
@@ -96,11 +97,29 @@ function writePng(file, { w, h, px }) {
   fs.writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]));
 }
 
-const img = readPsd(SRC);
-if (img.w !== img.h) throw new Error(`${SRC} should be square (it's ${img.w} × ${img.h})`);
-writePng(ICON, img.w > 1024 ? shrink(img, 1024) : img);
-writePng(MARK, markOf(shrink(img, MARK_SIZE)));
-console.log(`${SRC} (${img.w} × ${img.h}) → ${ICON}, ${MARK}`);
+// An SVG logo (branding/logo.svg) wins over the PSD: its mark is the SVG without its "bg" square, and `tauri icon`
+// draws the app icons from the SVG itself, sharp at every size. A PSD is read as pixels (above).
+let iconSrc, mark;
+for (const f of [MARK, MARK_SVG, ICON]) fs.rmSync(f, { force: true });   // whatever the last logo left
+if (fs.existsSync(SVG)) {
+  const svg = fs.readFileSync(SVG, 'utf8');
+  if (!/<rect[^>]*class="bg"[^>]*\/>/.test(svg)) throw new Error(`${SVG}: the background square needs class="bg"`);
+  fs.writeFileSync(MARK_SVG, svg.replace(/<rect[^>]*class="bg"[^>]*\/>\s*/, '').replace(/<!--[\s\S]*?-->\s*/g, ''));
+  iconSrc = SVG; mark = MARK_SVG;
+} else {
+  const img = readPsd(SRC);
+  if (img.w !== img.h) throw new Error(`${SRC} should be square (it's ${img.w} × ${img.h})`);
+  writePng(ICON, img.w > 1024 ? shrink(img, 1024) : img);
+  writePng(MARK, markOf(shrink(img, MARK_SIZE)));
+  iconSrc = ICON; mark = MARK;
+}
+// the sidebar's logo is the mark, over the accent colour
+const css = 'src/styles/app.css', cssText = fs.readFileSync(css, 'utf8');
+fs.writeFileSync(css, cssText.replace(/url\(\/logo-mark\.(png|svg)\)/g, `url(/${mark.replace('public/', '')})`));
+console.log(`${iconSrc === SVG ? SVG : SRC} → ${mark}; app icons next`);
+// the Windows icons (and only those: tauri icon also makes phone icons, which this app has no use for)
+execSync(`npx tauri icon "${iconSrc}"`, { stdio: 'inherit' });
+for (const d of ['android', 'ios']) fs.rmSync(`src-tauri/icons/${d}`, { recursive: true, force: true });
 // The icons are built into the program file, but only when these change: mark them, so the next build uses the new ones
 const now = new Date();
 for (const f of ['src-tauri/build.rs', 'src-tauri/tauri.conf.json', 'src-tauri/src/main.rs']) fs.utimesSync(f, now, now);

@@ -107,8 +107,14 @@ const narrow = window.matchMedia('(max-width:1099px)');   // the small-screen la
 // their names (persist.js fileData → people), and an author nobody knows any more still gets a name and a colour
 // instead of breaking whatever shows the comment.
 const PERSON_COLS = ['#F0A27E', '#7DD3A8', '#E6D27C', '#7EB2F0', '#F08FB8', '#9FD0D8'];
-const PEOPLE = new Proxy({
-  you: { name: 'You', ini: 'Y', color: 'var(--you)' },
+// You, as a comment author: an ID made once on this computer and kept in the settings (SET.me). Your comments carry it,
+// and each file saves its authors' names with it (persist.js fileData → people), so a file you send to someone and get
+// back keeps whose comment is whose: theirs show their name, yours show as You. Files written before said 'you'.
+const ME = (BW && BW.settings && BW.settings.me) || 'u:' + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+const isMe = k => k === ME || k === 'you';
+const YOU = { name: 'You', ini: 'Y', color: 'var(--you)' };
+const PEOPLE = new Proxy(window.__TAURI__ ? { you: YOU, [ME]: YOU } : {
+  you: YOU, [ME]: YOU,
   ana: { name: 'Ana', ini: 'A', color: 'var(--ana)' },
   leo: { name: 'Leo', ini: 'L', color: 'var(--leo)' }
 }, {
@@ -119,9 +125,22 @@ const PEOPLE = new Proxy({
     return (t[k] = { name, ini: name[0].toUpperCase(), color: PERSON_COLS[Object.keys(t).length % PERSON_COLS.length] });
   }
 });
-// a file's imported authors, as it saved them
-const addPeople = ps => { for (const [k, v] of Object.entries(ps || {})) if (!(k in PEOPLE) && v && v.name) PEOPLE[k] = { name: v.name, ini: (v.name.trim()[0] || '?').toUpperCase(), color: v.color || PERSON_COLS[0] }; };
-if (typeof BOOT !== 'undefined' && BOOT && BOOT.data) Object.values(BOOT.data).forEach(d => addPeople(d && d.people));
+// a person someone named: a comment author added by hand, or someone whose file comments came in with no name
+const newPerson = (key, name, color) => (PEOPLE[key] = { name, ini: (name.trim()[0] || '?').toUpperCase(), color: color || PERSON_COLS[Object.keys(PEOPLE).length % PERSON_COLS.length] });
+// a file's comment authors, as it saved them. FILEPEOPLE: each file's list of authors (by file id), so someone added
+// by hand stays a choice in "Belongs to" before they have a comment. The names of people who wrote in a file are the
+// ones that file brought; someone who never set their name shows as "Someone".
+const FILEPEOPLE = {};
+const addPeople = (ps, id) => {
+  for (const [k, v] of Object.entries(ps || {})) {
+    if (!v || isMe(k)) continue;
+    if (!(k in PEOPLE) || PEOPLE[k].name === 'Someone') newPerson(k, (v.name || '').trim() || 'Someone', v.color);
+    if (id !== undefined) (FILEPEOPLE[id] ||= []).includes(k) || FILEPEOPLE[id].push(k);
+  }
+};
+// comments written here before authors had IDs said 'you': they're this computer's, so they become ME
+const ownAuthors = list => { for (const c of list || []) { if (c.author === 'you') c.author = ME; for (const r of c.replies || []) if (r.author === 'you') r.author = ME; } return list; };
+if (typeof BOOT !== 'undefined' && BOOT && BOOT.data) Object.entries(BOOT.data).forEach(([id, d]) => { addPeople(d && d.people, id); ownAuthors(d && d.comments); });
 let comments = bootOr('comments', [
   { id: 'c1', author: 'you', time: 'Yesterday', body: 'Too abstract? Maybe "a drawer of loose parts", something you can picture.', original: 'a pile of loose parts', replies: [] },
   { id: 'c2', author: 'ana', time: '2h', body: 'Could you show this with one of your own drafts? A real example would land harder here.', original: 'A fast draft tends to commit early',
@@ -148,7 +167,7 @@ function drawShareSubs(guest) {
 // people are invited for feedback, so everyone on a file can at least comment (there is no view-only access)
 const ACC_RANK = { comment: 1, edit: 2, owner: 3 };
 function canDo(need) { return ACC_RANK[ACCESS] >= ACC_RANK[need]; }
-const mine = x => x && x.author === 'you';
+const mine = x => x && isMe(x.author);
 function setAccess(a) {
   if (a !== 'owner' && typeof RV !== 'undefined' && RV) { toast('Finish reviewing Ana’s changes first'); return; }
   ACCESS = a;
@@ -248,10 +267,37 @@ function menuBlock(c) {
     mayRemove(c) ? `<button class="mi" role="menuitem" data-act="resolve">${icon('check', 14)}<span class="l">Resolve</span><kbd>Ctrl Alt R</kbd></button>` : '',
     `<button class="mi" role="menuitem" data-act="copy">${icon('copy', 14)}<span class="l">Copy text</span></button>`,
     mayRemove(c) ? `<div class="msep"></div><button class="mi danger" role="menuitem" data-act="delete">${icon('trash', 14)}<span class="l">Delete</span></button>` : ''].join('');
-  // "Belongs to" is a prototype helper for trying other people's comments; owner only
+  // "Belongs to": who wrote it. You, the people with comments in this file and anyone added to it; owner only
   const who = canDo('owner') ? `<div class="msep"></div><div class="mlabel">Belongs to</div>
-    ${Object.entries(PEOPLE).map(([k, p]) => `<button class="mi" role="menuitem" data-act="assign" data-who="${k}"><span class="mdot" style="background:${p.color}"></span><span class="l">${p.name}</span>${c.author === k ? icon('check', 14) : ''}</button>`).join('')}` : '';
+    ${fileAuthors().map(k => { const p = PEOPLE[k]; return `<button class="mi" role="menuitem" data-act="assign" data-who="${escA(k)}"><span class="mdot" style="background:${p.color}"></span><span class="l">${esc(p.name)}</span>${(isMe(c.author) ? isMe(k) : c.author === k) ? icon('check', 14) : ''}</button>`; }).join('')}
+    <button class="mi" role="menuitem" data-act="addperson">${icon('userplus', 14)}<span class="l">Add a person…</span></button>` : '';
   return `<div class="menu" role="menu">${items}${who}</div>`;
+}
+// the people a comment in this file can belong to: you first, then whoever wrote or was added here, in order
+function fileAuthors() {
+  const ks = [ME], add = k => { k = isMe(k) ? ME : k; if (k && !ks.includes(k)) ks.push(k); };
+  comments.forEach(c => { add(c.author); (c.replies || []).forEach(r => add(r.author)); });
+  (FILEPEOPLE[DATAKEY] || []).forEach(add);
+  return ks;
+}
+const escA = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// Add a person…: a name for comments that came back from someone (or to file a comment under someone else)
+function openAddPerson(cid, ri = -1) {
+  modal.innerHTML = `<div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-label="Add a person">
+    <h3>Add a person</h3>
+    <p class="dsub">They join this file’s comment authors, and this ${ri < 0 ? 'comment' : 'reply'} becomes theirs.</p>
+    <label class="fld">Name<input id="apName" autocomplete="off" spellcheck="false"></label>
+    <div class="dact"><button class="cancel" data-close>Cancel</button><button class="post" data-addp="${escA(cid)}" data-ri="${ri}">Add</button></div></div></div>`;
+  $('#apName').focus();
+}
+function addPerson(cid, ri = -1) {
+  const name = $('#apName').value.trim().replace(/\s+/g, ' ').slice(0, 60); if (!name) { $('#apName').focus(); return; }
+  closeModal();
+  let k = fileAuthors().find(x => !isMe(x) && PEOPLE[x].name.toLowerCase() === name.toLowerCase());
+  if (!k) { k = 'p:' + crypto.randomUUID().replace(/-/g, '').slice(0, 16); newPerson(k, name); }
+  (FILEPEOPLE[DATAKEY] ||= []).includes(k) || FILEPEOPLE[DATAKEY].push(k);
+  const c = comments.find(x => x.id === cid), x = c && (ri < 0 ? c : c.replies[ri]); if (x) x.author = k;
+  openMenu = null; render();
 }
 function threadBlock(c) {
   const p = PEOPLE[c.author];
@@ -289,7 +335,7 @@ function startReply(id) { const c = comments.find(x => x.id === id); if (!c || c
 function sendReply(id) {
   const c = comments.find(x => x.id === id), t = list.querySelector('.rtext'); if (!c || !t) return;
   const body = t.value.trim(); if (!body) { t.focus(); return; }
-  c.replies.push({ author: 'you', time: 'Just now', body }); delete RDRAFT[id]; closeMention();
+  c.replies.push({ author: ME, time: 'Just now', body }); delete RDRAFT[id]; closeMention();
   render(); notifyMentions(body);
 }
 function composerBlock() {
@@ -368,12 +414,13 @@ function render() {
   list.innerHTML = html || '';
   $('#ccount').textContent = comments.filter(c => !c.resolved && anchorOf(c.id)).length;
   drawPeople();
+  list.querySelectorAll('.cedit,.rtext').forEach(fitEdit);   // full height first, so the threads below make room for it
   layout();
   if (typeof drawSbarMarks === 'function' && sbMarks) drawSbarMarks();
   if (composer && composer.focus) { const t = $('#ctext'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } composer.focus = false; }
   if (picker && picker.focus) { const t = $('#pq'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } picker.focus = false; }
-  if (editing && editing.focus) { const t = list.querySelector('.cedit'); if (t) { fitEdit(t); t.focus(); t.setSelectionRange(t.value.length, t.value.length); } editing.focus = false; }
-  const rt = list.querySelector('.rtext'); if (rt) fitEdit(rt);
+  if (editing && editing.focus) { const t = list.querySelector('.cedit'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } editing.focus = false; }
+  const rt = list.querySelector('.rtext');
   if (replyFocus) { if (rt) { rt.focus(); rt.setSelectionRange(rt.value.length, rt.value.length); } replyFocus = null; }   // one-time, never steals focus later
 }
 /* ---------- comment actions, shared by the ⋯ menu, the right-click menu and the edit box ---------- */
@@ -413,13 +460,18 @@ function cmtMenu(t) {
   const c = comments.find(x => x.id === t.id); if (!c) return '';
   const x = t.ri < 0 ? c : c.replies[t.ri], who = PEOPLE[x.author].name, copy = mi('ccopy', 'copy', 'Copy text');
   if (c.resolved) return `<div class="ctxh">${esc(who)} · resolved</div>${mayRemove(c) ? mi('creopen', 'reopen', 'Reopen') : ''}${copy}${mayRemove(c) ? SEP + mi('cdel', 'trash', 'Delete comment', '', 'danger') : ''}`;
-  if (t.ri >= 0) return `<div class="ctxh">Reply from ${esc(who)}</div>${mayEdit(x) ? mi('cedit', 'pencil', 'Edit reply') : ''}${copy}${mayRemove(x) ? SEP + mi('rdel', 'trash', 'Delete reply', '', 'danger') : ''}`;
-  return `<div class="ctxh">Comment from ${esc(who)}</div>${canDo('comment') ? mi('crep', 'message', 'Reply') : ''}${mayEdit(c) ? mi('cedit', 'pencil', 'Edit comment') : ''}${copy}${mi('cgo', 'arrowur', 'Go to the passage')}${mayRemove(c) ? SEP + mi('cres', 'check', 'Resolve', 'Ctrl Alt R') + SEP + mi('cdel', 'trash', 'Delete comment', '', 'danger') : ''}`;
+  // Belongs to: who wrote it (owner only), as in the comment's ⋯ menu
+  const own = canDo('owner') ? SEP + '<div class="mlabel">Belongs to</div>' + fileAuthors().map(k => { const p = PEOPLE[k], on = isMe(x.author) ? isMe(k) : x.author === k;
+    return `<button class="mi" role="menuitem" data-c="who:${escA(k)}"><span class="mdot" style="background:${p.color}"></span><span class="l">${esc(p.name)}</span>${on ? icon('check', 14) : ''}</button>`; }).join('') + mi('cwhoadd', 'userplus', 'Add a person…') : '';
+  if (t.ri >= 0) return `<div class="ctxh">Reply from ${esc(who)}</div>${mayEdit(x) ? mi('cedit', 'pencil', 'Edit reply') : ''}${copy}${own}${mayRemove(x) ? SEP + mi('rdel', 'trash', 'Delete reply', '', 'danger') : ''}`;
+  return `<div class="ctxh">Comment from ${esc(who)}</div>${canDo('comment') ? mi('crep', 'message', 'Reply') : ''}${mayEdit(c) ? mi('cedit', 'pencil', 'Edit comment') : ''}${copy}${mi('cgo', 'arrowur', 'Go to the passage')}${own}${mayRemove(c) ? SEP + mi('cres', 'check', 'Resolve', 'Ctrl Alt R') + SEP + mi('cdel', 'trash', 'Delete comment', '', 'danger') : ''}`;
 }
 function cmtAction(k, t) {
   const c = comments.find(x => x.id === t.id); if (!c) return;
   const x = t.ri < 0 ? c : c.replies[t.ri];
-  if (k === 'crep') startReply(c.id);
+  if (k.startsWith('who:')) { x.author = k.slice(4); render(); }
+  else if (k === 'cwhoadd') openAddPerson(c.id, t.ri);
+  else if (k === 'crep') startReply(c.id);
   else if (k === 'cedit') startEdit(c.id, t.ri);
   else if (k === 'ccopy') { navigator.clipboard?.writeText(x.body).then(() => toast('Copied'), () => toast('Couldn’t copy')); }
   else if (k === 'cgo') { const a = anchorOf(c.id); if (a) { a.scrollIntoView({ block: 'center', behavior: 'smooth' }); selected = c.id; render(); } }
@@ -498,7 +550,7 @@ list.addEventListener('click', e => {
   if (composer && id === composer.id) {
     if (act === 'cancel') cancelComposer();
     else if (act === 'post') postComposer();
-    else if (act === 'who') { const ks = Object.keys(PEOPLE); composer.author = ks[(ks.indexOf(composer.author) + 1) % ks.length]; composer.draft = $('#ctext').value; composer.focus = true; anchorOf(id).style.setProperty('--c', PEOPLE[composer.author].color); render(); }
+    else if (act === 'who') { const ks = fileAuthors(); composer.author = ks[(ks.indexOf(composer.author) + 1) % ks.length]; composer.draft = $('#ctext').value; composer.focus = true; anchorOf(id).style.setProperty('--c', PEOPLE[composer.author].color); render(); }
     return;
   }
   if (!c) return;
@@ -515,6 +567,7 @@ list.addEventListener('click', e => {
   if (act === 'orig') { expanded.has(id) ? expanded.delete(id) : expanded.add(id); }
   else if (act === 'more') { openMenu = openMenu === id ? null : id; selected = id; }
   else if (act === 'assign') { c.author = e.target.closest('[data-who]').dataset.who; openMenu = null; }
+  else if (act === 'addperson') { openMenu = null; render(); openAddPerson(id); return; }
   else if (act === 'resolve') { c.resolved = true; openMenu = null; if (selected === id) selected = null; }
   else if (act === 'reopen') { c.resolved = false; selected = id; }
   else if (!c.resolved) { selected = id; }
@@ -778,7 +831,7 @@ function openComposer() {
   try { r.surroundContents(span); } catch (err) { span.appendChild(r.extractContents()); r.insertNode(span); }
   span.querySelectorAll('.cm').forEach(inner => { if (inner !== span) { inner.querySelectorAll('.mk').forEach(m => m.remove()); } });
   sel.removeAllRanges(); selmenu.hidden = true;
-  composer = { id, author: 'you', text: anchorText(span), draft: '', focus: true };
+  composer = { id, author: ME, text: anchorText(span), draft: '', focus: true };
   selected = null;
   render();
 }
@@ -2483,7 +2536,7 @@ function goneForGood(keys) {
       VERS.main = []; window.PERSIST?.forget('main', { keepText: true });
     } else {
       const i = TABS.list.findIndex(t => t.id === id); if (i > -1) TABS.list.splice(i, 1);
-      delete TABS.cache[id]; delete FILESET[id]; delete FILEDATA[id];
+      delete TABS.cache[id]; delete FILESET[id]; delete FILEDATA[id]; delete FILEPEOPLE[id];
       window.PERSIST?.forget(id);
     }
     delete VERS[id]; delete VLAST[id]; delete VOPEN[id]; delete FILEAT[id];
@@ -2792,6 +2845,7 @@ dash.addEventListener('click', e => {
   if (a.dataset.d === 'new') fileAction('new');
   else if (a.dataset.d === 'notes') { openedFromEssay = false; showBoard(); }
 });
+modal.addEventListener('click', e => { const b = e.target.closest('[data-addp]'); if (b) addPerson(b.dataset.addp, +b.dataset.ri); });
 function openNewProject() {
   modal.innerHTML = `<div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-label="New project">
     <h3>New project</h3>
@@ -3223,7 +3277,7 @@ function exContent() {
     // Word and OpenDocument make these real footnotes (formats.js): each reference carries its note's text, and the
     // Notes section is marked so they can leave it out. The other formats keep the numbered Notes section.
     const h = Object.assign(document.createElement('h2'), { textContent: 'Notes' }); h.dataset.notes = '1'; blocks.push(h);
-    notes.forEach((c, i) => { const p = document.createElement('p'); p.className = 'xnote'; p.dataset.fnd = '1'; p.innerHTML = 'fn' in c ? `${i + 1}.&ensp;${esc(c.fn)}` : `${i + 1}.&ensp;<b>${esc(c.author === 'you' ? ((SET.name || '').trim() || 'You') : PEOPLE[c.author].name)}:</b> ${esc(c.body)}`; blocks.push(p);
+    notes.forEach((c, i) => { const p = document.createElement('p'); p.className = 'xnote'; p.dataset.fnd = '1'; p.innerHTML = 'fn' in c ? `${i + 1}.&ensp;${esc(c.fn)}` : `${i + 1}.&ensp;<b>${esc(isMe(c.author) ? ((SET.name || '').trim() || 'You') : PEOPLE[c.author].name)}:</b> ${esc(c.body)}`; blocks.push(p);
       if (refs[i]) refs[i].dataset.fn = p.textContent.replace(/^\d+\.\s*/, ''); });
   }
   if (EX.bib && cited.length) {
@@ -3370,7 +3424,7 @@ function exOptions() {
   const [W, H] = EX_SIZES[EX.size] || EX_SIZES.A4;
   const plainPaper = kind !== 'paged' && kind !== 'web';
   // in a file someone else opens, "You" means nothing: your comments carry the name from Settings › Your name
-  const me = (SET.name || '').trim() || 'You', who = k => (k === 'you' ? me : PEOPLE[k]?.name || 'Unknown');
+  const me = (SET.name || '').trim() || 'You', who = k => (isMe(k) ? me : PEOPLE[k]?.name || 'Unknown');
   const ink = plainPaper ? '#1D1D1F' : paper[2];
   return {
     W, H, M: EX_MARGINS[EX.margin], nums: EX.nums, pt: EX.pt, lh: EX_SPACING[EX.spacing], font: EX.font,
@@ -3424,6 +3478,7 @@ var SET = {   // var, not const: some renderers run at load before this line, an
 };
 // Saved settings. Zoom and the sidebar's width are per screen (kept in this computer's local storage), never in the folder.
 if (BW && BW.settings) { const s = { ...BW.settings }; delete s.zoomPct; delete s.rail; Object.assign(SET, s); }
+SET.me = ME;   // this computer's comment-author ID (see PEOPLE)
 // Spanish and Portuguese gained a second variety (Argentina, Brasil): the names saved before mean Spain and Portugal
 const LANG_RENAMED = { 'Español': 'Español (España)', 'Português': 'Português (Portugal)' };
 if (LANG_RENAMED[SET.lang]) SET.lang = LANG_RENAMED[SET.lang];
@@ -3861,7 +3916,7 @@ modal.addEventListener('click', e => {
   }
   const row = e.target.closest('.pr'); if (row && pal) runPal(palFlat()[+row.dataset.i]);
 });
-modal.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'saName' || e.target.id === 'srcId')) modal.querySelector('[data-ok],[data-create],[data-addsrc]')?.click(); });
+modal.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'saName' || e.target.id === 'srcId' || e.target.id === 'apName')) modal.querySelector('[data-ok],[data-create],[data-addsrc],[data-addp]')?.click(); });
 
 const COMMANDS = [
   { k: 'new', l: 'New file', ic: 'plus', h: 'Ctrl N' }, { k: 'open', l: 'Open…', ic: 'folderopen', h: 'Ctrl O' }, { k: 'join', l: 'Join with code…', ic: 'join', h: '' },
@@ -4945,7 +5000,8 @@ function finishImportMarks(box, notes) {
   const out = [], cols = PERSON_COLS;
   const who = name => {
     const key = 'imp:' + name.toLowerCase(); if (key in PEOPLE) return key;
-    const known = Object.keys(PEOPLE).find(k => PEOPLE[k].name.toLowerCase() === name.toLowerCase()); if (known) return known;
+    if (name.toLowerCase() === (SET.name || '').trim().toLowerCase()) return ME;   // your own comments, back from Word
+    const known = Object.keys(PEOPLE).find(k => !isMe(k) && PEOPLE[k].name.toLowerCase() === name.toLowerCase()); if (known) return known;
     PEOPLE[key] = { name, ini: name.trim()[0].toUpperCase(), color: cols[Object.keys(PEOPLE).length % cols.length] }; return key;
   };
   notes.forEach(c => {
@@ -5110,7 +5166,7 @@ function addOpened(id, f) {
   for (const raw of f.versions || []) { try { const v = JSON.parse(raw); if (v && v.id) { list.push(v); P.written[`${id}|v|${v.id}`] = raw; } } catch {} }
   VERS[id] = list;
   let data = {}; try { data = f.data ? JSON.parse(f.data) : {}; } catch {}
-  addPeople(data.people);
+  addPeople(data.people, id); ownAuthors(data.comments);
   if (id === DATAKEY) { comments = data.comments || []; notes = data.notes || []; links = data.links || []; SOURCES = data.sources || []; }
   else FILEDATA[id] = { comments: data.comments || [], notes: data.notes || [], links: data.links || [], sources: data.sources || [] };
   if (data.fileset) FILESET[id] = data.fileset;

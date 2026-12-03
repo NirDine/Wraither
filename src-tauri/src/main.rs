@@ -1,6 +1,7 @@
 // No console window behind the app in release builds
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod drops;
 mod export;
 mod folders;
 mod perms;
@@ -95,6 +96,7 @@ fn main() {
             wrth::wrth_pick_open,
             wrth::picked_read,
             wrth::wrth_pick_save,
+            wrth::wrth_copy,
             wrth::launch_files
         ])
         .setup(|app| {
@@ -121,6 +123,7 @@ fn main() {
             if let Some(w) = app.get_webview_window("main") {
                 paint_border(&w, "#22262C");
                 perms::answer_permissions(&w);
+                drops::listen_for_drops(&w);
                 // The window starts hidden (tauri.conf.json) and is shown here. A development build run with
                 // WRITING_EDITOR_TEST_HIDDEN stays hidden: automated tests drive it over the debug port without
                 // ever appearing on screen or taking the keyboard from whoever is using the computer.

@@ -365,14 +365,41 @@ pub fn picked_read(wrth: tauri::State<'_, Wrth>, path: String) -> Result<tauri::
     fs::read(&p).map(tauri::ipc::Response::new).map_err(|e| e.to_string())
 }
 
-/// The Save As dialog for a Wraither file. Test runs answer it with WRITING_EDITOR_TEST_PICK_FILE.
+/// A copy of a file under a new name and identity (Save as…). Replacing a file that's there (the dialog has
+/// already asked) keeps today's backup of it first.
 #[tauri::command]
-pub async fn wrth_pick_save(app: tauri::AppHandle, name: String, dir: Option<String>) -> Result<Option<String>, String> {
+pub fn wrth_copy(store: tauri::State<'_, Store>, wrth: tauri::State<'_, Wrth>, from: String, to: String, uuid: String, title: String) -> Result<(), String> {
+    let (a, b) = (check_path(&from)?, check_path(&to)?);
+    if a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase() {
+        return Err("that's the same file".into());
+    }
+    let _g = wrth.lock.lock().unwrap();
+    if b.exists() {
+        wrth.backup_today(&store.root_path(), &b);
+        fs::remove_file(&b).map_err(|e| e.to_string())?;
+    }
+    snapshot(&a, &b)?;
+    let c = open(&b, false)?;
+    let mut set = c.prepare("INSERT INTO meta(k,v) VALUES(?1,?2) ON CONFLICT(k) DO UPDATE SET v=excluded.v").map_err(|e| e.to_string())?;
+    set.execute(params!["uuid", uuid]).map_err(|e| e.to_string())?;
+    set.execute(params!["title", title]).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// The Save dialog for a Wraither file (Save as…, Move to…). Test runs answer it with
+/// WRITING_EDITOR_TEST_PICK_FILE.
+#[tauri::command]
+pub async fn wrth_pick_save(app: tauri::AppHandle, name: String, dir: Option<String>, title: Option<String>) -> Result<Option<String>, String> {
     #[cfg(debug_assertions)]
     if let Some(p) = std::env::var("WRITING_EDITOR_TEST_PICK_FILE").ok().filter(|p| !p.is_empty()) {
         return Ok(Some(p));
     }
-    let mut d = app.dialog().file().set_title("Save as").set_file_name(format!("{name}.{EXT}")).add_filter("Wraither files", &[EXT]);
+    let mut d = app
+        .dialog()
+        .file()
+        .set_title(title.as_deref().unwrap_or("Save as"))
+        .set_file_name(format!("{name}.{EXT}"))
+        .add_filter("Wraither files", &[EXT]);
     if let Some(dir) = dir.filter(|d| PathBuf::from(d).is_dir()) {
         d = d.set_directory(dir);
     }

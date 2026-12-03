@@ -138,10 +138,37 @@
     }
     save();
   }
+  // a path as the library keeps it: relative inside the projects folder (so moving the folder keeps it), else absolute
+  const libPath = p => { const r = root().replace(/[\\/]+$/, ''), lc = s => s.toLowerCase(); return lc(p).startsWith(lc(r + '\\')) ? p.slice(r.length + 1) : p; };
+  const dirOf = p => p.replace(/[\\/][^\\/]*$/, '');
+  const stemOf = p => p.split(/[\\/]/).pop().replace(/\.wrth$/i, '');
+  // Renaming a project renames its file, in the folder it's in (another file there with that name: " (2)"…)
+  async function renameFile(id, title) {
+    const e = LIB[id]; if (!e || e.fresh || MISSING[id] || !title) return;
+    await save();
+    const from = absPath(root(), e.path), dir = dirOf(from);
+    const want = (title || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '');
+    if (!want || want.toLowerCase() === stemOf(from).toLowerCase()) return;
+    const to = dir + '\\' + await freeName(invoke, dir, title, new Set());
+    try { await invoke('wrth_rename', { from, to }); }
+    catch (err) { toast(`Couldn’t rename the file: ${err}`); return; }
+    taken.delete(String(e.path).toLowerCase()); e.path = libPath(to); taken.add(e.path.toLowerCase());
+    save();
+  }
+  // Move to…: the same file, somewhere else (it stays the same project in the gallery)
+  async function moveFile(id, to) {
+    const e = LIB[id]; if (!e) return false;
+    await save();
+    const from = absPath(root(), e.path);
+    await invoke('wrth_rename', { from, to });
+    taken.delete(String(e.path).toLowerCase()); e.path = libPath(to); taken.add(e.path.toLowerCase());
+    await save();
+    return true;
+  }
   // files kept outside the projects folder (the second-folder backup copies them too)
   const elsewhere = () => Object.values(LIB).filter(e => isAbs(e.path)).map(e => e.path);
   const pathOf = id => LIB[id] && absPath(root(), LIB[id].path);
-  window.PERSIST = { save, forget, elsewhere, pathOf, LIB, written, entry };
+  window.PERSIST = { save, forget, elsewhere, pathOf, LIB, written, entry, renameFile, moveFile, libPath, dirOf, stemOf };
 
   setInterval(save, 2000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });

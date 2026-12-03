@@ -2088,7 +2088,8 @@ function fileAction(k) {
   else if (k === 'sprint') openSprint();
   else if (k === 'rename') startRename();
   else if (k === 'duplicate') toast(`Duplicated as “${docTitle()} (copy)”`);
-  else if (k === 'saveas') openSaveAs(k);
+  else if (k === 'saveas') DESK ? saveAsFile(curFileId()) : openSaveAs(k);
+  else if (k === 'moveto') DESK ? moveToFile(curFileId()) : toast('Moves the file to another folder');
   else if (k === 'export') isV2() ? showExport() : openSaveAs(k);
   else if (k === 'move') toast('Pick the project to move this file to');
   else if (k === 'gallery') showGallery();
@@ -2472,7 +2473,7 @@ function renameTab(id) {
   const el = $(`.tab[data-tab="${CSS.escape(id)}"] .tt`); if (!el) return;
   el.contentEditable = 'plaintext-only'; el.focus();
   const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
-  const done = () => { el.removeEventListener('blur', done); const v = el.textContent.trim(); if (v) $('#docTitle').textContent = v; renderTabs(); };
+  const done = () => { el.removeEventListener('blur', done); const v = el.textContent.trim(); if (v && v !== docTitle()) renameFileTo(id, v); else renderTabs(); };
   el.addEventListener('blur', done);
   el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); if (e.key === 'Escape') el.textContent = docTitle(); el.blur(); } });
 }
@@ -2712,7 +2713,19 @@ function renameProject(key) {
   const el = $(`.card[data-proj="${CSS.escape(key)}"] .nt`); if (!el) return;
   el.parentElement.contentEditable = 'false'; el.contentEditable = 'plaintext-only'; el.focus();
   const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
-  const done = () => { const v = el.textContent.trim(); if (v && v !== key) GAL.names[key] = v; el.removeEventListener('blur', done); renderGallery(); };
+  const done = () => {
+    const v = el.textContent.trim(); el.removeEventListener('blur', done);
+    if (v && v !== (GAL.names[key] || key)) {
+      const id = fidOf(key);
+      GAL.names[key] = v;
+      if (DESK) {
+        renameFileTo(id, v);   // the file on disk follows
+        // the main file is listed under its title: its section and the rest move to the new name
+        if (id === 'main' && mainName() === v) { if (key in GAL.of) { GAL.of[v] = GAL.of[key]; delete GAL.of[key]; } delete GAL.names[key]; }
+      }
+    }
+    renderGallery();
+  };
   el.addEventListener('blur', done);
   el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); el.blur(); } });
   el.addEventListener('click', e => e.stopPropagation());
@@ -3872,7 +3885,7 @@ document.addEventListener('keydown', e => {
   if (c && !e.shiftKey && !e.altKey && k === 'k') { e.preventDefault(); openPalette('cmd'); }
   else if (c && !e.shiftKey && !e.altKey && k === 'o') { e.preventDefault(); openPalette('open'); }
   else if (c && !e.shiftKey && !e.altKey && k === 'f') { e.preventDefault(); openFind(); }
-  else if (c && e.shiftKey && k === 's') { e.preventDefault(); openSaveAs('saveas'); }
+  else if (c && e.shiftKey && k === 's') { e.preventDefault(); DESK ? saveAsFile(curFileId()) : openSaveAs('saveas'); }
   else if (c && !e.shiftKey && !e.altKey && k === 's') { e.preventDefault(); toast('Saved · it also saves on its own as you type'); }
   else if (c && !e.shiftKey && !e.altKey && k === 'e') { e.preventDefault(); isV2() ? showExport() : openSaveAs('export'); }
   else if (c && !e.shiftKey && !e.altKey && k === 'p') { e.preventDefault(); fileAction('print'); }
@@ -4772,6 +4785,44 @@ async function revealFile(id) {
   const p = window.PERSIST?.pathOf(id);
   __TAURI__.core.invoke(p ? 'wrth_reveal' : 'store_reveal', p ? { path: p } : undefined).catch(() => toast('Couldn’t open the folder'));
 }
+// Save as…: a copy of the file, wherever you pick, that then opens in its own tab (the original stays as it is)
+async function saveAsFile(id) {
+  const P = window.PERSIST, inv = (c, a) => __TAURI__.core.invoke(c, a); if (!P) return;
+  await P.save();
+  await P.entry(id); await P.save();   // a file not saved yet gets its place first
+  const from = P.pathOf(id), title = fileNameOf(id);
+  let to; try { to = await inv('wrth_pick_save', { name: `${title} (copy)`, dir: P.dirOf(from), title: 'Save as' }); } catch (e) { toast(`Couldn’t save: ${e}`); return; }
+  if (!to) return;
+  if (Object.keys(P.LIB).some(k => P.pathOf(k).toLowerCase() === to.toLowerCase())) { toast('That file is open in Wraither. Pick another name.'); return; }
+  try { await inv('wrth_copy', { from, to, uuid: crypto.randomUUID(), title: P.stemOf(to) }); }
+  catch (e) { toast(`Couldn’t save: ${e}`); return; }
+  await openWrthPath(to);
+  // the copy's own title is its file name (the text, history and everything else came along)
+  const nid = Object.keys(P.LIB).find(k => P.pathOf(k).toLowerCase() === to.toLowerCase());
+  if (nid && nid === TABS.active) { $('#docTitle').textContent = P.stemOf(to); renderTabs(); }
+  toast(`Saved a copy as “${P.stemOf(to)}”`);
+}
+// Move to…: the same file in another folder (or under another name)
+async function moveToFile(id) {
+  const P = window.PERSIST, inv = (c, a) => __TAURI__.core.invoke(c, a); if (!P) return;
+  await P.entry(id); await P.save();
+  const from = P.pathOf(id);
+  let to; try { to = await inv('wrth_pick_save', { name: P.stemOf(from), dir: P.dirOf(from), title: 'Move to' }); } catch (e) { toast(`Couldn’t move: ${e}`); return; }
+  if (!to || to.toLowerCase() === from.toLowerCase()) return;
+  try { await P.moveFile(id, to); } catch (e) { toast(`Couldn’t move it: ${e}`); return; }
+  if (P.stemOf(to) !== P.stemOf(from)) { const t = tabOf(id) || TABS.cache[id]; if (t) t.title = P.stemOf(to); if (id === TABS.active || (id === 'main' && !TABS.active)) $('#docTitle').textContent = P.stemOf(to); renderTabs(); }
+  toast(`Moved to ${P.dirOf(to)}`);
+}
+// A project's new name (tab rename, gallery rename): its title, and its file's name on disk
+function renameFileTo(id, v) {
+  if (!v) return;
+  const t = tabOf(id) || TABS.cache[id]; if (t) t.title = v;
+  if (id === TABS.active || (id === 'main' && !awayMain())) $('#docTitle').textContent = v;
+  renderTabs();
+  window.PERSIST?.renameFile(id, v);
+}
+// .wrth files dropped on the window open (desktop.js / drops.rs find where they are on disk)
+if (DESK) __TAURI__.event.listen('wrth-dropped', async e => { for (const p of e.payload || []) await openWrthPath(p); });
 const showEditorView = () => { closeModal(); app.classList.remove('at-gallery'); gallery.hidden = true; hideStats(); hideBib(); hideExport(); setNav('home'); };
 // Opens a .wrth file by its path (Open…, a double-click in Explorer). A file the gallery already has opens as
 // itself, even if it was moved (same uuid); a new one is added to the gallery.
@@ -4840,7 +4891,10 @@ window.addEventListener('drop', e => {
   dropDepth = 0; showDrop(false);
   if (!hasFiles(e)) return;
   e.preventDefault(); e.stopPropagation();   // never let a file land inside the text as a link or open in the window
-  if (e.dataTransfer.files.length) importFiles(e.dataTransfer.files);
+  const all = [...e.dataTransfer.files], wrth = all.filter(f => /\.wrth$/i.test(f.name)), docs = all.filter(f => !wrth.includes(f));
+  // .wrth files open where they are: WebView2 tells the app their place on disk (drops.rs), which opens them
+  if (wrth.length) { if (DESK && window.chrome?.webview?.postMessageWithAdditionalObjects) window.chrome.webview.postMessageWithAdditionalObjects('wraither-drop', wrth); else toast('Open Wraither files with Open…'); }
+  if (docs.length) importFiles(docs);
 }, true);
 window.addEventListener('dragend', () => { dropDepth = 0; showDrop(false); });
 

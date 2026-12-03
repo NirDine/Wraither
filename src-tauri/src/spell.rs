@@ -20,9 +20,14 @@ fn files(lang: &str) -> Option<(&'static str, &'static str, &'static str)> {
     Some(match lang {
         "en_US" => ("en", "en_US", "th_en_US_v2"),
         "en_GB" => ("en", "en_GB", "th_en_US_v2"),
+        "en_CA" => ("en", "en_CA", "th_en_US_v2"),
+        "en_AU" => ("en", "en_AU", "th_en_US_v2"),
         "es_ES" => ("es", "es_ES", "th_es_v2"),
+        "es_AR" => ("es", "es_AR", "th_es_v2"),
         "fr" => ("fr", "fr", "thes_fr"),
+        "de_DE" => ("de", "de_DE_frami", "th_de_DE_v2"),
         "pt_PT" => ("pt", "pt_PT", "th_pt_PT"),
+        "pt_BR" => ("pt_BR", "pt_BR", "th_pt_BR"),
         _ => return None,
     })
 }
@@ -119,7 +124,20 @@ impl Thesaurus {
         for _ in 0..n.min(40) {
             let Some(l) = next(&mut r) else { break };
             let mut parts = l.split('|');
-            let pos = parts.next().unwrap_or("").trim_matches(|c| c == '(' || c == ')' || c == '-').trim().to_string();
+            let mut pos = parts.next().unwrap_or("").trim().to_string();
+            // Brazilian Portuguese labels each meaning "(Sinônimo)word" or "(Antônimo)word" instead of a word type
+            if let Some(rest) = pos.strip_prefix('(') {
+                if let Some((label, _)) = rest.split_once(')') {
+                    let label = label.trim().to_lowercase();
+                    if label.starts_with("antônimo") || label.starts_with("antonimo") {
+                        continue;
+                    }
+                    if label.starts_with("sinônimo") || label.starts_with("sinonimo") {
+                        pos.clear();
+                    }
+                }
+            }
+            let pos = pos.trim_matches(|c| c == '(' || c == ')' || c == '-').trim().to_string();
             let mut words: Vec<String> = Vec::new();
             for p in parts {
                 if p.contains("(antonym)") {

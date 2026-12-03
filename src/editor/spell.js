@@ -137,8 +137,10 @@ const WC = {
   others: new Map(),         // from the other files (set by app.js)
   typed: false, scanT: null
 };
+// for completion a word may be a compound: "monster-driven", "half-remembered", "l'été"
+const CWORD = /[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*/gu;
 function collect(text, into) {
-  for (const m of text.matchAll(WORD)) {
+  for (const m of text.matchAll(CWORD)) {
     const w = m[0]; if (w.length < WC.min) continue;
     const k = w.toLowerCase(), e = into.get(k);
     if (e) e.n++; else into.set(k, { w, n: 1 });
@@ -153,7 +155,8 @@ function offer(state) {
   if (!$p.parent.isTextblock || $p.parent.type.name === 'meta') return null;
   const before = $p.parent.textBetween(0, $p.parentOffset, '\n', ' '), after = $p.parent.textBetween($p.parentOffset, $p.parent.content.size, '\n', ' ');
   if (/^[\p{L}\p{M}'’]/u.test(after)) return null;                // only at the end of a word
-  const m = before.match(/[\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)*$/u); if (!m || m[0].length < 3) return null;
+  // the word being typed, compounds included ("monster-d", or "monster-" right after the hyphen)
+  const m = before.match(/[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*-?$/u); if (!m || m[0].length < 3) return null;
   const pre = m[0], lp = pre.toLowerCase();
   let best = null;
   for (const map of [WC.words, WC.others]) for (const [k, e] of map) {

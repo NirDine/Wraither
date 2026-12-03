@@ -694,6 +694,40 @@ function showCommentsPanel() {
   rememberComments(true);
   layout(); drawSbarMarks();
 }
+// With the comments panel hidden, hovering commented text shows that comment (and its first replies) in a small card
+// under the line, or above it near the bottom of the window. Only a look: clicking still just selects the comment.
+const cpeek = $('#cpeek'); let peekEl = null, peekT = 0;
+function peekThread(c) {
+  const who = x => PEOPLE[x.author] || { name: 'Someone', color: 'var(--muted)' };
+  const row = (x, cls) => `<div class="c ${cls}" style="--rc:${who(x).color}">
+    <div class="head"><span class="dot"></span><span class="name">${who(x).name}</span><span class="time">${esc(x.time)}${x.edited ? ' · edited' : ''}</span></div>
+    <div class="content"><p class="cbody">${mentionHTML(x.body)}</p></div></div>`;
+  const shown = c.replies.slice(0, 2), more = c.replies.length - shown.length;
+  return `<div class="thread${shown.length ? ' has-replies' : ''}" style="--c:${who(c).color}">${row(c, 'root')}${shown.map((r, i) => row(r, 'reply' + (i === shown.length - 1 ? ' last' : ''))).join('')}${more ? `<div class="pmore">${more} more ${more === 1 ? 'reply' : 'replies'}</div>` : ''}</div>`;
+}
+function hidePeek() { clearTimeout(peekT); peekEl = null; cpeek.hidden = true; }
+function showPeek(el, mx, my) {
+  const c = comments.find(x => x.id === el.dataset.id);
+  if (!c || c.resolved) return;
+  cpeek.innerHTML = peekThread(c); cpeek.hidden = false;
+  // the line under the pointer, for text that wraps over several lines
+  const rs = [...el.getClientRects()], r = rs.find(q => my >= q.top - 2 && my <= q.bottom + 2) || rs[0] || el.getBoundingClientRect();
+  const ar = app.getBoundingClientRect(), w = cpeek.offsetWidth, h = cpeek.offsetHeight;
+  cpeek.style.left = Math.max(8, Math.min(mx - ar.left - 24, ar.width - w - 8)) + 'px';
+  cpeek.style.top = (r.bottom + 6 + h > ar.bottom - 8 ? Math.max(8, r.top - ar.top - 6 - h) : r.bottom - ar.top + 6) + 'px';
+}
+const peeking = () => app.classList.contains('no-comments') && !app.classList.contains('focus') && !app.classList.contains('at-gallery');
+page.addEventListener('mouseover', e => {
+  const el = e.target.closest('span.cm');
+  if (el === peekEl) return;
+  hidePeek();
+  if (!el || !peeking() || el.classList.contains('resolved') || el.classList.contains('pending')) return;
+  peekEl = el; const { clientX: x, clientY: y } = e;
+  peekT = setTimeout(() => { if (peekEl === el && el.isConnected && peeking()) showPeek(el, x, y); }, 300);
+});
+page.addEventListener('mouseleave', hidePeek);
+for (const ev of ['mousedown', 'keydown', 'contextmenu']) document.addEventListener(ev, hidePeek, true);
+document.addEventListener('scroll', hidePeek, true);
 function openComposer() {
   if (!canDo('comment')) return;
   showCommentsPanel();

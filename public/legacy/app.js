@@ -3165,7 +3165,7 @@ const setv = $('#settings');
 var SET = {   // var, not const: some renderers run at load before this line, and read SET?.x with a fallback
   font: 'Literata', size: 18, width: 'Medium', spacing: 'Relaxed', trail: true, typewriter: false, dim: 'Paragraph', mdkeys: true,
   theme: 'Dark', accent: '#6C47FF', rail: app.classList.contains('wide') ? 'Extended' : 'Collapsed',
-  lang: 'English (US)', spell: true, complete: true, completeMin: '8 letters', quotes: true, dashes: true,
+  lang: 'English (US)', spell: true, complete: true, completeKey: 'Enter', completeMin: '8 letters', quotes: true, dashes: true,
   goal: 1500, daily: STATS.daily, idle: '2 min', streak: 100, sessionWords: true,
   noteColor: 'Take turns', noteSort: 'Newest first',
   name: 'You', marks: 'Corner marks', resolved: 'Collapse',
@@ -3242,7 +3242,8 @@ const SETTINGS = [
   ['lang', 'Language', 'spellcheck', '', [
     ['lang', 'Spelling language', 'Each file can override this in File settings.', ['select', SPELL_LANGS]],
     ['spell', 'Check spelling as you type', 'Right-click a word for suggestions and synonyms.', ['toggle']],
-    ['complete', 'Complete words as you type', 'Long words you’ve already used appear as you start typing them. Enter accepts, Esc dismisses.', ['toggle']],
+    ['complete', 'Complete words as you type', 'Long words you’ve already used appear as you start typing them. Esc dismisses.', ['toggle']],
+    ['completeKey', 'Accept a completion with', 'The other key works as usual.', ['seg', ['Enter', 'Tab']]],
     ['completeMin', 'Complete words of at least', '', ['seg', ['6 letters', '8 letters', '10 letters']]],
     ['quotes', 'Smart quotes', 'Turns "straight" quotes into “curly” ones.', ['toggle']],
     ['dashes', 'Em dashes', 'Two hyphens become —.', ['toggle']]]],
@@ -3340,7 +3341,7 @@ function applySettings() {
   // the app checks spelling itself (dictionaries per language); the browser's own checker only in the plain-browser preview
   page.spellcheck = !DESK && SET.spell;
   ED.spell.setOn(DESK && SET.spell); ED.spell.setUserWords(USERWORDS);
-  ED.complete.setOn(SET.complete !== false); ED.complete.setMin(parseInt(SET.completeMin) || 8);
+  ED.complete.setOn(SET.complete !== false); ED.complete.setMin(parseInt(SET.completeMin) || 8); ED.complete.setKey(SET.completeKey);
   GOAL = FILESET[fileKey()]?.goal || SET.goal; $('#goalOf').textContent = 'of ' + fmt(GOAL);
   $('#langLabel').textContent = FILESET[fileKey()]?.lang || SET.lang || 'English (US)';
   page.lang = LANG_TAGS[$('#langLabel').textContent] || 'en-US';   // the text's language (hyphenation)

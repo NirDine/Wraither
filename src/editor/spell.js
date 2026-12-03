@@ -132,7 +132,7 @@ export const spell = {
 /* ---------------- word completion ---------------- */
 export const completeKey = new PluginKey('complete');
 const WC = {
-  on: true, min: 8,
+  on: true, min: 8, key: 'Enter',
   words: new Map(),          // lower-case word → { w, n }: from this file
   others: new Map(),         // from the other files (set by app.js)
   typed: false, scanT: null
@@ -193,7 +193,7 @@ export function completePlugin() {
       handleTextInput() { WC.typed = true; return false; },
       handleKeyDown(view, e) {
         const o = completeKey.getState(view.state); if (!o) return false;
-        if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        if (e.key === WC.key && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
           e.preventDefault();
           const tr = view.state.tr.insertText(o.rest, o.pos).setMeta(completeKey, 'clear');
           view.dispatch(tr.scrollIntoView());
@@ -219,6 +219,7 @@ export function completePlugin() {
 
 export const complete = {
   setOn(on) { WC.on = !!on; },
+  setKey(k) { WC.key = k === 'Tab' ? 'Tab' : 'Enter'; },   // the key that accepts a completion (Settings)
   setMin(n) { n = Math.max(4, +n || 8); if (n === WC.min) return; WC.min = n; if (SP.view) rescan(SP.view.state.doc); },
   // the text of the other files, so their words can be offered too
   setOthers(texts) { WC.others = new Map(); for (const t of texts) collect(t, WC.others); }

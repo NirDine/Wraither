@@ -1298,18 +1298,96 @@ function closeNote() {
   const card = bgrid.querySelector(`.pi[data-note="${id}"]`);
   if (card) { card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash'); }
 }
+// The wall is a row of columns as wide as the board allows (at least 232px each). "Your arrangement" puts each note
+// where you dragged it: note.col (its column) and note.pos (its place in the column), saved with the file's notes.
+// A note never placed (a new one) goes on top of the first column; a column that no longer fits (a narrower window)
+// stacks under the last one. Newest or oldest first deal the notes out left to right instead.
+const WALL_COL = 232, WALL_GAP = 22;
+function wallCols() {
+  const cs = getComputedStyle(bgrid), w = bgrid.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  return Math.max(1, Math.floor((w + WALL_GAP) / (WALL_COL + WALL_GAP)));
+}
 function renderGrid() {
   const q = boardQ.trim().toLowerCase();
   const shown = notes.filter(n => !q || (n.title + ' ' + n.body).toLowerCase().includes(q));
-  if (SET?.noteSort === 'Oldest first') shown.reverse();   // notes are kept newest first
+  const N = wallCols(), cols = Array.from({ length: N }, () => []);
+  if (SET?.noteSort === 'Your arrangement') {
+    const placed = shown.filter(n => n.col != null).sort((x, y) => (x.col - y.col) || ((x.pos ?? 0) - (y.pos ?? 0)));
+    cols[0].push(...shown.filter(n => n.col == null));
+    placed.forEach(n => cols[Math.min(n.col, N - 1)].push(n));
+  } else {
+    if (SET?.noteSort === 'Oldest first') shown.reverse();   // notes are kept newest first
+    shown.forEach((n, i) => cols[i % N].push(n));
+  }
   $('#ncount').textContent = notes.length;
-  bgrid.innerHTML = shown.map((n, i) => {
+  bgrid._cols = N;
+  let i = 0;
+  const card = n => {
     const k = linksOf(n.id).length + n.ext.length;
-    return `<div class="pi" role="button" tabindex="0" data-note="${n.id}" style="--n:${noteColor(n)};--r:${TILT[i % TILT.length]}deg">
+    return `<div class="pi" role="button" tabindex="0" data-note="${n.id}" style="--n:${noteColor(n)};--r:${TILT[i++ % TILT.length]}deg">
       <h3>${esc(n.title || 'Untitled')}</h3>${n.body ? `<p>${esc(n.body)}</p>` : ''}
       <div class="pfoot">${k ? icon('link', 12) + `<span>${k} ${k === 1 ? 'link' : 'links'}</span>` : '<span>Not linked</span>'}<span class="when">${esc(n.when)}</span></div></div>`;
-  }).join('') || '<p class="bempty">No notes match.</p>';
+  };
+  bgrid.innerHTML = shown.length ? cols.map((c, ci) => `<div class="bcol" data-col="${ci}">${c.map(card).join('')}</div>`).join('') : '<p class="bempty">No notes match.</p>';
 }
+// a narrower or wider board changes how many columns fit
+new ResizeObserver(() => { if (!board.hidden && bgrid._cols && wallCols() !== bgrid._cols) renderGrid(); }).observe(bgrid);
+
+// Dragging a note: it lifts and follows the pointer, a gap shows where it will land (any column, any place in it), and
+// letting go puts it there. The whole wall's arrangement is then kept as it looks, and the order setting becomes
+// "Your arrangement". Not while searching (only some notes are showing).
+let wallDrag = null, wallDragged = false;
+bgrid.addEventListener('pointerdown', e => {
+  const p = e.target.closest('.pi');
+  if (!p || e.button !== 0 || boardQ.trim()) return;
+  wallDrag = { p, x0: e.clientX, y0: e.clientY, on: false, id: e.pointerId };
+});
+function wallLift(e) {
+  const d = wallDrag, r = d.p.getBoundingClientRect();
+  d.on = true; d.dx = e.clientX - r.left; d.dy = e.clientY - r.top;
+  d.gap = document.createElement('div'); d.gap.className = 'pgap'; d.gap.style.height = r.height + 'px';
+  d.p.before(d.gap);
+  d.p.classList.add('lifted'); d.p.style.width = r.width + 'px';
+  document.body.append(d.p);
+  document.documentElement.classList.add('wall-dragging');
+}
+function wallMove(e) {
+  const d = wallDrag;
+  d.p.style.left = (e.clientX - d.dx) + 'px'; d.p.style.top = (e.clientY - d.dy) + 'px';
+  // the column under the pointer (or the nearest one), then the first note whose middle is below the pointer
+  const cols = [...bgrid.querySelectorAll('.bcol')]; if (!cols.length) return;
+  const col = cols.reduce((best, c) => { const r = c.getBoundingClientRect(), dist = e.clientX < r.left ? r.left - e.clientX : e.clientX > r.right ? e.clientX - r.right : 0; return dist < best.d ? { c, d: dist } : best; }, { c: cols[0], d: Infinity }).c;
+  const next = [...col.querySelectorAll('.pi')].find(c => { const r = c.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+  if (next ? d.gap.nextElementSibling !== next || d.gap.parentNode !== col : d.gap.parentNode !== col || d.gap.nextElementSibling) col.insertBefore(d.gap, next || null);
+  // near the top or bottom of the wall: scroll it
+  const br = bgrid.getBoundingClientRect(), edge = 48;
+  d.scroll = e.clientY < br.top + edge ? -1 : e.clientY > br.bottom - edge ? 1 : 0;
+  if (d.scroll && !d.raf) { const step = () => { if (!wallDrag || !wallDrag.scroll) { if (wallDrag) wallDrag.raf = 0; return; } bgrid.scrollTop += wallDrag.scroll * 10; wallDrag.raf = requestAnimationFrame(step); }; d.raf = requestAnimationFrame(step); }
+}
+function wallDrop() {
+  const d = wallDrag; wallDrag = null;
+  document.documentElement.classList.remove('wall-dragging');
+  if (d.raf) cancelAnimationFrame(d.raf);
+  d.p.classList.remove('lifted'); d.p.style.width = d.p.style.left = d.p.style.top = '';
+  d.gap.replaceWith(d.p);
+  bgrid.querySelectorAll('.bcol').forEach((c, ci) => c.querySelectorAll('.pi').forEach((el, pi) => { const n = noteOf(el.dataset.note); if (n) { n.col = ci; n.pos = pi; } }));
+  SET.noteSort = 'Your arrangement';
+  wallDragged = true; setTimeout(() => { wallDragged = false; }, 0);   // the click that ends a drag doesn't open the note
+  renderGrid();
+}
+document.addEventListener('pointermove', e => {
+  const d = wallDrag; if (!d || e.pointerId !== d.id) return;
+  if (!d.on) { if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 5) return; wallLift(e); }
+  e.preventDefault(); wallMove(e);
+});
+document.addEventListener('pointerup', e => { if (wallDrag && e.pointerId === wallDrag.id) { if (wallDrag.on) wallDrop(); else wallDrag = null; } });
+document.addEventListener('pointercancel', () => { if (wallDrag?.on) wallDrop(); else wallDrag = null; });
+document.addEventListener('keydown', e => {   // Esc puts it back where it was
+  if (e.key !== 'Escape' || !wallDrag?.on) return;
+  e.stopPropagation(); const d = wallDrag; wallDrag = null;
+  document.documentElement.classList.remove('wall-dragging'); if (d.raf) cancelAnimationFrame(d.raf);
+  d.p.remove(); d.gap.remove(); renderGrid();
+}, true);
 function renderOpen() {
   const n = openNoteId && noteOf(openNoteId);
   if (!n) { nopen.innerHTML = ''; return; }
@@ -1325,7 +1403,7 @@ function renderOpen() {
         <button class="ndel" data-act="delnote">${icon('trash', 13)}Delete</button></div>
     </div></div>`;
 }
-bgrid.addEventListener('click', e => { const p = e.target.closest('.pi'); if (p) { openNoteId = p.dataset.note; openedFromEssay = false; renderOpen(); } });
+bgrid.addEventListener('click', e => { const p = e.target.closest('.pi'); if (p && !wallDragged) { openNoteId = p.dataset.note; openedFromEssay = false; renderOpen(); } });
 bgrid.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.pi')) { e.preventDefault(); e.target.click(); } });
 nopen.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'), act = el && el.dataset.act, n = noteOf(openNoteId);
@@ -3364,7 +3442,7 @@ const SETTINGS = [
     ['maskCode', 'Hide the room code until revealed', 'Keeps it off screen while you stream or share your screen.', ['toggle']]]],
   ['notes', 'Notes', 'sticky', '', [
     ['noteColor', 'Colour for new notes', '', ['select', ['Take turns', 'Lemon', 'Peach', 'Mint', 'Sky', 'Lilac']]],
-    ['noteSort', 'Order on the wall', '', ['seg', ['Newest first', 'Oldest first']]]]],
+    ['noteSort', 'Order on the wall', 'Drag a note to put it anywhere on the wall; that becomes your arrangement.', ['seg', ['Your arrangement', 'Newest first', 'Oldest first']]]]],
   ['cite', 'Citations', 'book', 'Sources are shared by every project.', [
     ['style', 'Citation style', 'Used for chips in the text and the bibliography.', ['select', ['Chicago author-date', 'Chicago notes', 'MLA', 'APA']]]]],
   ['export', 'Export', 'download', 'Where Export starts. You can change all of it for each file.', [

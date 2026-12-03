@@ -290,6 +290,9 @@ button.dd:hover,button.dd[aria-expanded="true"]{background:var(--hover)}
 .page>*{transition:opacity .25s}
 .app.dimp .page>:not(.cur):not(.meta),.app.dims .page>:not(.cur):not(.meta){opacity:.28}
 .app.dims .page>.cur,.app.dims .page>.cur *{color:color-mix(in srgb,var(--body) 32%,var(--editor))}
+/* sentence focus: the paragraph you leave goes from dimmed text to a faded block, about as dim either way; fading
+   it would show it at full brightness for a moment, so the change is immediate and only the sentence stands out */
+.app.dims .page>*{transition:none}
 ::highlight(focus-sent){color:var(--text)}
 /* typewriter scrolling needs room to centre the last line */
 .app.typewriter .page{padding-bottom:55vh}
@@ -779,6 +782,12 @@ body:not(.v2) .cite{display:none}
 /* focus mode */
 .app.focus{grid-template-columns:minmax(0,1fr)!important}
 .app.focus .rail,.app.focus .comments{display:none}
+/* the pointer at the screen's left or right edge brings the sidebar or the comments out over the text (Settings › Writing) */
+.app.focus.edge-l .rail{display:flex;position:absolute;left:0;top:0;bottom:0;width:var(--rail);z-index:26;box-shadow:12px 0 32px rgba(0,0,0,.35);animation:edgeInL .18s ease-out}
+.app.focus.edge-r .comments{display:block;position:absolute;right:0;top:0;bottom:0;width:392px;z-index:26;box-shadow:-12px 0 32px rgba(0,0,0,.35);animation:edgeInR .18s ease-out}
+@keyframes edgeInL{from{transform:translateX(-100%)}}
+@keyframes edgeInR{from{transform:translateX(100%)}}
+body.no-motion .app.focus .rail,body.no-motion .app.focus .comments{animation:none}
 .app.focus .ehead{opacity:0}
 .app.focus .ehead:hover,.app.focus .ehead:focus-within{opacity:1}
 .app.focus .foot{opacity:.35;transition:opacity .25s}

@@ -1474,9 +1474,15 @@ function headingChain() {
   });
   return chain.filter(Boolean);
 }
+// The trail comes up when you get to another section (a heading scrolls past, or you scroll back above one), not on
+// every scroll: reading on inside one section leaves the top of the page alone.
+let trailSig = '';
 function drawTrail() {
   const chain = headingChain();
+  const sig = chain.map(h => h.tagName + h.textContent).join('|'), moved = sig !== trailSig;
+  trailSig = sig;
   if (!chain.length) { setTrail('hidden'); return false; }
+  if (!moved && trailState === 'hidden') return false;
   trail.innerHTML = chain.map((h, i) => {
     const cur = i === chain.length - 1;
     const pad = i === 0 ? 0 : (i - 1) * 18 + 4;
@@ -1487,9 +1493,11 @@ function drawTrail() {
 }
 function setTrail(s) { trailState = s; trailWrap.classList.toggle('on', s !== 'hidden'); trailWrap.classList.toggle('typing', s === 'typing'); }
 function showTrail() {
+  const was = trailSig;
   if (!drawTrail()) return;
   requestAnimationFrame(() => setTrail('visible'));
-  clearTimeout(hideTimer); hideTimer = setTimeout(() => setTrail('hidden'), 3000);
+  // shown for 3 seconds from when the section changed; scrolling on in the same section doesn't keep it up
+  if (trailSig !== was || trailState === 'hidden' || trailState === 'typing') { clearTimeout(hideTimer); hideTimer = setTimeout(() => setTrail('hidden'), 3000); }
 }
 trail.addEventListener('click', e => {
   const b = e.target.closest('.trow'); if (!b) return;
@@ -3680,7 +3688,7 @@ $('#exGo').addEventListener('click', doExport);
 // App-wide preferences. One schema drives the category list, the rows and the search; most rows act on the editor live.
 const setv = $('#settings');
 var SET = {   // var, not const: some renderers run at load before this line, and read SET?.x with a fallback
-  font: 'Literata', size: 18, width: 'Medium', spacing: 'Relaxed', trail: true, typewriter: false, dim: 'Paragraph', mdkeys: true,
+  font: 'Literata', size: 18, width: 'Medium', spacing: 'Relaxed', trail: true, typewriter: false, dim: 'Paragraph', edges: true, mdkeys: true,
   theme: 'Dark', accent: '#6C47FF', rail: app.classList.contains('wide') ? 'Extended' : 'Collapsed',
   lang: 'English (US)', spell: true, complete: true, completeKey: 'Enter', completeMin: '8 letters', quotes: true, dashes: true,
   goal: 1500, daily: STATS.daily, idle: '2 min', streak: 100, sessionWords: true,
@@ -3756,6 +3764,7 @@ const SETTINGS = [
     ['trail', 'Heading trail', 'Shows where you are (H1 › H2 › H3 › H4) when you scroll past a heading.', ['toggle']],
     ['typewriter', 'Typewriter scrolling', 'Keeps the line you’re writing in the middle of the screen.', ['toggle']],
     ['dim', 'Focus mode keeps bright', 'Everything else fades while you write.', ['seg', ['Paragraph', 'Sentence', 'Everything']]],
+    ['edges', 'Panels at the screen edges', 'In focus mode, moving the pointer to the left or right edge of the screen brings out the sidebar or the comments.', ['toggle']],
     ['mdkeys', 'Typing shortcuts', '# heading, ## subheading, ### minor heading, > quote, - list, 1. numbered list, **bold**, *italic*, --- then Enter for a section break.', ['toggle']]]],
   ['look', 'Appearance', 'palette', '', [
     ['theme', 'Theme', '', ['seg', ['Light', 'Dark', 'Darker']]],
@@ -4290,13 +4299,14 @@ function caretOff() {
   const s = getSelection(); if (!s.rangeCount || !page.contains(s.anchorNode)) return null;
   const r = document.createRange(); r.selectNodeContents(page); r.setEnd(s.anchorNode, s.anchorOffset); return r.toString().length;
 }
-function setCaretOff(n) {
+function setCaretOff(n, scroll = true) {
   if (n == null) return;
   const w = document.createTreeWalker(page, NodeFilter.SHOW_TEXT); let t, last = null;
   while ((t = w.nextNode())) { last = t; if (n <= t.length) break; n -= t.length; }
   if (!t && last) { t = last; n = last.length; } if (!t) return;
   const r = document.createRange(); r.setStart(t, Math.min(n, t.length)); r.collapse(true);
   const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  if (!scroll) return;
   const b = t.parentElement.getBoundingClientRect(), d = doc.getBoundingClientRect();
   if (b.top < d.top + 40 || b.bottom > d.bottom - 60) doc.scrollTop += b.top - d.top - d.height / 3;
 }
@@ -4322,10 +4332,26 @@ function histBtns() {
   });
 }
 function histApply(st) {
+  // Undo puts back the whole text. The page stays where you are; it only moves when what was undone is out of sight,
+  // to that place, not to the caret: the caret goes back where it was, which after a change made from a menu or a
+  // comment can be anywhere (often the top of the text).
+  // blocks compared as saved (page.innerHTML), not as drawn: highlights and spelling marks aren't changes
+  const blocksOf = html => { const t = document.createElement('template'); t.innerHTML = html; return [...t.content.children].map(c => c.outerHTML); };
+  const top = doc.scrollTop, old = blocksOf(page.innerHTML), fresh = blocksOf(st.html);
   histObs.takeRecords(); page.innerHTML = st.html; histObs.takeRecords();
+  doc.scrollTop = top;
   histCur = { ...st }; histGroup = false; histKind = '';
-  page.focus({ preventScroll: true }); setCaretOff(st.caret);
+  page.focus({ preventScroll: true }); setCaretOff(st.caret, false); doc.scrollTop = top;
   render(); onEdit(); updateDocNav(); histBtns();
+  // the first block that differs, from the top or (for a block added or removed) the last from the bottom
+  let i = 0; while (i < fresh.length && i < old.length && fresh[i] === old[i]) i++;
+  const changed = i < Math.max(fresh.length, old.length) ? page.children[Math.min(i, page.children.length - 1)] : null;
+  let at = top;
+  if (changed) {
+    const b = changed.getBoundingClientRect(), d = doc.getBoundingClientRect();
+    if (b.bottom < d.top + 40 || b.top > d.bottom - 60) at = Math.max(0, top + b.top - d.top - d.height / 3);
+  }
+  doc.scrollTop = at; requestAnimationFrame(() => { doc.scrollTop = at; });
 }
 function histUndo() {
   if (RV) { toast('While reviewing, use Accept and Reject · Undo comes back when you’re done'); return; }
@@ -4367,9 +4393,27 @@ function toggleFocus(force) {
   window.DESKTOP?.setFullscreen(on);   // desktop: focus mode covers the whole screen, taskbar included
   $('#focusBtn').setAttribute('aria-pressed', String(on)); updateFocusDim();
   if (on) { closeFly(); const h = $('#focushint'); h.classList.add('on'); setTimeout(() => h.classList.remove('on'), 2200); }
+  if (!on) setEdge(null);
   layout(); drawSbarMarks();
 }
 $('#focusBtn').addEventListener('click', () => toggleFocus());
+// Focus mode, Settings › Writing › Panels at the screen edges: the pointer at the very left or right edge of the screen
+// brings out the sidebar or the comments over the text. They go again when the pointer moves well away, unless
+// something they opened is still in use (a sidebar panel, a menu, a reply being typed).
+let edgeSide = null;
+function setEdge(side) {
+  if (edgeSide === side) return;
+  edgeSide = side; app.classList.toggle('edge-l', side === 'l'); app.classList.toggle('edge-r', side === 'r');
+  if (side === 'r') render();   // the threads are laid out against the text now that the panel shows
+}
+document.addEventListener('mousemove', e => {
+  if (!app.classList.contains('focus') || SET.edges === false) { if (edgeSide) setEdge(null); return; }
+  const x = e.clientX, W = document.documentElement.clientWidth;
+  if (!edgeSide) { if (x <= 2) setEdge('l'); else if (x >= W - 3) setEdge('r'); return; }
+  const busy = !ctx.hidden || [...document.querySelectorAll('.menu:not([hidden])')].some(m => m.offsetParent);
+  if (edgeSide === 'l') { if (x > $('.rail').getBoundingClientRect().right + 32 && flyout.hidden && !busy) setEdge(null); }
+  else { const c = $('.comments'); if (x < c.getBoundingClientRect().left - 32 && !c.contains(document.activeElement) && !busy) setEdge(null); }
+});
 
 /* --- v2 shortcuts --- */
 document.addEventListener('keydown', e => {

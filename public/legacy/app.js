@@ -4110,7 +4110,10 @@ ctx.addEventListener('click', e => {
   }
   else if (k === 'ideaopen') { const L = links.find(l => l.id === t.el.dataset.id); if (L) openNote(L.note, true); }
   else if (k === 'ideadel') { const id = t.el.dataset.id; unwrap(t.el); links = links.filter(l => l.id !== id); render(); updateDocNav(); }
-  else if (k === 'cmopen') { selected = t.el.dataset.id; render(); }
+  else if (k === 'cmopen') {   // unlike a click on the text, this brings the comments panel back if it was hidden
+    selected = t.el.dataset.id; showCommentsPanel(); render();
+    document.querySelector(`.comments .thread[data-id="${selected}"]`)?.scrollIntoView({ block: 'nearest', behavior: SET.motion ? 'smooth' : 'auto' });
+  }
   else if (k === 'cmresolve') { const c = comments.find(x => x.id === t.el.dataset.id); if (c) { c.resolved = true; if (selected === c.id) selected = null; render(); toast('Resolved'); } }
   else if (k === 'copy') { if (t.el) selectEl(t.el); else restore(); document.execCommand('copy'); toast('Copied'); }
   else if (k === 'cut') { restore(); document.execCommand('cut'); onEdit(); }

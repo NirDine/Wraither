@@ -150,12 +150,25 @@ fn main() {
                     if !new.exists() && old.is_dir() { old } else { new }
                 }
             };
+            // The window's colour before the page paints: the theme saved in workspace.json, so a light (or darker)
+            // setup doesn't open on the dark theme's colour for a moment
+            let theme = std::fs::read_to_string(root.join("workspace.json")).ok()
+                .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+                .and_then(|w| w["settings"]["theme"].as_str().map(String::from))
+                .unwrap_or_default();
+            // (window background, border): each theme's --bg and --line
+            let (bg, line) = match theme.as_str() {
+                "Light" => ((0xE8, 0xE6, 0xE1), "#E4E1DB"),
+                "Darker" => ((0x06, 0x07, 0x08), "#1A1D22"),
+                _ => ((0x0D, 0x0F, 0x11), "#22262C"),
+            };
             app.manage(store::Store::new(root));
             app.manage(folders);
             app.manage(spell::Spell::new(spell::dicts_dir(app)));
-            // Dark theme's --line until the page says otherwise, so the accent border never flashes on start
+            // The theme's --line (dark or light, as saved) until the page says otherwise, so the accent border never flashes on start
             if let Some(w) = app.get_webview_window("main") {
-                paint_border(&w, "#22262C");
+                paint_border(&w, line);
+                let _ = w.set_background_color(Some(tauri::window::Color(bg.0, bg.1, bg.2, 0xFF)));
                 perms::answer_permissions(&w);
                 drops::listen_for_drops(&w);
                 // The window starts hidden (tauri.conf.json) and is shown here. A development build run with

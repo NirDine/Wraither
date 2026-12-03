@@ -171,13 +171,13 @@ const expanded = new Set(['c3']);
 // The comment panel never shows a note's content, only "Relates to: <title>" and an arrow to open it.
 const NOTE_COLORS = { lemon: '#E6D27C', peach: '#F0A27E', mint: '#7DD3A8', sky: '#7EB2F0', lilac: '#BFA3FF' };
 let notes = bootOr('notes', [
-  { id: 'n1', title: 'Revision is where the thinking happens', body: 'The first draft records what I already believed. The rewrite is where I find out what I actually think. Collect examples of essays where the argument changed mid-revision.', color: 'lemon', when: 'Mon', ext: [{ essay: 'On Rereading', text: 'the second reading is a different book' }] },
-  { id: 'n2', title: 'The cuts file', body: 'Lines I love that don\'t belong go to a separate file. Moving is easier than deleting, and I almost never go back.', color: 'peach', when: 'Tue', ext: [] },
-  { id: 'n3', title: 'Fast draft, slow revision?', body: 'Fast drafts commit early and defend. Slow drafts wander. Maybe the answer is both: draft fast, revise slowly.', color: 'mint', when: 'Today', ext: [] },
-  { id: 'n4', title: 'Read it aloud', body: 'Rhythm problems you can hear but can\'t see.', color: 'sky', when: 'Last week', ext: [{ essay: 'Notes on Attention', text: 'the ear catches what the eye forgives' }] },
-  { id: 'n5', title: 'Idea: on rereading', body: 'What changes when you return to a book after ten years? Mostly you.', color: 'lilac', when: 'Oct 12', ext: [] },
-  { id: 'n6', title: 'Every paragraph pulls one way', body: 'Clarity as the reader\'s experience of all the cuts they never see.', color: 'lemon', when: 'Oct 3', ext: [] },
-  { id: 'n7', title: 'Pull quotes', body: 'A line that works out of context is usually one the paragraph doesn\'t need.', color: 'mint', when: 'Sep 28', ext: [] }
+  { id: 'n1', title: 'Revision is where the thinking happens', body: 'The first draft records what I already believed. The rewrite is where I find out what I actually think. Collect examples of essays where the argument changed mid-revision.', color: 'lemon', when: 'Mon' },
+  { id: 'n2', title: 'The cuts file', body: 'Lines I love that don\'t belong go to a separate file. Moving is easier than deleting, and I almost never go back.', color: 'peach', when: 'Tue' },
+  { id: 'n3', title: 'Fast draft, slow revision?', body: 'Fast drafts commit early and defend. Slow drafts wander. Maybe the answer is both: draft fast, revise slowly.', color: 'mint', when: 'Today' },
+  { id: 'n4', title: 'Read it aloud', body: 'Rhythm problems you can hear but can\'t see.', color: 'sky', when: 'Last week' },
+  { id: 'n5', title: 'Idea: on rereading', body: 'What changes when you return to a book after ten years? Mostly you.', color: 'lilac', when: 'Oct 12' },
+  { id: 'n6', title: 'Every paragraph pulls one way', body: 'Clarity as the reader\'s experience of all the cuts they never see.', color: 'lemon', when: 'Oct 3' },
+  { id: 'n7', title: 'Pull quotes', body: 'A line that works out of context is usually one the paragraph doesn\'t need.', color: 'mint', when: 'Sep 28' }
 ]);
 let links = bootOr('links', [ { id: 'l1', note: 'n3' }, { id: 'l2', note: 'n2' }, { id: 'l3', note: 'n4' } ]);
 let picker = null, nextLink = bootCount('nextLink', 4), nextNote = bootCount('nextNote', 8);
@@ -666,7 +666,7 @@ function choosePick(o) {
   else {
     const keys = Object.keys(NOTE_COLORS);
     noteId = 'n' + nextNote++;
-    notes.unshift({ id: noteId, title: picker.q.trim(), body: '', color: keys[notes.length % keys.length], when: 'Just now', ext: [] });
+    notes.unshift({ id: noteId, title: picker.q.trim(), body: '', color: keys[notes.length % keys.length], when: 'Just now' });
   }
   anchorOf(picker.id).classList.remove('pending');
   links.push({ id: picker.id, note: noteId });
@@ -1343,7 +1343,7 @@ function renderGrid() {
   bgrid._cols = N;
   let i = 0;
   const card = n => {
-    const k = linksOf(n.id).length + n.ext.length;
+    const k = linksOf(n.id).length;
     return `<div class="pi" role="button" tabindex="0" data-note="${n.id}" style="--n:${noteColor(n)};--r:${TILT[i++ % TILT.length]}deg">
       <h3>${esc(n.title || 'Untitled')}</h3>${n.body ? `<p>${esc(n.body)}</p>` : ''}
       <div class="pfoot">${k ? icon('link', 12) + `<span>${k} ${k === 1 ? 'link' : 'links'}</span>` : '<span>Not linked</span>'}<span class="when">${esc(n.when)}</span></div></div>`;
@@ -1412,13 +1412,12 @@ function renderOpen() {
   const n = openNoteId && noteOf(openNoteId);
   if (!n) { nopen.innerHTML = ''; return; }
   const here = linksOf(n.id).map(l => `<button class="nlink" data-act="goto" data-link="${l.id}">${icon('quotemark', 11)}<span class="nq">${esc(anchorText(anchorOf(l.id)))}</span><span class="ness">This file</span>${icon('arrowright', 13)}</button>`);
-  const away = n.ext.map(x => `<button class="nlink">${icon('quotemark', 11)}<span class="nq">${esc(x.text)}</span><span class="ness">${esc(x.essay)}</span>${icon('arrowright', 13)}</button>`);
   nopen.innerHTML = `<div class="nscrim" data-act="scrim">
     <div class="ncard" role="dialog" aria-modal="true" aria-label="Note" style="--n:${noteColor(n)}">
       <div class="ntop">${icon('sticky', 13)}<span>Note · ${esc(n.when)}</span><button class="lbtn nx" data-act="close" aria-label="Close note">${icon('x', 16)}</button></div>
       <h3 class="ntitle" contenteditable="true" spellcheck="false" data-f="title">${esc(n.title)}</h3>
       <div class="nbody" contenteditable="true" data-f="body">${esc(n.body)}</div>
-      <div class="nlinks"><div class="mlabel">Linked in</div>${here.concat(away).join('') || '<div class="bempty">Not linked to any text yet. Select text in a file → Link idea.</div>'}</div>
+      <div class="nlinks"><div class="mlabel">Linked in</div>${here.join('') || '<div class="bempty">Not linked to any text yet. Select text in a file → Link idea.</div>'}</div>
       <div class="nfoot">${Object.entries(NOTE_COLORS).map(([k, v]) => `<button class="sw" data-act="color" data-color="${k}" style="--c:${v}" aria-label="${k}" aria-pressed="${n.color === k}"></button>`).join('')}
         <button class="ndel" data-act="delnote">${icon('trash', 13)}Delete</button></div>
     </div></div>`;
@@ -1448,7 +1447,7 @@ $('#nsearch').addEventListener('input', e => { boardQ = e.target.value; renderGr
 $('#newNote').addEventListener('click', () => {
   const keys = Object.keys(NOTE_COLORS), id = 'n' + nextNote++;
   const pick = SET.noteColor.toLowerCase();
-  notes.unshift({ id, title: '', body: '', color: NOTE_COLORS[pick] ? pick : keys[notes.length % keys.length], when: 'Just now', ext: [] });
+  notes.unshift({ id, title: '', body: '', color: NOTE_COLORS[pick] ? pick : keys[notes.length % keys.length], when: 'Just now' });
   openNoteId = id; openedFromEssay = false; renderGrid(); renderOpen();
   nopen.querySelector('.ntitle')?.focus();
 });
@@ -2553,8 +2552,9 @@ function closeTab(id) {
   }
   renderTabs();
 }
-// who else is in each open file right now (sample data; Steam presence in the real app). Keyed by tab id.
-const PRESENT = { main: [{ k: 'ana' }, { k: 'leo' }], 'Notes on Attention': [{ fid: 'mira' }], 'Field Notes': [{ fid: 'jonas' }, { fid: 'priya' }, { fid: 'mira' }] };
+// who else is in each open file right now, keyed by tab id. Steam presence fills it once live sync is built; until
+// then the desktop app has nobody else in a file (the sample faces are for the plain-browser prototype only).
+const PRESENT = DESK ? {} : { main: [{ k: 'ana' }, { k: 'leo' }], 'Notes on Attention': [{ fid: 'mira' }], 'Field Notes': [{ fid: 'jonas' }, { fid: 'priya' }, { fid: 'mira' }] };
 function tabPresence(id) {
   // two faces at most on a tab; a third person and beyond fold into "+N"
   if (SET?.presence === false) return '';
@@ -3531,6 +3531,7 @@ function applySettings() {
   const zc = $('#zoomChip'); if (zc) { zc.hidden = TZ.z === 1; zc.textContent = Math.round(TZ.z * 100) + '%'; zc.nextElementSibling.hidden = zc.hidden; }
   const a = SET.accent, th = SET.theme, lt = th === 'Light';
   document.documentElement.classList.toggle('light', lt);
+  try { localStorage.setItem('we-theme', th.toLowerCase()); } catch (e) {}   // index.html reads it before the first paint
   document.querySelectorAll('[data-theme-btn]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeBtn === th)));
   root.setProperty('--brand', a); root.setProperty('--brand-text', lt ? `color-mix(in srgb, ${a} 82%, black)` : `color-mix(in srgb, ${a} 55%, white)`);
   root.setProperty('--brand-wash', `color-mix(in srgb, ${a} ${lt ? 12 : 20}%, transparent)`); root.setProperty('--select', `color-mix(in srgb, ${a} ${lt ? 22 : 32}%, transparent)`);
@@ -3768,7 +3769,7 @@ modal.addEventListener('click', e => {
   const s = { id: 's' + nextSrc++, type, authors: [], title: '', added: 'Today', ...extra }; s.au = shortAu(s);
   SOURCES.unshift(s); closeModal(); bibSel = s.id; bibQ = ''; $('#bq').value = '';
   renderBibTable(); renderBibPane();
-  if (idv) toast(`Prototype: would look up ${idv} and fill in the fields`);
+  if (idv) toast(`Added ${idv} · fill in the rest of the details`);   // looking it up online comes with the online features
   $('#sinfo .stitle')?.focus();
 });
 
@@ -4301,7 +4302,7 @@ function noteAction(k, id) {
   else if (k.startsWith('ncol:')) { n.color = k.slice(5); renderGrid(); render(); }
   else if (k === 'ngoto') { const l = linksOf(id)[0]; closeBoard(); selected = l.id; render(); const a = anchorOf(l.id); if (a) doc.scrollTo({ top: docY(a) - doc.clientHeight / 3, behavior: 'smooth' }); }
   else if (k === 'ncopy') { try { navigator.clipboard.writeText([n.title, n.body].filter(Boolean).join('\n\n')); } catch (er) {} toast('Note copied'); }
-  else if (k === 'ndup') { const c = { ...n, id: 'n' + nextNote++, title: n.title ? n.title + ' (copy)' : '', when: 'Just now', ext: [] }; notes.splice(notes.indexOf(n) + 1, 0, c); renderGrid(); }
+  else if (k === 'ndup') { const c = { ...n, id: 'n' + nextNote++, title: n.title ? n.title + ' (copy)' : '', when: 'Just now' }; notes.splice(notes.indexOf(n) + 1, 0, c); renderGrid(); }
   else if (k === 'ndel') { deleteNote(n); renderGrid(); render(); updateDocNav(); }
 }
 function srcAction(k, id) {

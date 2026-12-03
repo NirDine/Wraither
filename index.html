@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wraither</title>
+<!-- the theme's background from the first frame (app.js keeps we-theme up to date), so the window never flashes another colour -->
+<script>try { const t = localStorage.getItem('we-theme'), r = document.documentElement;
+  if (t === 'light') r.classList.add('light'); else if (t === 'darker') r.style.setProperty('--bg', '#060708'); } catch (e) {}</script>
 <link rel="stylesheet" href="/src/styles/fonts.css">
 <link rel="stylesheet" href="/src/styles/app.css">
 <link rel="stylesheet" href="/src/styles/desktop.css">

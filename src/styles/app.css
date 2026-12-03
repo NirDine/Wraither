@@ -1692,3 +1692,15 @@ select.sinp option{background:var(--raised)}
 .mrow .mch button{height:28px;padding:0 12px;border-radius:8px;font-size:12px;color:var(--soft);border:1px solid var(--border)}
 .mrow .mch button:hover{background:var(--hover);color:var(--text)}
 .mrow .mch button[aria-pressed="true"]{background:color-mix(in srgb,var(--brand) 18%,transparent);border-color:color-mix(in srgb,var(--brand-text) 45%,var(--border));color:var(--bright)}
+
+/* dragging in the gallery: the pill under the pointer, where it lands, the section it goes into */
+.gghost{position:fixed;left:0;top:0;z-index:200;pointer-events:none;display:flex;align-items:center;gap:8px;height:30px;padding:0 12px;border-radius:15px;background:var(--raised);border:1px solid var(--border);box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:12.5px;font-weight:500;color:var(--bright);white-space:nowrap;max-width:260px}
+.gghost i{width:8px;height:8px;border-radius:50%;flex:none}
+.gghost span{overflow:hidden;text-overflow:ellipsis}
+.gghost b{font-size:11px;font-weight:600;min-width:18px;height:18px;padding:0 5px;border-radius:9px;display:grid;place-items:center;background:var(--brand);color:#fff;margin-right:-6px}
+.gghost svg{color:var(--icon);flex:none}
+#gdropline{position:fixed;z-index:199;pointer-events:none;border-radius:2px;background:var(--brand-text)}
+body.gdragging,body.gdragging *{cursor:grabbing!important;user-select:none!important}
+.gsect{border-radius:12px;transition:background .12s,box-shadow .12s}
+.gsect.gdropin{background:color-mix(in srgb,var(--brand) 6%,transparent);box-shadow:0 0 0 10px color-mix(in srgb,var(--brand) 6%,transparent)}
+.card.gdragsrc,.gsect.gdragsrc{opacity:.4}

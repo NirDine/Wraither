@@ -2393,11 +2393,12 @@ const GAL = {
   of: { 'The Case for Writing Slowly': 'pinned' },
   names: {}, trash: new Set(), gone: new Set(), collapsed: new Set(), sel: new Set(), selMode: false, nextSec: 1, sort: { k: 'edited', dir: -1 },
   trashAt: {},   // when each project went to Trash (ms): it's deleted for good 30 days later
+  order: [],     // the order projects were dragged into (keys); a project not in it (a new one) comes first
   view: 'home'   // 'home' = sections + projects; 'trash' = the Trash view (restore or delete for good)
 };
 if (BW && BW.gallery) {   // saved sections, which section each project is in, names, trash
   const g = BW.gallery;
-  Object.assign(GAL, { sections: g.sections || GAL.sections, of: g.of || {}, names: g.names || {}, nextSec: g.nextSec || GAL.nextSec, sort: g.sort || GAL.sort, trashAt: g.trashAt || {} });
+  Object.assign(GAL, { sections: g.sections || GAL.sections, of: g.of || {}, names: g.names || {}, nextSec: g.nextSec || GAL.nextSec, sort: g.sort || GAL.sort, trashAt: g.trashAt || {}, order: g.order || [] });
   ['trash', 'gone', 'collapsed'].forEach(k => { GAL[k] = new Set(g[k] || []); });
 }
 DROPPED_SAMPLES.forEach(k => { delete GAL.of[k]; delete GAL.names[k]; GAL.trash.delete(k); GAL.gone.delete(k); });
@@ -2405,7 +2406,10 @@ DROPPED_SAMPLES.forEach(k => { delete GAL.of[k]; delete GAL.names[k]; GAL.trash.
 if (DROPPED_SAMPLES.length) GAL.sections = GAL.sections.filter(s => !(s.id === 'g1' && s.name === 'Craft essays' && !Object.values(GAL.of).includes('g1')));
 const TRASH_DAYS = 30;
 const galName = it => GAL.names[it.key] || it.key;
-const galleryItems = () => allGalleryItems().filter(it => !GAL.trash.has(it.key));
+const galleryItems = () => {
+  const ix = new Map(GAL.order.map((k, i) => [k, i])), items = allGalleryItems().filter(it => !GAL.trash.has(it.key));
+  return items.map((it, n) => [it, n]).sort(([a, n], [b, m]) => (ix.has(a.key) ? ix.get(a.key) : -1) - (ix.has(b.key) ? ix.get(b.key) : -1) || n - m).map(([it]) => it);
+};
 function allGalleryItems() {
   const items = isV3()
     ? singleProjects().map(p => ({ key: p.name, cover: p.name, color: p.color, meta: [p.words ? fmt(p.words) + ' words' : '', p.edited].filter(Boolean).join(' · ') }))
@@ -2907,6 +2911,7 @@ gallery.addEventListener('click', e => {
   }
   const sm = e.target.closest('[data-secmenu]'); if (sm) { openSecMenu(sm, sm.closest('.gsech').dataset.sec); return; }
   const sh = e.target.closest('.gsech');
+  if (sh && gDragEnded) { gDragEnded = false; return; }
   if (sh && !sh.classList.contains('nocol') && !e.target.closest('.gsn[contenteditable]')) { const id = sh.dataset.sec; GAL.collapsed.has(id) ? GAL.collapsed.delete(id) : GAL.collapsed.add(id); renderGallery(); return; }
   const nv = e.target.closest('.gnav button');
   if (nv) { const nl = nv.getAttribute('aria-label');
@@ -2947,6 +2952,95 @@ gallery.addEventListener('pointerdown', e => {
     GAL.selMode = true; GAL.sel.add(k); renderGallery();
   }, 450);
 });
+/* Dragging in the gallery: a project onto a section (or between two cards, to put it there), or a section of your own
+   above or below another. A small pill follows the pointer and a line shows where it lands. Pinned stays first and
+   Projects last; the order projects are dragged into is kept (GAL.order). With several selected, they all move. */
+let gDrag = null, gDragEnded = false;
+const gScroller = () => gallery.querySelector('.gmain');
+function gDragLine(r, vertical) {
+  let l = $('#gdropline'); if (!l) { l = document.createElement('div'); l.id = 'gdropline'; document.body.append(l); }
+  if (!r) { l.hidden = true; return; }
+  l.hidden = false; l.className = vertical ? 'v' : 'h';
+  Object.assign(l.style, vertical ? { left: r.x - 1.5 + 'px', top: r.y + 'px', width: '3px', height: r.h + 'px' } : { left: r.x + 'px', top: r.y - 1.5 + 'px', width: r.w + 'px', height: '3px' });
+}
+gallery.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || GAL.view !== 'home' || e.target.closest('[contenteditable],[data-secmenu],.gchk')) return;
+  const card = e.target.closest('.card[data-proj]'), head = !card && e.target.closest('.gsech[data-sec]');
+  const sec = head && GAL.sections.find(s => s.id === head.dataset.sec && s.id !== 'pinned');
+  if (!card && !sec) return;
+  gDrag = { x0: e.clientX, y0: e.clientY, card, sec: sec && sec.id, on: false };
+});
+document.addEventListener('pointermove', e => {
+  if (!gDrag) return;
+  if (!gDrag.on) {
+    if (Math.hypot(e.clientX - gDrag.x0, e.clientY - gDrag.y0) < 6) return;
+    gDrag.on = true; clearTimeout(holdT); holdCard?.classList.remove('holding');
+    const k = gDrag.card?.dataset.proj;
+    gDrag.keys = k ? (GAL.selMode && GAL.sel.has(k) ? galleryItems().map(it => it.key).filter(x => GAL.sel.has(x)) : [k]) : null;
+    const g = document.createElement('div'); g.className = 'gghost';
+    if (gDrag.keys) { const it = galleryItems().find(x => x.key === k); g.innerHTML = `<i style="background:${it?.color || 'var(--brand)'}"></i><span>${esc(GAL.names[k] || k)}</span>${gDrag.keys.length > 1 ? `<b>${gDrag.keys.length}</b>` : ''}`; }
+    else g.innerHTML = `${icon('folder', 14)}<span>${esc(GAL.sections.find(s => s.id === gDrag.sec).name)}</span>`;
+    document.body.append(g); gDrag.ghost = g;
+    document.body.classList.add('gdragging');
+    // an empty Projects section is hidden; while a project is dragged it's there to drop into
+    if (gDrag.keys && !$('#ggrid').querySelector('.gsect[data-sec=""]')) $('#ggrid').insertAdjacentHTML('beforeend',
+      `<section class="gsect gtemp" data-sec=""><div class="gsech nocol" data-sec=""><span class="tg"></span><span class="gi">${icon('folder', 15)}</span><span class="gsn">Projects</span></div><div class="ggrid"><div class="gempty">Drop here to take it out of its section.</div></div></section>`);
+    (gDrag.card || gallery.querySelector(`.gsect[data-sec="${gDrag.sec}"]`))?.classList.add('gdragsrc');
+  }
+  gDrag.ghost.style.transform = `translate(${e.clientX + 12}px, ${e.clientY + 10}px)`;
+  // near the top or bottom of the gallery: scroll
+  const sc = gScroller(), sr = sc.getBoundingClientRect();
+  clearInterval(gDrag.scroll);
+  const edge = e.clientY < sr.top + 48 ? -1 : e.clientY > sr.bottom - 48 ? 1 : 0;
+  if (edge) gDrag.scroll = setInterval(() => { sc.scrollTop += edge * 14; }, 16);
+  gallery.querySelectorAll('.gsect.gdropin').forEach(x => x.classList.remove('gdropin'));
+  gDrag.to = null; gDragLine(null);
+  const el = document.elementFromPoint(e.clientX, e.clientY), box = el && el.closest('.gsect[data-sec]');
+  if (!box) return;
+  const sid = box.dataset.sec;
+  if (gDrag.keys) {   // a project: into this section, before or after the card under the pointer
+    const c = el.closest('.card[data-proj]');
+    if (c && !gDrag.keys.includes(c.dataset.proj)) {
+      const r = c.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2;
+      gDrag.to = { sec: sid, key: c.dataset.proj, after }; gDragLine({ x: after ? r.right + 11 : r.left - 11, y: r.top, h: r.height }, true);
+    } else if (!c) gDrag.to = { sec: sid };
+    box.classList.add('gdropin');
+  } else {             // a section: above or below another of yours
+    const s = GAL.sections.find(x => x.id === sid);
+    if (!s || sid === 'pinned' || sid === gDrag.sec) return;
+    const r = box.getBoundingClientRect(), after = e.clientY > r.top + Math.min(r.height, 120) / 2;
+    gDrag.to = { sec: sid, after }; gDragLine({ x: r.left, y: after ? r.bottom + 17 : r.top - 17, w: r.width }, false);
+  }
+});
+function endGDrag(e) {
+  if (!gDrag) return;
+  const d = gDrag; gDrag = null;
+  if (!d.on) return;
+  clearInterval(d.scroll); d.ghost?.remove(); gDragLine(null);
+  document.body.classList.remove('gdragging');
+  gallery.querySelectorAll('.gdropin,.gdragsrc').forEach(x => x.classList.remove('gdropin', 'gdragsrc'));
+  gallery.querySelectorAll('.gtemp').forEach(x => x.remove());
+  skipClick = true; gDragEnded = true; setTimeout(() => { skipClick = false; gDragEnded = false; }, 0);
+  if (!d.to || e.type === 'pointercancel') return;
+  if (d.keys) {
+    const sec = d.to.sec, all = galleryItems().map(it => it.key), moved = d.keys, rest = all.filter(k => !moved.includes(k));
+    const inSec = k => (GAL.sections.some(s => s.id === GAL.of[k]) ? GAL.of[k] : '') === sec;
+    let at;
+    if (d.to.key) at = rest.indexOf(d.to.key) + (d.to.after ? 1 : 0);
+    else { const last = rest.filter(inSec).at(-1); at = last == null ? rest.length : rest.indexOf(last) + 1; }   // the end of that section
+    const changed = moved.some(k => !inSec(k));
+    moved.forEach(k => { if (sec) GAL.of[k] = sec; else delete GAL.of[k]; });
+    GAL.order = [...rest.slice(0, at), ...moved, ...rest.slice(at)];
+    if (changed) { const name = sec ? GAL.sections.find(s => s.id === sec).name : 'Projects'; toast(moved.length > 1 ? `Moved ${moved.length} projects to ${name}` : `Moved “${GAL.names[moved[0]] || moved[0]}” to ${name}`); }
+  } else {
+    const s = GAL.sections.find(x => x.id === d.sec); GAL.sections = GAL.sections.filter(x => x !== s);
+    const i = GAL.sections.findIndex(x => x.id === d.to.sec); GAL.sections.splice(i + (d.to.after ? 1 : 0), 0, s);
+    const pi = GAL.sections.findIndex(x => x.id === 'pinned'); if (pi > 0) GAL.sections.unshift(...GAL.sections.splice(pi, 1));   // Pinned stays first
+  }
+  renderGallery();
+}
+document.addEventListener('pointerup', endGDrag);
+document.addEventListener('pointercancel', endGDrag);
 // Actions on one or many projects
 function galPin(keys) {
   const unpin = keys.every(k => GAL.of[k] === 'pinned');
@@ -2994,7 +3088,7 @@ function renameProject(key) {
       if (DESK) {
         renameFileTo(id, v);   // the file on disk follows
         // the main file is listed under its title: its section and the rest move to the new name
-        if (id === 'main' && mainName() === v) { if (key in GAL.of) { GAL.of[v] = GAL.of[key]; delete GAL.of[key]; } delete GAL.names[key]; }
+        if (id === 'main' && mainName() === v) { if (key in GAL.of) { GAL.of[v] = GAL.of[key]; delete GAL.of[key]; } delete GAL.names[key]; GAL.order = GAL.order.map(x => x === key ? v : x); }
       }
     }
     renderGallery();

@@ -56,7 +56,7 @@
     return {
       format: FORMAT,
       projects: PROJECTS,
-      gallery: { sections: GAL.sections, of: GAL.of, names: GAL.names, trash: GAL.trash, trashAt: GAL.trashAt, gone: GAL.gone, collapsed: GAL.collapsed, nextSec: GAL.nextSec, sort: GAL.sort },
+      gallery: { sections: GAL.sections, of: GAL.of, names: GAL.names, trash: GAL.trash, trashAt: GAL.trashAt, gone: GAL.gone, collapsed: GAL.collapsed, nextSec: GAL.nextSec, sort: GAL.sort, order: GAL.order },
       fileAt: FILEAT, userWords: USERWORDS,
       settings, stats: STATS,
       counters: { nextId, nextNote, nextLink, nextSrc, verSeq },

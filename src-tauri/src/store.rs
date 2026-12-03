@@ -90,7 +90,7 @@ pub fn store_read(store: tauri::State<Store>, rel: String) -> Result<Option<Stri
 // The first time each day a file's text, its versions or workspace.json is overwritten, the copy on disk is kept
 // first under Backups\<yyyy-mm-dd>\<same path>. The last KEEP_DAYS days are kept. This is the net under the net:
 // if anything ever writes something wrong, yesterday's copy (and this morning's) is still there.
-const BACKUPS: &str = "Backups";
+pub const BACKUPS: &str = "Backups";
 const KEEP_DAYS: usize = 30;
 
 /// Today's date (UTC) as yyyy-mm-dd, from the system clock (days-from-civil, Howard Hinnant's algorithm)
@@ -138,7 +138,7 @@ fn backup_before_write(root: &Path, rel: &str, path: &Path) {
 }
 
 /// Removes day folders beyond the newest KEEP_DAYS (only folders named like a date)
-fn prune_backups(root: &Path) {
+pub fn prune_backups(root: &Path) {
     let Ok(rd) = fs::read_dir(root.join(BACKUPS)) else { return };
     let mut days: Vec<PathBuf> = rd
         .filter_map(|e| e.ok())

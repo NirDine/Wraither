@@ -158,7 +158,13 @@ pub fn backup_info(folders: tauri::State<'_, Folders>) -> Option<String> {
 /// Copies the whole projects folder (without its own Backups) to <backup>\Writing Editor backups\<date>, once a
 /// day (or now, with force), and keeps the newest 30 days. Returns the day folder written, or None if off or done.
 #[tauri::command]
-pub async fn backup_run(store: tauri::State<'_, Store>, folders: tauri::State<'_, Folders>, force: bool) -> Result<Option<String>, String> {
+pub async fn backup_run(
+    store: tauri::State<'_, Store>,
+    folders: tauri::State<'_, Folders>,
+    wrth: tauri::State<'_, crate::wrth::Wrth>,
+    force: bool,
+    elsewhere: Option<Vec<String>>,
+) -> Result<Option<String>, String> {
     let Some(base) = folders.config.lock().unwrap().backup.clone() else { return Ok(None) };
     if !base.is_dir() {
         return Err(format!("the backup folder {} isn't there (a drive that's not connected?)", base.display()));
@@ -173,7 +179,15 @@ pub async fn backup_run(store: tauri::State<'_, Store>, folders: tauri::State<'_
     let _ = fs::remove_dir_all(&tmp);
     fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
     let root = store.root_path();
-    copy_tree(&root, &tmp, &["Backups"]).map_err(|e| format!("backup failed: {e}"))?;
+    {
+        // no file is half-written while it's copied; files kept outside the projects folder go to "Elsewhere"
+        let _g = wrth.lock.lock().unwrap();
+        copy_tree(&root, &tmp, &["Backups"]).map_err(|e| format!("backup failed: {e}"))?;
+        let other = elsewhere.unwrap_or_default();
+        if !other.is_empty() && crate::wrth::snapshot_many(&other, &tmp) > 0 {
+            eprintln!("backup: some files outside the projects folder couldn't be copied");
+        }
+    }
     if day.exists() {
         fs::remove_dir_all(&day).map_err(|e| e.to_string())?;
     }

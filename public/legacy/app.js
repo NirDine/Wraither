@@ -1392,6 +1392,24 @@ let SOURCES = bootOr('sources', [
   { id: 's7', type: 'book', authors: ['King, Stephen'], year: 1981, title: 'Stephen King’s Danse macabre', short: 'Danse macabre', added: 'Aug 31, 2026' },
   { id: 's8', type: 'thesis', authors: ['Pinheiro'], title: 'The Unheard and Unseen: The Sound and Silence in Horror Cinema', added: 'Aug 31, 2026' }
 ]);
+// Each file carries its own comments, notes, idea links and sources (they're saved inside its .wrth file).
+// The file on the page has them in the variables above (comments, notes, links, SOURCES); every other file's
+// wait in FILEDATA. Switching files swaps them. DATAKEY: the file whose data is in the variables now.
+const FILEDATA = (BOOT && BOOT.data) || {};
+var DATAKEY = 'main';
+function fileDataOf(id) {
+  if (id === DATAKEY) return { comments, notes, links, sources: SOURCES };
+  return FILEDATA[id] ||= { comments: [], notes: [], links: [], sources: [] };
+}
+function swapFileData(id) {
+  if (id === DATAKEY) return;
+  FILEDATA[DATAKEY] = { ...(FILEDATA[DATAKEY] || {}), comments, notes, links, sources: SOURCES };
+  const d = fileDataOf(id);
+  comments = d.comments || []; notes = d.notes || []; links = d.links || []; SOURCES = d.sources || [];
+  DATAKEY = id;
+  if (typeof expanded !== 'undefined') expanded.clear();
+  if (typeof bibSel !== 'undefined') bibSel = null;
+}
 const lastName = a => a.split(',')[0].trim();
 function shortAu(s) {
   const n = (s.authors || []).filter(a => a.trim() && a.trim() !== 'et al.');
@@ -2280,7 +2298,7 @@ function goneForGood(keys) {
       VERS.main = []; window.PERSIST?.forget('main', { keepText: true });
     } else {
       const i = TABS.list.findIndex(t => t.id === id); if (i > -1) TABS.list.splice(i, 1);
-      delete TABS.cache[id]; delete FILESET[id];
+      delete TABS.cache[id]; delete FILESET[id]; delete FILEDATA[id];
       window.PERSIST?.forget(id);
     }
     delete VERS[id]; delete VLAST[id]; delete VOPEN[id]; delete FILEAT[id];
@@ -2344,7 +2362,8 @@ function switchTab(id) {
   if (id !== TABS.active) {
     if (typeof histFlush === 'function') histFlush();   // last keystrokes belong to the file being left
     stashTab(); TABS.active = id;
-    closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; selected = null; composer = null;
+    swapFileData(id);   // this file's comments, notes, links and sources
+    closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; selected = null; composer = null; editing = null;
     page.innerHTML = t.html ?? docHTML(t.title, t.blank);
     if (!(id in VLAST)) VLAST[id] = sig(page.innerHTML);
     noteOpening(id, page.innerHTML);
@@ -2368,6 +2387,8 @@ function feedCompletion() {
 setTimeout(() => { try { feedCompletion(); } catch (e) { console.warn(e); } }, 1500);
 function openTab(name, blank) {
   const id = name === mainName() ? 'main' : name;
+  // a file that couldn't be found or read at start stays closed (and untouched) until it's back
+  if (BOOT && BOOT.missing && BOOT.missing[id]) { toast(`“${name}” isn’t available: ${/^missing/.test(BOOT.missing[id]) ? 'it wasn’t found where it was saved' : BOOT.missing[id]}`); return; }
   if (!tabOf(id)) {
     const p = singleProjects().find(x => x.name === name);
     const t = TABS.cache[id] || { id, title: name, color: p ? p.color : '#BFA3FF', blank };
@@ -2483,7 +2504,7 @@ $('#tctx').addEventListener('click', e => {
   else if (k === 'others') TABS.list.filter(t => t.id !== id).map(t => t.id).forEach(closeTab);
   else if (k === 'right') TABS.list.slice(i + 1).map(t => t.id).forEach(closeTab);
   else if (k === 'rename') renameTab(id);
-  else if (k === 'reveal') { if (window.__TAURI__) window.__TAURI__.core.invoke('store_reveal').catch(() => toast('Couldn’t open the projects folder')); else toast('Opens the project’s folder on disk'); }
+  else if (k === 'reveal') revealFile(id);
   else if (k === 'gallery') showGallery();
 });
 document.addEventListener('mousedown', e => { const m = $('#tctx'); if (!m.hidden && !e.target.closest('#tctx')) m.hidden = true; });
@@ -2749,7 +2770,7 @@ gctx.addEventListener('click', e => {
   else if (k === 'mvnew') { newSection(keys); }
   else if (k === 'rename') { renameProject(keys[0]); return; }
   else if (k === 'dup') toast(`Duplicated as “${GAL.names[keys[0]] || keys[0]} (copy)”`);
-  else if (k === 'reveal') { if (window.__TAURI__) window.__TAURI__.core.invoke('store_reveal').catch(() => toast('Couldn’t open the projects folder')); else toast('Opens the project’s folder on disk'); }
+  else if (k === 'reveal') revealFile(fidOf(keys[0]));
   else if (k === 'select') { GAL.selMode = true; GAL.sel.add(keys[0]); }
   else if (k === 'clear') { GAL.selMode = false; GAL.sel.clear(); }
   else if (k === 'trash') { galTrash(keys); keys.forEach(x => GAL.sel.delete(x)); if (!GAL.sel.size) GAL.selMode = false; }
@@ -3189,7 +3210,7 @@ if (window.__TAURI__) __TAURI__.core.invoke('backup_info').then(d => { SET.backu
 // The daily copy to the second folder: at start, then checked every hour (it only copies once a day)
 async function runBackup(force) {
   if (!window.__TAURI__ || !SET.backup) return;
-  try { await window.PERSIST?.save(); const d = await __TAURI__.core.invoke('backup_run', { force }); if (d && force) toast('Backed up to the second folder'); }
+  try { await window.PERSIST?.save(); const d = await __TAURI__.core.invoke('backup_run', { force, elsewhere: window.PERSIST?.elsewhere() || [] }); if (d && force) toast('Backed up to the second folder'); }
   catch (e) { console.error('backup', e); if (!runBackup.warned) { runBackup.warned = true; toast(`Couldn’t back up: ${String(e).slice(0, 90)}`); } }
 }
 setInterval(() => runBackup(false), 36e5);
@@ -3634,7 +3655,7 @@ function palGroups() {
     : p0.docs.map(d => ({ doc: true, l: d.t, h: d.when, ic: 'essays', cur: d.cur }))).filter(d => m(d.l));
   const heads = [...page.querySelectorAll('h1,h2,h3')].map(h => ({ head: h, l: h.textContent.trim(), h: 'Heading', ic: 'heading' })).filter(x => q && m(x.l));
   const cmds = v3 ? COMMANDS.filter(c => c.k !== 'dash').map(c => c.k === 'new' ? { ...c, l: 'New project' } : c) : COMMANDS;
-  if (pal.mode === 'open') return [['', [{ k: 'new', l: v3 ? 'New project' : 'New file', ic: 'plus', h: 'Ctrl N' }, { k: 'import', l: 'Import a file…', ic: 'upload', h: '.md .txt .docx .odt .html' }].filter(c => m(c.l))], [v3 ? 'Projects' : curProject, docs], ['Shared with you', [{ k: 'join', l: 'Join with code…', ic: 'join', h: '' }].filter(c => m(c.l) || m('room code'))]];
+  if (pal.mode === 'open') return [['', [{ k: 'new', l: v3 ? 'New project' : 'New file', ic: 'plus', h: 'Ctrl N' }, DESK ? { k: 'import', l: 'Open a file on this computer…', ic: 'folderopen', h: '.wrth .docx .odt .md .txt .html' } : { k: 'import', l: 'Import a file…', ic: 'upload', h: '.md .txt .docx .odt .html' }].filter(c => m(c.l))], [v3 ? 'Projects' : curProject, docs], ['Shared with you', [{ k: 'join', l: 'Join with code…', ic: 'join', h: '' }].filter(c => m(c.l) || m('room code'))]];
   const [all, recent] = v3 ? ['Projects', 'Recent projects'] : ['Files', 'Recent files'];
   return q ? [['Commands', cmds.filter(c => m(c.l))], [all, docs], ['In this file', heads]] : [['Commands', cmds], [recent, docs.slice(0, 3)]];
 }
@@ -4711,7 +4732,7 @@ async function importFile(f) {
   PROJECTS.unshift({ name, color, edited: 'Just now', docs: [{ t: name, when: 'Just now', words }] });
   TABS.cache[name] = { id: name, title: name, color, html: full };
   touchFile(name);
-  comments.push(...imported);
+  fileDataOf(name).comments.push(...imported);   // the imported file's own comments
   return { name, dropped, notes: imported.length };
 }
 async function importFiles(files) {
@@ -4725,8 +4746,78 @@ async function importFiles(files) {
   toast(`${done.length > 1 ? `Imported ${done.length} files` : `Imported “${done[0]}”`}${notes ? ` with ${notes} ${notes === 1 ? 'comment' : 'comments'}` : ''}${dropped ? ` · ${dropped} ${dropped === 1 ? 'image' : 'images'} left out` : ''}`);
 }
 function pickImport() {
+  if (DESK) { pickOpen(); return; }   // the app: one Open dialog for .wrth files and documents to import
   const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; inp.accept = '.md,.markdown,.txt,.docx,.odt,.html,.htm';
   inp.addEventListener('change', () => importFiles(inp.files)); inp.click();
+}
+// Open… in the app: .wrth files open (and join the gallery); other documents are imported into new files
+async function pickOpen() {
+  const inv = (c, a) => __TAURI__.core.invoke(c, a);
+  let paths;
+  try { paths = await inv('wrth_pick_open', { dir: SET.openDir || null }); } catch (e) { toast(`Couldn’t open: ${e}`); return; }
+  if (!paths.length) return;
+  SET.openDir = paths[0].replace(/[\\/][^\\/]*$/, '');
+  const docs = [];
+  for (const p of paths) {
+    if (/\.wrth$/i.test(p)) { await openWrthPath(p); continue; }
+    try { docs.push(new File([await inv('picked_read', { path: p })], p.split(/[\\/]/).pop())); }
+    catch (e) { toast(`Couldn’t read “${p.split(/[\\/]/).pop()}”`); }
+  }
+  if (docs.length) importFiles(docs);
+}
+// "Show in folder": File Explorer with the file selected (a file not saved yet: the projects folder)
+async function revealFile(id) {
+  if (!DESK) { toast('Opens the project’s folder on disk'); return; }
+  await window.PERSIST?.save();
+  const p = window.PERSIST?.pathOf(id);
+  __TAURI__.core.invoke(p ? 'wrth_reveal' : 'store_reveal', p ? { path: p } : undefined).catch(() => toast('Couldn’t open the folder'));
+}
+const showEditorView = () => { closeModal(); app.classList.remove('at-gallery'); gallery.hidden = true; hideStats(); hideBib(); hideExport(); setNav('home'); };
+// Opens a .wrth file by its path (Open…, a double-click in Explorer). A file the gallery already has opens as
+// itself, even if it was moved (same uuid); a new one is added to the gallery.
+async function openWrthPath(p) {
+  const inv = (c, a) => __TAURI__.core.invoke(c, a), P = window.PERSIST, base = p.split(/[\\/]/).pop().replace(/\.wrth$/i, '');
+  if (!P) return;
+  let f;
+  try { f = await inv('wrth_read', { path: p }); }
+  catch (e) { toast(/not a Wraither/.test(String(e)) ? `“${base}” isn’t a Wraither file` : `Couldn’t open “${base}”: ${e}`); return; }
+  if (f.note) toast(f.note);
+  const root = (BOOT && BOOT.root) || '', lc = s => String(s).toLowerCase();
+  const inRoot = lc(p).startsWith(lc(root.replace(/[\\/]+$/, '') + '\\')) ? p.slice(root.replace(/[\\/]+$/, '').length + 1) : p;
+  const known = Object.entries(P.LIB).find(([, e]) => lc(WRTH.absPath(root, e.path)) === lc(p)) || (f.uuid && Object.entries(P.LIB).find(([, e]) => e.uuid === f.uuid));
+  if (known) {
+    const [id, e] = known;
+    if (lc(WRTH.absPath(root, e.path)) !== lc(p) && !(BOOT.missing && BOOT.missing[id])) { toast(`“${fileNameOf(id)}” is already open from ${WRTH.absPath(root, e.path)}`); showEditorView(); openTab(fileNameOf(id)); return; }
+    e.path = inRoot;   // found again where it was, or where it was moved while missing
+    if (BOOT.missing && BOOT.missing[id]) { delete BOOT.missing[id]; addOpened(id, f); }
+    showEditorView(); openTab(fileNameOf(id)); return;
+  }
+  const name = uniqueName(f.title || base || 'Untitled');
+  P.LIB[name] = { path: inRoot, uuid: f.uuid || crypto.randomUUID(), fresh: !f.uuid };
+  addOpened(name, f);
+  const color = ['#7EB2F0', '#7DD3A8', '#F0A27E', '#E6D27C', '#BFA3FF'][PROJECTS.length % 5];
+  if (!PROJECTS.some(x => x.docs.some(d => d.t === name))) PROJECTS.unshift({ name, color, edited: 'Just now', docs: [{ t: name, when: 'Just now', words: htmlWords(f.html || '') }] });
+  TABS.cache[name].color = color;
+  FILEAT[name] = Date.now();
+  showEditorView(); openTab(name);
+}
+// a file read from disk becomes known to the app: its text, versions and data, counted as already saved
+function addOpened(id, f) {
+  const P = window.PERSIST, list = [];
+  for (const raw of f.versions || []) { try { const v = JSON.parse(raw); if (v && v.id) { list.push(v); P.written[`${id}|v|${v.id}`] = raw; } } catch {} }
+  VERS[id] = list;
+  let data = {}; try { data = f.data ? JSON.parse(f.data) : {}; } catch {}
+  if (id === DATAKEY) { comments = data.comments || []; notes = data.notes || []; links = data.links || []; SOURCES = data.sources || []; }
+  else FILEDATA[id] = { comments: data.comments || [], notes: data.notes || [], links: data.links || [], sources: data.sources || [] };
+  if (data.fileset) FILESET[id] = data.fileset;
+  P.written[`${id}|html`] = f.html; P.written[`${id}|data`] = f.data;
+  const title = f.title || id;
+  TABS.cache[id] = { id, title: id === 'main' ? title : id, color: (TABS.cache[id] && TABS.cache[id].color) || '#BFA3FF', html: f.html ?? docHTML(id) };
+}
+// files the app was started with: a double-click on a .wrth file in Explorer, or "Open with" (desktop.js calls
+// this once saving is ready)
+async function openLaunchFiles() {
+  try { for (const p of await __TAURI__.core.invoke('launch_files')) await openWrthPath(p); } catch (e) { console.warn(e); }
 }
 // drop files anywhere in the window to import them: an overlay over the content area (never the sidebar), above everything.
 // Each dropped file becomes its own project and opens in a tab, from any screen (gallery, editor, Notes, Stats…).

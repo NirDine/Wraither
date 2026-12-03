@@ -1,27 +1,28 @@
-// Saving to the projects folder (Documents\Writing Editor by default). Runs after app.js and reads its state.
+// Saving. Runs after app.js and reads its state.
 //
-//   workspace.json        projects, gallery sections and trash, settings, bibliography, notes, idea links,
-//                         comments, stats, file settings, id counters, and which file is saved where
-//   files/<name>.html     the text of each file (the page's HTML, with its comment / citation / footnote marks)
-//   versions/<name>.json  each file's saved versions
+//   <projects folder>\workspace.json   the gallery, settings, your dictionary, stats, id counters, and the library:
+//                                      where each file is (inside the projects folder, or anywhere else)
+//   <anywhere>\<title>.wrth            one per project: its text, version history, comments, notes, idea links,
+//                                      sources and file settings (src-tauri/src/wrth.rs)
 //
 // Every couple of seconds the current state is compared with what was last written and only what changed is
-// written (atomically, on the Rust side). Closing the window writes everything first.
-// This is the bridge until the editor moves to a CRDT document per file (step 5); the folder layout stays.
+// written: a file's text, its data, and new or changed versions, each file in one transaction on the Rust side.
+// Versions are never removed from a file unless deleted on purpose (VGONE). Closing the window writes everything
+// first. New files go to the projects folder, named after their title.
 (() => {
   const T = window.__TAURI__;
   if (!T) return;   // plain browser: nothing is saved
   const invoke = (cmd, args) => T.core.invoke(cmd, args);
-  const FORMAT = 2;   // 2: projects are real files only (app.js drops format-1 sample entries once)
+  const FORMAT = 3;   // 3: one .wrth file per project (2: files\ and versions\ folders, converted at start)
+  const { absPath, isAbs, freeName } = window.WRTH;
+  const root = () => (window.BOOT && BOOT.root) || '';
 
-  // a stable, safe file name for a file id ("main", "On Rereading", "Field Notes (2)"…)
-  const slug = id => {
-    let h = 0; for (const ch of id) h = (h * 31 + ch.codePointAt(0)) >>> 0;
-    const base = id.normalize('NFKD').replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 48) || 'file';
-    return `${base}-${h.toString(36)}`;
-  };
   // Sets become arrays, DOM nodes and functions are left out
   const json = v => JSON.stringify(v, (k, x) => x instanceof Set ? [...x] : (x instanceof Node || typeof x === 'function') ? undefined : x);
+
+  // where each file is: id → { path (relative to the projects folder, or absolute), uuid }
+  const LIB = (window.BOOT && BOOT.lib) || {};
+  const MISSING = (window.BOOT && BOOT.missing) || {};
 
   // the text of every file this session knows about
   function fileTexts() {
@@ -37,81 +38,110 @@
   // Is this file the one on the page right now? After the last tab closes the page still shows the file that was
   // open last (which may not be "main"), so only trust the page for the active tab, or for main if it never left.
   const onPage = id => TABS.active ? TABS.active === id : id === 'main' && !awayMain();
+  const titleOf = id => { const t = tabOf(id) || TABS.cache[id]; return onPage(id) ? docTitle() : (t && t.title) || id; };
   function fileMeta(texts) {
     const m = {};
     for (const id of Object.keys(texts)) {
       const t = tabOf(id) || TABS.cache[id];
-      m[id] = { title: onPage(id) ? docTitle() : (t && t.title) || id, color: (t && t.color) || null };
+      m[id] = { title: titleOf(id), color: (t && t.color) || null };
     }
     return m;
   }
   function workspace(texts) {
     const settings = { ...SET }; delete settings.zoomPct; delete settings.rail; delete settings.folder;
+    const library = {};
+    for (const [id, e] of Object.entries(LIB)) library[id] = { path: e.path, uuid: e.uuid };
     return {
       format: FORMAT,
       projects: PROJECTS,
       gallery: { sections: GAL.sections, of: GAL.of, names: GAL.names, trash: GAL.trash, trashAt: GAL.trashAt, gone: GAL.gone, collapsed: GAL.collapsed, nextSec: GAL.nextSec, sort: GAL.sort },
       fileAt: FILEAT, userWords: USERWORDS,
-      settings, sources: SOURCES, stats: STATS, notes, links, comments, fileset: FILESET,
+      settings, stats: STATS,
       counters: { nextId, nextNote, nextLink, nextSrc, verSeq },
-      files: Object.fromEntries(Object.keys(texts).map(id => [id, slug(id)])),
-      fileMeta: fileMeta(texts)
+      library,
+      fileMeta: { ...((window.BOOT && BOOT.ws && BOOT.ws.fileMeta) || {}), ...fileMeta(texts) }
     };
   }
-
-  // Version history only ever grows on disk, except for versions deleted on purpose (VGONE). If the list about to be
-  // written lacks a version the file on disk has (a bug, a list rebuilt from scratch), that version is put back,
-  // in time order, both in memory and in what's written.
-  function guardVersions(id, list) {
-    const rel = `versions/${slug(id)}.json`, parse = t => { try { return JSON.parse(t); } catch { return null; } };
-    const old = (written[rel] && parse(written[rel])) || (window.BOOT && BOOT.good && BOOT.good[rel] && parse(BOOT.good[rel]));
-    if (!Array.isArray(old)) return list;
-    const have = new Set(list.map(v => v.id)), gone = typeof VGONE !== 'undefined' ? VGONE : new Set();
-    const lost = old.filter(v => v && v.id && !have.has(v.id) && !gone.has(`${id}|${v.id}`));
-    if (!lost.length) return list;
-    console.warn('version history: putting back', lost.length, 'version(s) missing from', id);
-    list.push(...lost); list.sort((a, b) => (a.at || 0) - (b.at || 0));
-    return list;
+  // what goes in a file besides its text and versions
+  function fileData(id) {
+    const d = fileDataOf(id);
+    return json({ comments: d.comments || [], notes: d.notes || [], links: d.links || [], sources: d.sources || [], ...(FILESET[id] ? { fileset: FILESET[id] } : {}) });
   }
 
-  const written = {};   // path → text last written (or read at start)
+  const written = {};   // "workspace.json", "<id>|html", "<id>|data", "<id>|v|<version id>" → text last written (or read)
+  if (window.BOOT && BOOT.written) Object.assign(written, BOOT.written);
+  const taken = new Set(Object.values(LIB).map(e => String(e.path).toLowerCase()));
+
+  // a new file's place: the projects folder, named after its title
+  async function entry(id) {
+    if (!LIB[id]) LIB[id] = { path: await freeName(invoke, root(), titleOf(id), taken), uuid: crypto.randomUUID(), fresh: true };
+    return LIB[id];
+  }
+
+  async function saveFile(id, html) {
+    if (MISSING[id]) return;   // couldn't be read at start: never written over
+    const e = await entry(id);
+    const data = fileData(id);
+    const list = VERS[id] || [];
+    const rows = [];
+    for (const v of list) { if (!v || !v.id) continue; const s = json(v); if (written[`${id}|v|${v.id}`] !== s) rows.push({ id: v.id, at: Math.round(v.at || 0), json: s }); }
+    const gone = [...VGONE].filter(k => k.startsWith(id + '|')).map(k => k.slice(id.length + 1)).filter(vid => written[`${id}|v|${vid}`] !== undefined && !list.some(v => v.id === vid));
+    const htmlChanged = html != null && written[`${id}|html`] !== html, dataChanged = written[`${id}|data`] !== data;
+    if (!htmlChanged && !dataChanged && !rows.length && !gone.length && !e.fresh) return;
+    const created = await invoke('wrth_write', { path: absPath(root(), e.path), uuid: e.uuid, title: titleOf(id),
+      html: htmlChanged ? html : null, data: dataChanged ? data : null, versions: rows, gone });
+    if (created && !e.fresh) toast(`“${titleOf(id)}” wasn’t where it was saved, so it was saved there again.`);
+    e.fresh = false;
+    if (htmlChanged) written[`${id}|html`] = html;
+    if (dataChanged) written[`${id}|data`] = data;
+    for (const r of rows) written[`${id}|v|${r.id}`] = r.json;
+    for (const vid of gone) delete written[`${id}|v|${vid}`];
+  }
+
   let busy = false, failedOnce = false;
-  async function put(path, text) {
-    if (written[path] === text) return;
-    await invoke('store_write', { rel: path, text });
-    written[path] = text;
-  }
   async function save() {
     if (busy || window.BOOT_ERROR) return;   // never overwrite a folder that couldn't be read
     busy = true;
+    let err = null;
     try {
       if (typeof histFlush === 'function') histFlush();
       const texts = fileTexts();
-      for (const [id, html] of Object.entries(texts)) await put(`files/${slug(id)}.html`, html);
-      for (const [id, list] of Object.entries(VERS)) if (list && list.length) await put(`versions/${slug(id)}.json`, json(guardVersions(id, list)));
-      await put('workspace.json', json(workspace(texts)));
+      const ids = new Set([...Object.keys(texts), ...Object.keys(VERS).filter(id => (VERS[id] || []).length && LIB[id])]);
+      for (const id of ids) {
+        try { await saveFile(id, texts[id]); }
+        catch (e) { console.error('save failed', id, e); err = err || `${titleOf(id)}: ${e}`; }
+      }
+      const ws = json(workspace(texts));
+      if (written['workspace.json'] !== ws) { await invoke('store_write', { rel: 'workspace.json', text: ws }); written['workspace.json'] = ws; }
+    } catch (e) { err = err || String(e); console.error('save failed', e); }
+    finally { busy = false; }
+    if (err) {
+      window.ED_saveState?.('error', err);
+      if (!failedOnce) { failedOnce = true; toast('Couldn’t save. Changes are kept and it will try again.'); }
+    } else {
       failedOnce = false;
       if (typeof SYNC !== 'undefined' && (SYNC.state === 'saving' || SYNC.state === 'error')) window.ED_saveState?.('saved');
-    } catch (e) {
-      console.error('save failed', e);
-      window.ED_saveState?.('error', String(e));
-      if (!failedOnce) { failedOnce = true; toast('Couldn’t save to the projects folder. Changes are kept and it will try again.'); }
-    } finally { busy = false; }
+    }
   }
-  // A file deleted for good: its text and versions are removed from disk (the Rust side keeps the day's backup
-  // copy first). keepText: only the versions go (the main file, which is emptied instead).
+  // A file deleted for good: its .wrth file is removed (the Rust side keeps the day's backup copy first).
+  // keepText: the main file, which is emptied instead; all its versions go.
   async function forget(id, { keepText } = {}) {
-    const paths = [`versions/${slug(id)}.json`, ...(keepText ? [] : [`files/${slug(id)}.html`])];
-    for (const p of paths) {
-      delete written[p];
-      try { await invoke('store_remove', { rel: p }); } catch (e) { console.error('could not remove', p, e); }
+    const e = LIB[id];
+    if (e && keepText) {
+      const gone = Object.keys(written).filter(k => k.startsWith(`${id}|v|`)).map(k => k.slice(id.length + 3));
+      try { await invoke('wrth_write', { path: absPath(root(), e.path), uuid: e.uuid, title: titleOf(id), html: null, data: null, versions: [], gone }); gone.forEach(v => delete written[`${id}|v|${v}`]); }
+      catch (err) { console.error('could not clear versions of', id, err); }
+    } else if (e) {
+      try { await invoke('wrth_remove', { path: absPath(root(), e.path) }); } catch (err) { console.error('could not remove', id, err); }
+      delete LIB[id]; taken.delete(String(e.path).toLowerCase());
+      Object.keys(written).filter(k => k.startsWith(id + '|')).forEach(k => delete written[k]);
     }
     save();
   }
-  window.PERSIST = { save, slug, forget };
-
-  // what desktop.js read at start counts as already written, so nothing is rewritten for no reason
-  if (window.BOOT && BOOT.written) Object.assign(written, BOOT.written);
+  // files kept outside the projects folder (the second-folder backup copies them too)
+  const elsewhere = () => Object.values(LIB).filter(e => isAbs(e.path)).map(e => e.path);
+  const pathOf = id => LIB[id] && absPath(root(), LIB[id].path);
+  window.PERSIST = { save, forget, elsewhere, pathOf, LIB, written, entry };
 
   setInterval(save, 2000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });

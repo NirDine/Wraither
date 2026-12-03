@@ -6,6 +6,7 @@ mod folders;
 mod perms;
 mod spell;
 mod store;
+mod wrth;
 
 use tauri::Manager;
 
@@ -61,6 +62,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(export::Grants::default())
+        .manage(wrth::Wrth::default())
         .invoke_handler(tauri::generate_handler![
             set_border_color,
             open_url,
@@ -83,7 +85,17 @@ fn main() {
             spell::spell_suggest,
             spell::thes_lookup,
             spell::spell_warm,
-            store::store_reveal
+            store::store_reveal,
+            wrth::wrth_read,
+            wrth::wrth_write,
+            wrth::wrth_remove,
+            wrth::wrth_rename,
+            wrth::wrth_exists,
+            wrth::wrth_reveal,
+            wrth::wrth_pick_open,
+            wrth::picked_read,
+            wrth::wrth_pick_save,
+            wrth::launch_files
         ])
         .setup(|app| {
             // The projects folder: Documents\Writing Editor (Settings › Files & saving will be able to move it)

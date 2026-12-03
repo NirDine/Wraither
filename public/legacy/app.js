@@ -1236,7 +1236,12 @@ if (DESK) { drawSave(); setInterval(drawSave, 30000); }   // "· just now", "· 
 setInterval(() => { if (SYNC.state === 'saved') drawSave(); }, 30000);
 const langBtn = $('#langBtn'), langMenu = $('#langMenu');
 function closeLang() { langMenu.hidden = true; langBtn.setAttribute('aria-expanded', 'false'); }
-langBtn.addEventListener('click', () => { const open = langMenu.hidden; langMenu.hidden = !open; langBtn.setAttribute('aria-expanded', String(open)); });
+// the languages installed (SPELL_LANGS), the same list as Settings and File settings
+function fillLang() {
+  langMenu.querySelectorAll('[data-lang]').forEach(x => x.remove());
+  langMenu.insertAdjacentHTML('beforeend', SPELL_LANGS.map(n => `<button class="mi" role="menuitem" data-lang="${LANG_TAGS[n] || ''}"><span class="l">${esc(n)}</span></button>`).join(''));
+}
+langBtn.addEventListener('click', () => { const open = langMenu.hidden; if (open) fillLang(); langMenu.hidden = !open; langBtn.setAttribute('aria-expanded', String(open)); });
 langMenu.addEventListener('click', e => { const b = e.target.closest('[data-lang]'); if (!b) return; (FILESET[fileKey()] ||= {}).lang = b.textContent.trim(); closeLang(); applySettings(); });   // applySettings sets the page's language and the spelling dictionary
 
 /* ---------- heading trail ---------- */

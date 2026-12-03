@@ -694,31 +694,38 @@ function showCommentsPanel() {
   rememberComments(true);
   layout(); drawSbarMarks();
 }
-// With the comments panel hidden, hovering commented text shows that comment (and its first replies) in a small card
-// under the line, or above it near the bottom of the window. Only a look: clicking still just selects the comment.
+// With the comments panel hidden, resting on commented text or on a linked idea shows a quick look at it in a small
+// card under the line (above it near the bottom of the window): the comment and how many replies it has, or the note's
+// title and the start of its text. Long text fades out. Clicking still does what it always did. Settings › Comments.
 const cpeek = $('#cpeek'); let peekEl = null, peekT = 0;
-function peekThread(c) {
-  const who = x => PEOPLE[x.author] || { name: 'Someone', color: 'var(--muted)' };
-  const row = (x, cls) => `<div class="c ${cls}" style="--rc:${who(x).color}">
-    <div class="head"><span class="dot"></span><span class="name">${who(x).name}</span><span class="time">${esc(x.time)}${x.edited ? ' · edited' : ''}</span></div>
-    <div class="content"><p class="cbody">${mentionHTML(x.body)}</p></div></div>`;
-  const shown = c.replies.slice(0, 2), more = c.replies.length - shown.length;
-  return `<div class="thread${shown.length ? ' has-replies' : ''}" style="--c:${who(c).color}">${row(c, 'root')}${shown.map((r, i) => row(r, 'reply' + (i === shown.length - 1 ? ' last' : ''))).join('')}${more ? `<div class="pmore">${more} more ${more === 1 ? 'reply' : 'replies'}</div>` : ''}</div>`;
+function peekCard(el) {
+  if (el.classList.contains('cm')) {
+    const c = comments.find(x => x.id === el.dataset.id); if (!c || c.resolved) return '';
+    const p = PEOPLE[c.author] || { name: 'Someone', color: 'var(--muted)' }, n = c.replies.length;
+    return `<div class="thread" style="--c:${p.color}"><div class="c root">
+      <div class="head"><span class="dot"></span><span class="name">${p.name}</span><span class="time">${esc(c.time)}${c.edited ? ' · edited' : ''}</span></div>
+      <div class="content"><p class="cbody">${mentionHTML(c.body)}</p></div>
+      ${n ? `<div class="pmore">${icon('message', 12)}${n} ${n === 1 ? 'reply' : 'replies'}</div>` : ''}</div></div>`;
+  }
+  const L = links.find(l => l.id === el.dataset.id), nt = L && noteOf(L.note); if (!nt) return '';
+  return `<div class="thread pnote" style="--c:${noteColor(nt)}"><div class="c root">
+    <div class="head">${icon('sticky', 13)}<span class="name">${esc(nt.title || 'Untitled note')}</span></div>
+    ${nt.body ? `<div class="content"><p class="cbody">${esc(nt.body)}</p></div>` : ''}</div></div>`;
 }
 function hidePeek() { clearTimeout(peekT); peekEl = null; cpeek.hidden = true; }
 function showPeek(el, mx, my) {
-  const c = comments.find(x => x.id === el.dataset.id);
-  if (!c || c.resolved) return;
-  cpeek.innerHTML = peekThread(c); cpeek.hidden = false;
+  const html = peekCard(el); if (!html) return;
+  cpeek.innerHTML = html; cpeek.hidden = false;
+  const body = cpeek.querySelector('.cbody'); body?.classList.toggle('long', body.scrollHeight > body.clientHeight + 1);
   // the line under the pointer, for text that wraps over several lines
   const rs = [...el.getClientRects()], r = rs.find(q => my >= q.top - 2 && my <= q.bottom + 2) || rs[0] || el.getBoundingClientRect();
   const ar = app.getBoundingClientRect(), w = cpeek.offsetWidth, h = cpeek.offsetHeight;
   cpeek.style.left = Math.max(8, Math.min(mx - ar.left - 24, ar.width - w - 8)) + 'px';
   cpeek.style.top = (r.bottom + 6 + h > ar.bottom - 8 ? Math.max(8, r.top - ar.top - 6 - h) : r.bottom - ar.top + 6) + 'px';
 }
-const peeking = () => app.classList.contains('no-comments') && !app.classList.contains('focus') && !app.classList.contains('at-gallery');
+const peeking = () => SET.peek !== false && app.classList.contains('no-comments') && !app.classList.contains('focus') && !app.classList.contains('at-gallery');
 page.addEventListener('mouseover', e => {
-  const el = e.target.closest('span.cm');
+  const el = e.target.closest('span.cm,span.il');
   if (el === peekEl) return;
   hidePeek();
   if (!el || !peeking() || el.classList.contains('resolved') || el.classList.contains('pending')) return;
@@ -3256,7 +3263,7 @@ var SET = {   // var, not const: some renderers run at load before this line, an
   lang: 'English (US)', spell: true, complete: true, completeKey: 'Enter', completeMin: '8 letters', quotes: true, dashes: true,
   goal: 1500, daily: STATS.daily, idle: '2 min', streak: 100, sessionWords: true,
   noteColor: 'Take turns', noteSort: 'Newest first',
-  name: 'You', marks: 'Corner marks', resolved: 'Collapse',
+  name: 'You', marks: 'Corner marks', resolved: 'Collapse', peek: true,
   presence: true, joinFrom: 'Anyone with the code', maskCode: true,
   style: 'Chicago author-date',
   folder: '~/Documents/Writing', versions: '90 days', backup: false, backupDir: '',
@@ -3348,7 +3355,8 @@ const SETTINGS = [
     ['name', 'Your name', 'Shown on your comments and notes.', ['text']],
     ['marks', 'Mark commented text with', '', ['seg', ['Corner marks', 'Dotted underline']]],
     ['resolved', 'Resolved comments', '', ['seg', ['Collapse', 'Hide']]],
-    ['sendKey', 'Post comments and replies with', '', ['seg', ['Ctrl Enter', 'Enter']]]]],
+    ['sendKey', 'Post comments and replies with', '', ['seg', ['Ctrl Enter', 'Enter']]],
+    ['peek', 'Quick look on hover', 'While the comments panel is hidden, resting on commented text or a linked idea shows it in a small card.', ['toggle']]]],
   ['share', 'Sharing', 'userplus', 'Files are shared through Steam. People join with your room code or an invite.', [
     ['invitePerm', 'People you invite can', 'Where each invite starts. Change it for anyone from the file’s share panel.', ['seg', ['Edit', 'Comment']]],
     ['presence', 'Show who’s in each file on its tab', 'Small faces after the tab’s name.', ['toggle']],

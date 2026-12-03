@@ -1656,9 +1656,13 @@ select.sinp option{background:var(--raised)}
 .gdc b{font-size:14px;font-weight:500;color:var(--bright)}
 .gdc span{font-size:12px;color:var(--muted)}
 
-/* comments panel hidden: hovering commented text shows its thread in a small card, drawn like the panel's own */
-.cpeek{position:absolute;z-index:29;width:300px;padding:6px 0;background:var(--raised);border:1px solid var(--border);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.45);pointer-events:none}
+/* comments panel hidden: a quick look at a comment or linked idea on hover, drawn like the panel's own threads.
+   Long text stops after about five lines and fades out (.long is set when it doesn't fit). */
+.cpeek{position:absolute;z-index:29;width:300px;padding:2px 0;background:var(--raised);border:1px solid var(--border);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.45);pointer-events:none}
 .cpeek .thread{background:none;border-radius:0}
 .cpeek .c.root{padding-right:16px}
-.cpeek .cbody{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}
-.cpeek .pmore{padding:0 16px 4px 44px;font-size:11px;color:var(--muted)}
+.cpeek .cbody{max-height:calc(13px * 1.55 * 5);overflow:hidden}
+.cpeek .cbody.long{-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
+.cpeek .pmore{display:flex;align-items:center;gap:6px;padding:8px 0 0 15px;font-size:11px;color:var(--muted)}
+.cpeek .pnote{border-left-style:solid}
+.cpeek .pnote .head svg{color:var(--c);flex:none}

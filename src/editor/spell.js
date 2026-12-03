@@ -135,18 +135,23 @@ const WC = {
   on: true, min: 8, key: 'Enter',
   words: new Map(),          // lower-case word → { w, n }: from this file
   others: new Map(),         // from the other files (set by app.js)
+  seen: new Map(), seenOthers: new Set(),   // every word written, any length (with counts here): finished words aren't completed
   typed: false, scanT: null
 };
+// letters typed before anything is offered: short words ("the", "que", "and") are quicker to finish than to accept
+const MIN_TYPED = 4;
 // for completion a word may be a compound: "monster-driven", "half-remembered", "l'été"
 const CWORD = /[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*/gu;
-function collect(text, into) {
+function collect(text, into, seen) {
   for (const m of text.matchAll(CWORD)) {
-    const w = m[0]; if (w.length < WC.min) continue;
-    const k = w.toLowerCase(), e = into.get(k);
+    const w = m[0], k = w.toLowerCase();
+    if (seen instanceof Map) seen.set(k, (seen.get(k) || 0) + 1); else seen?.add(k);
+    if (w.length < WC.min) continue;
+    const e = into.get(k);
     if (e) e.n++; else into.set(k, { w, n: 1 });
   }
 }
-function rescan(doc) { WC.words = new Map(); collect(doc.textBetween(0, doc.content.size, '\n', ' '), WC.words); }
+function rescan(doc) { WC.words = new Map(); WC.seen = new Map(); collect(doc.textBetween(0, doc.content.size, '\n', ' '), WC.words, WC.seen); }
 
 // what to offer after the word ending at the caret: the most used known word that starts with it
 function offer(state) {
@@ -156,8 +161,12 @@ function offer(state) {
   const before = $p.parent.textBetween(0, $p.parentOffset, '\n', ' '), after = $p.parent.textBetween($p.parentOffset, $p.parent.content.size, '\n', ' ');
   if (/^[\p{L}\p{M}'’]/u.test(after)) return null;                // only at the end of a word
   // the word being typed, compounds included ("monster-d", or "monster-" right after the hyphen)
-  const m = before.match(/[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*-?$/u); if (!m || m[0].length < 3) return null;
+  const m = before.match(/[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*-?$/u); if (!m || m[0].length < MIN_TYPED) return null;
   const pre = m[0], lp = pre.toLowerCase();
+  // what's typed is already a word you use ("there", "cuando"): it's probably finished, so nothing is offered
+  // until another letter makes it the start of something longer. In this file it counts once it's there twice: the
+  // word being typed is in the text too, and a pause mid-word mustn't make it look finished.
+  if ((WC.seen.get(lp) || 0) >= 2 || WC.seenOthers.has(lp)) return null;
   let best = null;
   for (const map of [WC.words, WC.others]) for (const [k, e] of map) {
     if (k.length <= lp.length || !k.startsWith(lp) || k.length < WC.min) continue;
@@ -222,5 +231,5 @@ export const complete = {
   setKey(k) { WC.key = k === 'Tab' ? 'Tab' : 'Enter'; },   // the key that accepts a completion (Settings)
   setMin(n) { n = Math.max(4, +n || 8); if (n === WC.min) return; WC.min = n; if (SP.view) rescan(SP.view.state.doc); },
   // the text of the other files, so their words can be offered too
-  setOthers(texts) { WC.others = new Map(); for (const t of texts) collect(t, WC.others); }
+  setOthers(texts) { WC.others = new Map(); WC.seenOthers = new Set(); for (const t of texts) collect(t, WC.others, WC.seenOthers); }
 };

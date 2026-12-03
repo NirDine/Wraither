@@ -2462,7 +2462,7 @@ function goneForGood(keys) {
     if (id === 'main') {
       GAL.gone.add(k);
       const blank = docHTML(k, true);
-      if (!TABS.active) page.innerHTML = blank; else if (TABS.cache.main) TABS.cache.main.html = blank;
+      if (!TABS.active) { page.innerHTML = blank; TABS.onPage = 'main'; } else if (TABS.cache.main) TABS.cache.main.html = blank;
       VERS.main = []; window.PERSIST?.forget('main', { keepText: true });
     } else {
       const i = TABS.list.findIndex(t => t.id === id); if (i > -1) TABS.list.splice(i, 1);
@@ -2519,8 +2519,11 @@ const mainWords = () => awayMain() ? awayMain().words : countWords();
 function docHTML(title) {
   return `<div class="meta" contenteditable="false">Draft</div><h1>${esc(title)}</h1><p class="tnew"></p>`;
 }
+// Which file the page (and the title above it) holds right now. Saving and stashing trust the page only for this
+// file, so a tab switch that went wrong halfway can never write one file's text or title into another.
+TABS.onPage = 'main';
 function stashTab() {   // remember the active tab's text before the page changes
-  const t = tabOf(TABS.active); if (!t) return;
+  const t = tabOf(TABS.active); if (!t || TABS.onPage !== t.id) return;
   Object.assign(t, { html: page.innerHTML, title: docTitle(), base: baseline, scroll: doc.scrollTop, words: countWords() });
   saveVersion(t.id, null, t.html);   // leaving a file takes an automatic version, if its text changed
 }
@@ -2530,18 +2533,20 @@ function switchTab(id) {
   if (id !== TABS.active) {
     if (typeof histFlush === 'function') histFlush();   // last keystrokes belong to the file being left
     stashTab(); TABS.active = id;
-    swapFileData(id);   // this file's comments, notes, links and sources
-    closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; selected = null; composer = null; editing = null;
-    page.innerHTML = t.html ?? docHTML(t.title, t.blank);
-    if (!(id in VLAST)) VLAST[id] = sig(page.innerHTML);
-    noteOpening(id, page.innerHTML);
-    applySettings();   // this file's own goal, language and citation style
+    // The text, its title and the tab change together. Everything else redraws around them, each part on its own,
+    // so one that fails (and says so in the console) can't leave the page on one file and the title on another.
+    const step = (what, f) => { try { f(); } catch (e) { console.error(`Opening “${t.title}”: ${what} failed`, e); } };
+    step('its comments, notes and sources', () => swapFileData(id));
+    step('closing panels', () => { closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; selected = null; composer = null; editing = null; });
+    page.innerHTML = t.html ?? docHTML(t.title, t.blank); TABS.onPage = id;
     $('#docTitle').textContent = t.title;
     baseline = t.base ?? countWords();
-    render(); updateWords(); updateDocNav();
+    step('version bookkeeping', () => { if (!(id in VLAST)) VLAST[id] = sig(page.innerHTML); noteOpening(id, page.innerHTML); });
+    step('its settings', applySettings);   // this file's own goal, language and citation style
+    step('redrawing', () => { render(); updateWords(); updateDocNav(); });
     doc.scrollTop = t.scroll || 0;
-    if (typeof histReset === 'function') histReset();   // the history now follows this file
-    feedCompletion();
+    step('undo history', () => { if (typeof histReset === 'function') histReset(); });   // the history now follows this file
+    step('word completion', feedCompletion);
   }
   renderTabs();
 }

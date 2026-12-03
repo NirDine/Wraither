@@ -75,6 +75,8 @@
     boot.data[id] = data;
     boot.written[`${id}|html`] = f.html; boot.written[`${id}|data`] = f.data;
     if (f.uuid) boot.lib[id].uuid = f.uuid;
+    // the file's own title wins over the workspace's note of it: it travels with the file
+    if (f.title) { const m = (boot.ws.fileMeta ||= {}); m[id] = { ...(m[id] || {}), title: f.title }; }
     if (f.note) boot.notes.push(f.note);
   }
   async function readLibrary(inv, boot) {

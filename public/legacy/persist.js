@@ -35,9 +35,9 @@
     }
     return out;
   }
-  // Is this file the one on the page right now? After the last tab closes the page still shows the file that was
-  // open last (which may not be "main"), so only trust the page for the active tab, or for main if it never left.
-  const onPage = id => TABS.active ? TABS.active === id : id === 'main' && !awayMain();
+  // Is this file the one on the page right now? switchTab records it (TABS.onPage) when it puts a file's text on the
+  // page; after the last tab closes the page still holds that file. Any other file's text comes from its tab.
+  const onPage = id => TABS.onPage === id;
   const titleOf = id => { const t = tabOf(id) || TABS.cache[id]; return onPage(id) ? docTitle() : (t && t.title) || id; };
   function fileMeta(texts) {
     const m = {};

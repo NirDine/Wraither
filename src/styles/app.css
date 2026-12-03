@@ -90,6 +90,7 @@ body.v2 .rail .logo:hover{filter:brightness(1.12)}
 
 /* current-document section: same buttons as the app menu, set apart by a hairline */
 .rail hr.navsep{margin:14px 0}
+@media (max-height:799px){.rail{padding:16px 0}.rail .rbrand{margin-bottom:14px}.rail hr{margin:8px 0}.rail hr.navsep{margin:10px 0}.nav,.docnav{gap:4px}.rail .nav .nb,.rail .docnav .nb,.rail>.nb{height:42px}}   /* windows shorter than the default: a tighter sidebar, so every icon still fits at the minimum height (700px) */
 .docnav{display:flex;flex-direction:column;align-items:center;gap:6px}
 .docnav .nb{height:46px}
 .docnav .nb[aria-expanded="true"]{background:var(--raised);color:var(--bright)}
@@ -294,7 +295,8 @@ button.dd:hover,button.dd[aria-expanded="true"]{background:var(--hover)}
 .selmenu .tb{width:30px;height:30px}
 
 /* footer */
-.foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 20px 0 24px;border-top:1px solid var(--line);font-size:12px;min-width:0}
+.foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 20px 0 24px;border-top:1px solid var(--line);font-size:12px;min-width:0;container-type:inline-size}
+@container (max-width:700px){.save .ago{display:none}}   /* a narrow editor: "· a minute ago" makes room for the counts */
 .save{display:flex;align-items:center;gap:8px;color:var(--body);font-weight:500;white-space:nowrap}
 .save .ago{color:var(--muted);font-weight:400}
 .save svg{color:var(--green)}
@@ -364,7 +366,7 @@ p.rvp{box-shadow:-14px 0 0 -12px var(--green)}
 .syncpop .sbtns{display:flex;gap:6px;margin-top:2px}
 .syncpop .sbtns button{flex:1;height:28px;border-radius:7px;border:1px solid var(--border);font-size:12px;font-weight:500;color:var(--body)}
 .syncpop .sbtns button:hover{background:var(--hover);color:var(--text)}
-.stats{display:flex;align-items:center;gap:14px;white-space:nowrap}
+.stats{display:flex;align-items:center;gap:14px;white-space:nowrap;flex:none}
 .wc{color:var(--body);font-weight:500;font-variant-numeric:tabular-nums}
 .wc .plus{color:var(--brand-text);margin-left:6px}   /* this session, like the goal bar's lighter part */
 .vsep{width:1px;height:14px;background:var(--line)}
@@ -919,7 +921,7 @@ padding:14px;display:grid;gap:12px;background:var(--raised);border:1px solid var
 .winctl{transition:opacity .25s}
 .app.focus .winctl{opacity:0}
 .app.focus .winctl:hover,.app.focus .winctl:focus-within,.app.focus:has(.ehead:hover) .winctl,.app.focus:has(.ehead:focus-within) .winctl{opacity:1}
-@media (max-width:1100px){.ehead{padding-right:calc(14px + var(--wc))}}
+@media (max-width:1099px){.ehead{padding-right:calc(14px + var(--wc))}}
 .setv.float .bhead{padding-right:14px}
 /* maximized: the window fills the screen, so no outer margin or rounded corners */
 .shell.max{padding:0;gap:0}
@@ -1553,7 +1555,8 @@ select.sinp option{background:var(--raised)}
 .tundo:hover{background:color-mix(in srgb,var(--editor) 12%,transparent)}
 
 /* narrower screens: comments move below the editor */
-@media (max-width:1100px){
+/* small screens (the browser prototype): comments under the text. The desktop window is never narrower than 1100px */
+@media (max-width:1099px){
   .shell{height:auto;min-height:100%}
   .app{grid-template-columns:64px minmax(0,1fr);flex:none}
   .rail{padding:16px 0}

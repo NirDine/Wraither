@@ -100,7 +100,7 @@ const $ = s => document.querySelector(s);
 const doc = $('#doc'), page = $('#page'), editor = $('#editor'), list = $('#list');
 // (the saved text of the first file is already in the page: desktop.js mounts the editor with it)
 const esc = s => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
-const narrow = window.matchMedia('(max-width:1100px)');
+const narrow = window.matchMedia('(max-width:1099px)');   // the small-screen layout (app.css); the desktop window never gets there
 
 /* ---------- people and comments (sample data) ---------- */
 const PEOPLE = {

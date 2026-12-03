@@ -113,6 +113,20 @@ const PERSON_COLS = ['#F0A27E', '#7DD3A8', '#E6D27C', '#7EB2F0', '#F08FB8', '#9F
 const ME = (BW && BW.settings && BW.settings.me) || 'u:' + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
 const isMe = k => k === ME || k === 'you';
 const YOU = { name: 'You', ini: 'Y', color: 'var(--you)' };
+// Someone without a name (they never set one, or an old comment from a file that came from someone else) gets a
+// creature's name, picked from their ID, so the same person is the same creature in every file and two people in one
+// file are never the same creature. Names you give people (Rename…) are kept in your settings (SET.names) and win.
+const CREATURES = ['Ghost', 'Ghoul', 'Zombie', 'Wraith', 'Banshee', 'Vampire', 'Werewolf', 'Specter', 'Phantom', 'Poltergeist', 'Revenant',
+  'Lich', 'Mummy', 'Wendigo', 'Gargoyle', 'Golem', 'Skeleton', 'Shade', 'Wight', 'Siren', 'Harpy', 'Imp', 'Goblin', 'Troll', 'Basilisk',
+  'Chimera', 'Kraken', 'Changeling', 'Doppelgänger', 'Boogeyman', 'Djinn', 'Yeti', 'Selkie', 'Kelpie', 'Gorgon', 'Cyclops', 'Minotaur',
+  'Hydra', 'Manticore', 'Nosferatu', 'Strigoi', 'Dullahan', 'Kappa', 'Oni', 'Jiangshi', 'Chupacabra', 'Mothman', 'Skinwalker', 'Leshy', 'Bogle'];
+const NAMED = (BW && BW.settings && BW.settings.names) || {};
+const unnamed = n => !n || !String(n).trim() || n === 'Someone';
+function creatureFor(k, taken) {
+  let h = 0; for (const ch of String(k)) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  for (let i = 0; i < CREATURES.length; i++) { const c = CREATURES[(h + i) % CREATURES.length]; if (!taken.has(c)) return c; }
+  return CREATURES[h % CREATURES.length] + ' ' + (2 + (h % 97));
+}
 const PEOPLE = new Proxy(window.__TAURI__ ? { you: YOU, [ME]: YOU } : {
   you: YOU, [ME]: YOU,
   ana: { name: 'Ana', ini: 'A', color: 'var(--ana)' },
@@ -120,8 +134,8 @@ const PEOPLE = new Proxy(window.__TAURI__ ? { you: YOU, [ME]: YOU } : {
 }, {
   get(t, k) {
     if (typeof k !== 'string' || k in t) return t[k];
-    if (!k.startsWith('imp:')) return { name: 'Someone', ini: '?', color: 'var(--muted)' };
-    const name = k.slice(4).replace(/(^|\s)\S/g, c => c.toUpperCase()) || 'Someone';
+    const imp = k.startsWith('imp:') ? k.slice(4).replace(/(^|\s)\S/g, c => c.toUpperCase()) : '';
+    const name = NAMED[k] || imp || creatureFor(k, new Set(Object.values(t).map(p => p.name)));
     return (t[k] = { name, ini: name[0].toUpperCase(), color: PERSON_COLS[Object.keys(t).length % PERSON_COLS.length] });
   }
 });
@@ -129,17 +143,18 @@ const PEOPLE = new Proxy(window.__TAURI__ ? { you: YOU, [ME]: YOU } : {
 const newPerson = (key, name, color) => (PEOPLE[key] = { name, ini: (name.trim()[0] || '?').toUpperCase(), color: color || PERSON_COLS[Object.keys(PEOPLE).length % PERSON_COLS.length] });
 // a file's comment authors, as it saved them. FILEPEOPLE: each file's list of authors (by file id), so someone added
 // by hand stays a choice in "Belongs to" before they have a comment. The names of people who wrote in a file are the
-// ones that file brought; someone who never set their name shows as "Someone".
+// ones that file brought (or the name you gave them); someone who never set their name gets a creature's.
 const FILEPEOPLE = {};
 const addPeople = (ps, id) => {
   for (const [k, v] of Object.entries(ps || {})) {
     if (!v || isMe(k)) continue;
-    if (!(k in PEOPLE) || PEOPLE[k].name === 'Someone') newPerson(k, (v.name || '').trim() || 'Someone', v.color);
+    if (NAMED[k]) { if (PEOPLE[k].name !== NAMED[k]) newPerson(k, NAMED[k], v.color); }
+    else if (!(k in PEOPLE) || unnamed(PEOPLE[k].name)) { if (unnamed(v.name)) { delete PEOPLE[k]; PEOPLE[k]; } else newPerson(k, v.name.trim(), v.color); }
     if (id !== undefined && k !== 'u:unknown') (FILEPEOPLE[id] ||= []).includes(k) || FILEPEOPLE[id].push(k);
   }
 };
 // comments written before authors had IDs said 'you'. In your own files that's you (ME). In a file that reaches this
-// computer from someone else it's whoever wrote it there, so it becomes an unknown author ("Someone"), never you.
+// computer from someone else it's whoever wrote it there, so it becomes an unknown author (a creature), never you.
 const ownAuthors = (list, to = ME) => { for (const c of list || []) { if (c.author === 'you') c.author = to; for (const r of c.replies || []) if (r.author === 'you') r.author = to; } return list; };
 if (typeof BOOT !== 'undefined' && BOOT && BOOT.data) Object.entries(BOOT.data).forEach(([id, d]) => { addPeople(d && d.people, id); ownAuthors(d && d.comments); });
 let comments = bootOr('comments', [
@@ -275,7 +290,8 @@ function menuBlock(c) {
   // "Belongs to": who wrote it. You, the people with comments in this file and anyone added to it; owner only
   const who = canDo('owner') ? `<div class="msep"></div><div class="mlabel">Belongs to</div>
     ${fileAuthors().map(k => { const p = PEOPLE[k]; return `<button class="mi" role="menuitem" data-act="assign" data-who="${escA(k)}"><span class="mdot" style="background:${p.color}"></span><span class="l">${esc(p.name)}</span>${(isMe(c.author) ? isMe(k) : c.author === k) ? icon('check', 14) : ''}</button>`; }).join('')}
-    <button class="mi" role="menuitem" data-act="addperson">${icon('userplus', 14)}<span class="l">Add a person…</span></button>` : '';
+    <button class="mi" role="menuitem" data-act="addperson">${icon('userplus', 14)}<span class="l">Add a person…</span></button>
+    ${isMe(c.author) ? '' : `<button class="mi" role="menuitem" data-act="nameperson">${icon('pencil', 14)}<span class="l">Rename ${esc(PEOPLE[c.author].name)}…</span></button>`}` : '';
   return `<div class="menu" role="menu">${items}${who}</div>`;
 }
 // the people a comment in this file can belong to: you first, then whoever wrote or was added here, in order
@@ -294,6 +310,25 @@ function openAddPerson(cid, ri = -1) {
     <label class="fld">Name<input id="apName" autocomplete="off" spellcheck="false"></label>
     <div class="dact"><button class="cancel" data-close>Cancel</button><button class="post" data-addp="${escA(cid)}" data-ri="${ri}">Add</button></div></div></div>`;
   $('#apName').focus();
+}
+// Rename…: who a comment author really is. The name is yours (kept in SET.names), shown in every file they're in,
+// and saved into those files with their comments.
+function openNamePerson(k) {
+  if (isMe(k)) return;
+  const p = PEOPLE[k];
+  modal.innerHTML = `<div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-label="Rename ${escA(p.name)}">
+    <h3>Who is ${esc(p.name)}?</h3>
+    <p class="dsub">The name shows on their comments and replies in every file they're in.</p>
+    <label class="fld">Name<input id="npName" autocomplete="off" spellcheck="false" value="${escA(p.name)}"></label>
+    <div class="dact"><button class="cancel" data-close>Cancel</button><button class="post" data-namep="${escA(k)}">Save</button></div></div></div>`;
+  const n = $('#npName'); n.focus(); n.select();
+}
+function namePerson(k) {
+  const name = $('#npName').value.trim().replace(/\s+/g, ' ').slice(0, 60); if (!name) { $('#npName').focus(); return; }
+  closeModal();
+  if (name === PEOPLE[k].name) return;
+  NAMED[k] = name; SET.names = NAMED; newPerson(k, name, PEOPLE[k].color);
+  render(); onEdit?.();
 }
 function addPerson(cid, ri = -1) {
   const name = $('#apName').value.trim().replace(/\s+/g, ' ').slice(0, 60); if (!name) { $('#apName').focus(); return; }
@@ -473,7 +508,7 @@ function cmtMenu(t) {
   if (c.resolved) return `<div class="ctxh">${esc(who)} · resolved</div>${mayRemove(c) ? mi('creopen', 'reopen', 'Reopen') : ''}${copy}${mayRemove(c) ? SEP + mi('cdel', 'trash', 'Delete comment', '', 'danger') : ''}`;
   // Belongs to: who wrote it (owner only), as in the comment's ⋯ menu
   const own = canDo('owner') ? SEP + '<div class="mlabel">Belongs to</div>' + fileAuthors().map(k => { const p = PEOPLE[k], on = isMe(x.author) ? isMe(k) : x.author === k;
-    return `<button class="mi" role="menuitem" data-c="who:${escA(k)}"><span class="mdot" style="background:${p.color}"></span><span class="l">${esc(p.name)}</span>${on ? icon('check', 14) : ''}</button>`; }).join('') + mi('cwhoadd', 'userplus', 'Add a person…') : '';
+    return `<button class="mi" role="menuitem" data-c="who:${escA(k)}"><span class="mdot" style="background:${p.color}"></span><span class="l">${esc(p.name)}</span>${on ? icon('check', 14) : ''}</button>`; }).join('') + mi('cwhoadd', 'userplus', 'Add a person…') + (isMe(x.author) ? '' : mi('cwhoname', 'pencil', `Rename ${esc(PEOPLE[x.author].name)}…`)) : '';
   if (t.ri >= 0) return `<div class="ctxh">Reply from ${esc(who)}</div>${mayEdit(x) ? mi('cedit', 'pencil', 'Edit reply') : ''}${copy}${own}${mayRemove(x) ? SEP + mi('rdel', 'trash', 'Delete reply', '', 'danger') : ''}`;
   return `<div class="ctxh">Comment from ${esc(who)}</div>${canDo('comment') ? mi('crep', 'message', 'Reply') : ''}${mayEdit(c) ? mi('cedit', 'pencil', 'Edit comment') : ''}${copy}${mi('cgo', 'arrowur', 'Go to the passage')}${own}${mayRemove(c) ? SEP + mi('cres', 'check', 'Resolve', 'Ctrl Alt R') + SEP + mi('cdel', 'trash', 'Delete comment', '', 'danger') : ''}`;
 }
@@ -482,6 +517,7 @@ function cmtAction(k, t) {
   const x = t.ri < 0 ? c : c.replies[t.ri];
   if (k.startsWith('who:')) { x.author = k.slice(4); render(); }
   else if (k === 'cwhoadd') openAddPerson(c.id, t.ri);
+  else if (k === 'cwhoname') openNamePerson(x.author);
   else if (k === 'crep') startReply(c.id);
   else if (k === 'cedit') startEdit(c.id, t.ri);
   else if (k === 'ccopy') { navigator.clipboard?.writeText(x.body).then(() => toast('Copied'), () => toast('Couldn’t copy')); }
@@ -579,6 +615,7 @@ list.addEventListener('click', e => {
   else if (act === 'more') { openMenu = openMenu === id ? null : id; selected = id; }
   else if (act === 'assign') { c.author = e.target.closest('[data-who]').dataset.who; openMenu = null; }
   else if (act === 'addperson') { openMenu = null; render(); openAddPerson(id); return; }
+  else if (act === 'nameperson') { openMenu = null; render(); openNamePerson(c.author); return; }
   else if (act === 'resolve') { c.resolved = true; openMenu = null; if (selected === id) selected = null; }
   else if (act === 'reopen') { c.resolved = false; selected = id; }
   else if (!c.resolved) { selected = id; }
@@ -812,7 +849,7 @@ const cpeek = $('#cpeek'); let peekEl = null, peekT = 0;
 function peekCard(el) {
   if (el.classList.contains('cm')) {
     const c = comments.find(x => x.id === el.dataset.id); if (!c || c.resolved) return '';
-    const p = PEOPLE[c.author] || { name: 'Someone', color: 'var(--muted)' }, n = c.replies.length;
+    const p = PEOPLE[c.author], n = c.replies.length;
     return `<div class="thread" style="--c:${p.color}"><div class="c root">
       <div class="head"><span class="dot"></span><span class="name">${p.name}</span><span class="time">${esc(c.time)}${c.edited ? ' · edited' : ''}</span></div>
       <div class="content"><p class="cbody">${mentionHTML(c.body)}</p></div>
@@ -2878,7 +2915,7 @@ dash.addEventListener('click', e => {
   if (a.dataset.d === 'new') fileAction('new');
   else if (a.dataset.d === 'notes') { openedFromEssay = false; showBoard(); }
 });
-modal.addEventListener('click', e => { const b = e.target.closest('[data-addp]'); if (b) addPerson(b.dataset.addp, +b.dataset.ri); });
+modal.addEventListener('click', e => { const b = e.target.closest('[data-addp]'); if (b) addPerson(b.dataset.addp, +b.dataset.ri); const n = e.target.closest('[data-namep]'); if (n) namePerson(n.dataset.namep); });
 function openNewProject() {
   modal.innerHTML = `<div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-label="New project">
     <h3>New project</h3>
@@ -3602,6 +3639,7 @@ var SET = {   // var, not const: some renderers run at load before this line, an
 // Saved settings. Zoom and the sidebar's width are per screen (kept in this computer's local storage), never in the folder.
 if (BW && BW.settings) { const s = { ...BW.settings }; delete s.zoomPct; delete s.rail; Object.assign(SET, s); }
 SET.me = ME;   // this computer's comment-author ID (see PEOPLE)
+SET.names = NAMED;   // the names you gave comment authors (Rename…)
 // Spanish and Portuguese gained a second variety (Argentina, Brasil): the names saved before mean Spain and Portugal
 const LANG_RENAMED = { 'Español': 'Español (España)', 'Português': 'Português (Portugal)' };
 if (LANG_RENAMED[SET.lang]) SET.lang = LANG_RENAMED[SET.lang];
@@ -4039,7 +4077,7 @@ modal.addEventListener('click', e => {
   }
   const row = e.target.closest('.pr'); if (row && pal) runPal(palFlat()[+row.dataset.i]);
 });
-modal.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'saName' || e.target.id === 'srcId' || e.target.id === 'apName')) modal.querySelector('[data-ok],[data-create],[data-addsrc],[data-addp]')?.click(); });
+modal.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'saName' || e.target.id === 'srcId' || e.target.id === 'apName' || e.target.id === 'npName')) modal.querySelector('[data-ok],[data-create],[data-addsrc],[data-addp],[data-namep]')?.click(); });
 
 const COMMANDS = [
   { k: 'new', l: 'New file', ic: 'plus', h: 'Ctrl N' }, { k: 'open', l: 'Open…', ic: 'folderopen', h: 'Ctrl O' }, { k: 'join', l: 'Join with code…', ic: 'join', h: '' },

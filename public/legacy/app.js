@@ -3819,9 +3819,11 @@ page.addEventListener('beforeinput', e => {
   if (!histGroup && histCur) histCur.caret = caretOff();   // undo puts the caret back where this step began
 });
 document.addEventListener('keydown', e => {
-  if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
   const k = e.key.toLowerCase(); if (k !== 'z' && k !== 'y') return;
   const a = document.activeElement;
+  // the editor marks Ctrl Z / Ctrl Y as handled (only to stop the browser's own undo): in the page, they're ours
+  if (e.defaultPrevented && a !== page) return;
   if (a && a !== page && (a.matches('input,textarea,[contenteditable="true"]') || a.closest('#modal .dialog'))) return;   // fields keep their own undo
   if (app.classList.contains('at-gallery') || !gallery.hidden) return;
   e.preventDefault();

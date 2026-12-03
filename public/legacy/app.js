@@ -4766,7 +4766,26 @@ const loadJSZip = () => jszipP ||= new Promise((ok, no) => {
   const s = document.createElement('script'); s.src = '/vendor/jszip.min.js';
   s.onload = () => window.JSZip ? ok(window.JSZip) : no(); s.onerror = () => { jszipP = null; no(); }; document.head.append(s);
 });
-function odtToHTML(xml) {
+// A footnote's text as the editor keeps it: plain text, its paragraphs joined by spaces
+const noteText = parts => parts.map(t => t.replace(/[\s ]+/g, ' ').trim()).filter(Boolean).join(' ');
+// Word footnotes and endnotes: the converter (mammoth) writes each as a "[1]" link to a numbered list at the end.
+// Each link becomes a footnote marker with its note's text, and the list goes.
+function docxFootnotes(html, fns) {
+  const d = new DOMParser().parseFromString(html, 'text/html'), notes = {};
+  d.querySelectorAll('li[id^="footnote-"], li[id^="endnote-"]').forEach(li => {
+    li.querySelectorAll('a[href^="#footnote-ref-"], a[href^="#endnote-ref-"]').forEach(a => a.remove());   // the ↑ back-links
+    const parts = [...li.querySelectorAll('p')].map(p => p.textContent);
+    notes[li.id] = noteText(parts.length ? parts : [li.textContent]);
+    const list = li.parentElement; li.remove(); if (list && !list.children.length) list.remove();
+  });
+  d.querySelectorAll('a[href^="#footnote-"], a[href^="#endnote-"]').forEach(a => {
+    const t = notes[a.getAttribute('href').slice(1)]; if (t == null) return;
+    const sup = a.parentElement?.tagName === 'SUP' && a.parentElement.childNodes.length === 1 ? a.parentElement : a;
+    sup.replaceWith(t ? `⁣F${fns.push(t) - 1}⁣` : '');
+  });
+  return d.body.innerHTML;
+}
+function odtToHTML(xml, fns = []) {
   const d = new DOMParser().parseFromString(xml, 'application/xml');
   const NS = { text: 'urn:oasis:names:tc:opendocument:xmlns:text:1.0', style: 'urn:oasis:names:tc:opendocument:xmlns:style:1.0', fo: 'urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0', office: 'urn:oasis:names:tc:opendocument:xmlns:office:1.0', xlink: 'http://www.w3.org/1999/xlink' };
   // automatic styles: which spans are bold or italic, and which paragraphs are really quotes or titles
@@ -4813,7 +4832,14 @@ function odtToHTML(xml) {
     if (ln === 'tab') return ' ';
     if (ln === 'line-break') return '<br>';
     if (ln === 'frame') return n.getElementsByTagNameNS('urn:oasis:names:tc:opendocument:xmlns:drawing:1.0', 'image').length ? '<img>' : '';
-    if (ln === 'note' || ln === 'bookmark' || ln === 'bookmark-start' || ln === 'bookmark-end' || ln === 'soft-page-break') return '';
+    // footnotes and endnotes (the editor has one kind) become footnote markers that fnMarks() turns into footnotes
+    if (ln === 'note') {
+      const body = [...n.children].find(c => c.localName === 'note-body');
+      const plain = el => [...el.childNodes].map(c => c.nodeType === 3 ? c.nodeValue : c.nodeType !== 1 ? '' : ['s', 'tab', 'line-break'].includes(c.localName) ? ' ' : c.localName === 'annotation' ? '' : plain(c)).join('');
+      const t = body ? noteText([...body.children].map(plain)) : '';
+      return t ? `⁣F${fns.push(t) - 1}⁣` : '';
+    }
+    if (ln === 'bookmark' || ln === 'bookmark-start' || ln === 'bookmark-end' || ln === 'soft-page-break') return '';
     return inl(n);
   }).join('');
   const block = el => {
@@ -4918,8 +4944,9 @@ async function importFile(f) {
       const lib = await loadMammoth(); let buf = await f.arrayBuffer();
       try { ({ buf, notes } = await docxPrep(buf)); } catch { notes = []; }   // comments are a bonus; the text still imports without them
       raw = (await lib.convertToHtml({ arrayBuffer: buf }, { styleMap: ["p[style-name='Title'] => h1:fresh", "p.Title => h1:fresh","p[style-name='Quote'] => blockquote:fresh", "p[style-name='Intense Quote'] => blockquote:fresh"] })).value; isHTML = true;
+      raw = docxFootnotes(raw, fns);
     }
-    else if (ext === 'odt') { const Z = await loadJSZip(), zip = await Z.loadAsync(await f.arrayBuffer()), c = zip.file('content.xml'); if (!c) throw 0; ({ html: raw, notes } = odtToHTML(await c.async('string'))); isHTML = true; }
+    else if (ext === 'odt') { const Z = await loadJSZip(), zip = await Z.loadAsync(await f.arrayBuffer()), c = zip.file('content.xml'); if (!c) throw 0; ({ html: raw, notes } = odtToHTML(await c.async('string'), fns)); isHTML = true; }
     else if (ext === 'html' || ext === 'htm') { raw = await f.text(); isHTML = true; }
     else { const t = await f.text(); raw = ext === 'txt' || ext === 'text' ? txtToHTML(t) : mdToHTML(t, fns); }
   } catch { toast(`Couldn’t read “${f.name}”`); return null; }
@@ -4947,17 +4974,17 @@ async function importFile(f) {
   TABS.cache[name] = { id: name, title: name, color, html: full };
   touchFile(name);
   fileDataOf(name).comments.push(...imported);   // the imported file's own comments
-  return { name, dropped, notes: imported.length };
+  return { name, dropped, notes: imported.length, fns: fns.length };
 }
 async function importFiles(files) {
   files = [...files]; if (!files.length) return;
-  const done = []; let dropped = 0, notes = 0;
-  for (const f of files) { const r = await importFile(f); if (r) { done.push(r.name); dropped += r.dropped; notes += r.notes; } }
+  const done = []; let dropped = 0, notes = 0, fns = 0;
+  for (const f of files) { const r = await importFile(f); if (r) { done.push(r.name); dropped += r.dropped; notes += r.notes; fns += r.fns; } }
   if (!done.length) return;
   closeModal(); app.classList.remove('at-gallery'); gallery.hidden = true;
   hideStats(); hideBib(); hideExport();   // a drop can come from any screen; the new file opens in the editor
   done.forEach(nm => openTab(nm)); setNav('home');
-  toast(`${done.length > 1 ? `Imported ${done.length} files` : `Imported “${done[0]}”`}${notes ? ` with ${notes} ${notes === 1 ? 'comment' : 'comments'}` : ''}${dropped ? ` · ${dropped} ${dropped === 1 ? 'image' : 'images'} left out` : ''}`);
+  toast(`${done.length > 1 ? `Imported ${done.length} files` : `Imported “${done[0]}”`}${notes || fns ? ' with ' + [notes && `${notes} ${notes === 1 ? 'comment' : 'comments'}`, fns && `${fns} ${fns === 1 ? 'footnote' : 'footnotes'}`].filter(Boolean).join(' and ') : ''}${dropped ? ` · ${dropped} ${dropped === 1 ? 'image' : 'images'} left out` : ''}`);
 }
 function pickImport() {
   if (DESK) { pickOpen(); return; }   // the app: one Open dialog for .wrth files and documents to import

@@ -10,7 +10,7 @@
 <script type="module" src="/src/editor/index.js"></script>
   <script type="module" src="/src/export/formats.js"></script>
 </head>
-<body>
+<body class="v2 v3 v4"><!-- the tabbed version and its gallery from the first frame; setVer() keeps these -->
 
 <div class="shell">
   <div class="proto">
@@ -61,7 +61,7 @@
     </div>
   </div>
 
-  <div class="app" id="app">
+  <div class="app at-gallery" id="app">
     <nav class="rail" aria-label="Main">
       <div class="rbrand"><div class="logo" id="logo" data-logo><span class="tip v2only"><span>All projects</span></span></div><span class="rname">Wraither</span></div>
       <!-- software navigation -->
@@ -387,7 +387,7 @@
     <section class="dash v2only" id="dash" aria-label="Project overview" hidden><div class="dwrap" id="dwrap"></div></section>
 
     <!-- v2: the start screen. Pick a project; the editor then works inside it. -->
-    <section class="gallery v2only" id="gallery" aria-label="Projects" hidden>
+    <section class="gallery v2only" id="gallery" aria-label="Projects">
       <aside class="gside">
         <div class="gbrand"><span class="logo" data-logo></span><span class="gl">Wraither</span></div>
         <button class="gnew" id="gNew" aria-label="New project"><span data-icon="plus" data-size="22"></span><span class="gl">New project</span><span class="tip"><span>New project</span></span></button>

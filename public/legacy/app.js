@@ -1048,7 +1048,7 @@ function setStatus(label) {
   const rest = String(node.attrs.text || '').split('·').slice(1).map(s => s.trim()).filter(Boolean);
   const text = [label, ...rest].join(' · ');
   if (text !== node.attrs.text) { v.dispatch(v.state.tr.setNodeMarkup(pos, null, { ...node.attrs, text })); onEdit(); }
-  paintStatus();
+  paintStatus(); renderTabs();
 }
 page.addEventListener('mousedown', e => {
   const m = e.target.closest('.meta'); if (!m || m.parentElement !== page || page.contentEditable === 'false') return;
@@ -2809,11 +2809,13 @@ function tabPresence(id) {
   const label = names.length === 1 ? `${names[0]} is here` : `${names.slice(0, -1).join(', ')} and ${names.at(-1)} are here`;
   return `<span class="tpres" title="${escH(label)}" aria-label="${escH(label)}">${ps.slice(0, shown).map(p => `<span style="background:${p.color}">${escH(p.ini)}</span>`).join('')}${ps.length > shown ? `<span class="tpm">+${ps.length - shown}</span>` : ''}</span>`;
 }
+// a tab's dot: the file's status colour (its tag), as on its gallery card; grey without one
+const tabDot = t => fileStatus(t.id)?.[1] || 'var(--muted)';
 function renderTabs() {
   const el = $('#tabs'); if (!el) return;
   el.innerHTML = TABS.list.map(t => {
     const on = t.id === TABS.active, title = on ? docTitle() : t.title;
-    return `<div class="tab${on ? ' on' : ''}" role="tab" aria-selected="${on}" draggable="true" data-tab="${esc(t.id)}" style="--p:${t.color}" title="${esc(title)}">
+    return `<div class="tab${on ? ' on' : ''}" role="tab" aria-selected="${on}" draggable="true" data-tab="${esc(t.id)}" style="--p:${tabDot(t)}" title="${esc(title)}">
       <i></i><span class="tt">${esc(title)}</span>${tabPresence(t.id)}<span class="tch">${icon('chevron', 13)}</span>
       <button class="tx" data-tclose aria-label="Close ${esc(title)}">${icon('x', 12)}</button></div>`;
   }).join('');
@@ -2840,7 +2842,7 @@ function tabListMenu(open) {
   toggleFileMenu(false); $('#tctx').hidden = true;
   m.innerHTML = `<div class="ctxh">Open files · ${TABS.list.length}</div>` + TABS.list.map(t => {
     const on = t.id === TABS.active, title = on ? docTitle() : t.title;
-    return `<button class="mi${on ? ' on' : ''}" role="menuitem" data-tl="${esc(t.id)}" style="--p:${t.color}"><i></i><span class="l">${esc(title)}</span>${on ? icon('check', 13) : ''}</button>`;
+    return `<button class="mi${on ? ' on' : ''}" role="menuitem" data-tl="${esc(t.id)}" style="--p:${tabDot(t)}"><i></i><span class="l">${esc(title)}</span>${on ? icon('check', 13) : ''}</button>`;
   }).join('');
   m.style.left = Math.max(0, b.offsetLeft + b.offsetWidth - m.offsetWidth) + 'px';
 }

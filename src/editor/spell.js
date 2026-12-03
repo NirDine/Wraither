@@ -135,7 +135,7 @@ const WC = {
   on: true, min: 8, key: 'Enter',
   words: new Map(),          // lower-case word → { w, n }: from this file
   others: new Map(),         // from the other files (set by app.js)
-  seen: new Map(), seenOthers: new Set(),   // every word written, any length (with counts here): finished words aren't completed
+  seen: new Map(), seenOthers: new Map(),   // every word written, any length, with how often: finished words aren't completed
   typed: false, scanT: null
 };
 // letters typed before anything is offered: short words ("the", "que", "and") are quicker to finish than to accept
@@ -145,7 +145,7 @@ const CWORD = /[\p{L}\p{M}]+(?:['’-][\p{L}\p{M}]+)*/gu;
 function collect(text, into, seen) {
   for (const m of text.matchAll(CWORD)) {
     const w = m[0], k = w.toLowerCase();
-    if (seen instanceof Map) seen.set(k, (seen.get(k) || 0) + 1); else seen?.add(k);
+    seen?.set(k, (seen.get(k) || 0) + 1);
     if (w.length < WC.min) continue;
     const e = into.get(k);
     if (e) e.n++; else into.set(k, { w, n: 1 });
@@ -167,12 +167,22 @@ function offer(state) {
   // until another letter makes it the start of something longer. In this file it counts once it's there twice: the
   // word being typed is in the text too, and a pause mid-word mustn't make it look finished.
   if ((WC.seen.get(lp) || 0) >= 2 || WC.seenOthers.has(lp)) return null;
-  let best = null;
+  // Candidates, each scored by every use: this file's and the other files'. A compound whose first part is a word you
+  // also use on its own ("monster" and "monster-driven") offers that part first, scored with all the compounds it
+  // starts plus its own uses; typing the hyphen then offers the rest.
+  const cand = new Map(), stems = new Set();
+  const add = (k, w, n) => { const c = cand.get(k); if (c) c.n += n; else cand.set(k, { k, w, n }); };
+  const alone = k => (WC.seen.get(k) || 0) + (WC.seenOthers.get(k) || 0);
   for (const map of [WC.words, WC.others]) for (const [k, e] of map) {
     if (k.length <= lp.length || !k.startsWith(lp) || k.length < WC.min) continue;
-    const n = e.n + (map === WC.words && WC.others.get(k)?.n || 0);
-    if (!best || n > best.n || n === best.n && k.length < best.k.length) best = { k, w: e.w, n };
+    const cut = k.slice(lp.length).search(/['’-]/), stem = cut > 0 ? k.slice(0, lp.length + cut) : null;
+    if (stem && alone(stem)) {
+      add(stem, e.w.slice(0, stem.length), e.n);
+      if (!stems.has(stem)) { stems.add(stem); add(stem, e.w.slice(0, stem.length), alone(stem)); }
+    } else add(k, e.w, e.n);
   }
+  let best = null;
+  for (const c of cand.values()) if (!best || c.n > best.n || c.n === best.n && c.k.length < best.k.length) best = c;
   if (!best) return null;
   let rest = best.w.slice(pre.length);
   if (pre === pre.toUpperCase() && pre.length > 1) rest = rest.toUpperCase();   // match TYPING IN CAPITALS
@@ -231,5 +241,5 @@ export const complete = {
   setKey(k) { WC.key = k === 'Tab' ? 'Tab' : 'Enter'; },   // the key that accepts a completion (Settings)
   setMin(n) { n = Math.max(4, +n || 8); if (n === WC.min) return; WC.min = n; if (SP.view) rescan(SP.view.state.doc); },
   // the text of the other files, so their words can be offered too
-  setOthers(texts) { WC.others = new Map(); WC.seenOthers = new Set(); for (const t of texts) collect(t, WC.others, WC.seenOthers); }
+  setOthers(texts) { WC.others = new Map(); WC.seenOthers = new Map(); for (const t of texts) collect(t, WC.others, WC.seenOthers); }
 };

@@ -678,8 +678,8 @@ page.addEventListener('click', e => {
 });
 
 /* ---------- drag a selected comment's corners to adjust its range ---------- */
-// Snaps to word edges; hold Shift for letter-by-letter. Stays inside one paragraph
-// and stops at other comments.
+// Snaps to word edges; hold Shift for letter-by-letter. Stays inside one paragraph; on desktop it can run into
+// other comments (they then share those words).
 let mkDrag = null;
 const BLOCK = 'p,h1,h2,h3,h4,blockquote,li';
 const textNodes = el => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), a = []; while (w.nextNode()) a.push(w.currentNode); return a; };
@@ -706,16 +706,16 @@ page.addEventListener('pointerdown', e => {
   e.preventDefault(); e.stopPropagation();
   window.getSelection().removeAllRanges(); selmenu.hidden = true;
   mkDrag = { span, isStart: mk.classList.contains('s'), id: span.dataset.id, block: span.closest(BLOCK) };
-  if (window.ED) {   // desktop: where the comment is, in the editor, and the comments it already shares words with
+  if (window.ED) {   // desktop: where the comment is, in the editor
     const r = ED.commentRange(mkDrag.id); if (!r) { mkDrag = null; return; }
-    Object.assign(mkDrag, { r0: r, shared: ED.commentsBetween(r.from, r.to) });
+    mkDrag.r0 = r;
   }
   mk.classList.add('drag'); document.body.classList.add('mk-dragging');
 });
 // Desktop: the dragged corner moves the comment's range in the editor. It stays in its paragraph, keeps at least one
-// letter, and never moves onto words another comment covers (unless the comment already shared those with it).
+// letter, and can cover words another comment covers too: comments overlap freely.
 function mkDragTo(e) {
-  const { isStart, id, r0, shared } = mkDrag;
+  const { isStart, id, r0 } = mkDrag;
   let pt = caretAt(e.clientX, e.clientY);
   if (!pt || pt[0].nodeType !== 3 || pt[0].parentElement.closest('.mk,[contenteditable="false"]') || !page.contains(pt[0])) return;
   pt = snapPt(pt, isStart, e.shiftKey);
@@ -723,8 +723,6 @@ function mkDragTo(e) {
   const cur = ED.commentRange(id); if (!cur) return;
   const from = isStart ? pos : cur.from, to = isStart ? cur.to : pos;
   if (from >= to || !ED.textBetween(from, to).trim() || (from === cur.from && to === cur.to)) return;
-  const grow = isStart ? [from, r0.from] : [r0.to, to];
-  for (const k of ED.commentsBetween(...grow)) if (!shared.has(k) && comments.some(c => c.id === k)) return;
   ED.setCommentRange(id, from, to);
   const as = anchorsOf(id), ns = isStart ? as[0] : as.at(-1); if (!ns) return;
   mkDrag.span = ns; ns.querySelector(`:scope > .mk.${isStart ? 's' : 'e'}`)?.classList.add('drag');

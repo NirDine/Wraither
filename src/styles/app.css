@@ -79,7 +79,7 @@ svg.i{flex:none;display:block}
 /* fade only on the way in: hiding is instant, so collapsing the sidebar never flashes a bubble per label */
 .nb:hover .tip,.nb:focus-visible .tip,.rail .logo:hover .tip{opacity:1;transition:opacity .15s}
 .app.wide .nb .tip{transition:none}
-body.v2 .rail .logo{position:relative;cursor:pointer;transition:filter .15s}
+body.v2 .rail .logo{position:relative;z-index:20;cursor:pointer;transition:filter .15s}   /* z-index: the hover filter makes the logo a layer of its own, and its tooltip must clear the tab row and window strip */
 body.v2 .rail .logo:hover{filter:brightness(1.12)}
 .search{margin-bottom:36px}
 .rail .flex{flex:1}

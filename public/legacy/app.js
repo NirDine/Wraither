@@ -2482,8 +2482,8 @@ function fileAction(k) {
 const gallery = $('#gallery');
 let galleryQ = '';
 const LINES = [[92, 100, 84, 96, 70], [100, 88, 95, 60], [96, 100, 78, 90, 55], [88, 100, 92]];
-// Sections: "Pinned" is built in and always first; the user adds their own folder-like sections;
-// anything not filed sits under "Projects" at the end. A project lives in one section at a time.
+// Sections: "Pinned" and "Projects" (anything not filed) are built in; the user adds their own folder-like
+// sections, and every section, built-in ones too, can be put in any order. A project lives in one section at a time.
 const GAL = {
   sections: [{ id: 'pinned', name: 'Pinned', fixed: true }],
   of: { 'The Case for Writing Slowly': 'pinned' },
@@ -2500,6 +2500,9 @@ if (BW && BW.gallery) {   // saved sections, which section each project is in, n
 DROPPED_SAMPLES.forEach(k => { delete GAL.of[k]; delete GAL.names[k]; GAL.trash.delete(k); GAL.gone.delete(k); });
 // the prototype's sample section goes too, if nothing real was filed in it
 if (DROPPED_SAMPLES.length) GAL.sections = GAL.sections.filter(s => !(s.id === 'g1' && s.name === 'Craft essays' && !Object.values(GAL.of).includes('g1')));
+// Projects keeps its place in the order like any section (id ''); saves from before it could move had it last
+if (!GAL.sections.some(s => s.id === 'pinned')) GAL.sections.unshift({ id: 'pinned', name: 'Pinned', fixed: true });
+if (!GAL.sections.some(s => s.id === '')) GAL.sections.push({ id: '', name: 'Projects', fixed: true });
 const TRASH_DAYS = 30;
 const galName = it => GAL.names[it.key] || it.key;
 const galleryItems = () => {
@@ -2532,18 +2535,19 @@ function renderGallery() {
       ${GAL.selMode ? `<span class="gchk">${GAL.sel.has(it.key) ? icon('check', 12) : ''}</span>` : ''}
       <span class="cover"><span class="sheet"><span class="st">${esc(it.cover)}</span>${LINES[n++ % LINES.length].map(w => `<span class="ln" style="width:${w}%"></span>`).join('')}</span></span>
       <span class="cmeta"><span class="n"><i${it.stName ? ` title="${it.stName}"` : ''}></i><span class="nt">${esc(galName(it))}</span></span><span class="s">${esc(it.meta)}</span></span></button>`;
-  const secs = [...GAL.sections, { id: '', name: 'Projects', fixed: true }];
+  const secs = GAL.sections;
+  let first = true;   // the New project card goes in whichever section comes first
   $('#ggrid').innerHTML = secs.map(sec => {
     const mine = shown.filter(it => (GAL.sections.some(s => s.id === GAL.of[it.key]) ? GAL.of[it.key] : '') === sec.id);
     const pinned = sec.id === 'pinned';
     if (!mine.length && !pinned && (q || sec.id === '')) return '';      // hide empty sections while searching, and an empty "Projects"
-    const col = GAL.collapsed.has(sec.id);
+    const col = GAL.collapsed.has(sec.id), lead = first; first = false;
     const hint = !mine.length ? `<div class="gempty">${pinned ? 'Right-click a project and choose Pin to keep it here.' : 'Empty. Right-click a project and choose Move to.'}</div>` : '';
     return `<section class="gsect${col ? ' col' : ''}" data-sec="${sec.id}">
       <div class="gsech" data-sec="${sec.id}"><span class="tg">${icon('chevron', 14)}</span><span class="gi">${icon(pinned ? 'pin' : 'folder', 15)}</span>
         <span class="gsn">${esc(sec.name)}</span><span class="gsc">${mine.length}</span>
         ${sec.fixed ? '' : `<button class="lbtn" data-secmenu aria-label="Section options" aria-expanded="false">${icon('dots', 14)}</button>`}</div>
-      ${col ? '' : `<div class="ggrid">${pinned ? newCard : ''}${mine.map(card).join('')}${hint}</div>`}</section>`;
+      ${col ? '' : `<div class="ggrid">${lead ? newCard : ''}${mine.map(card).join('')}${hint}</div>`}</section>`;
   }).join('');
   if (q.length >= 2 && isV3()) $('#ggrid').insertAdjacentHTML('beforeend', fileHitsHTML(galleryQ.trim()));
   drawSelBar();
@@ -3075,7 +3079,7 @@ function gDragLine(r, vertical) {
 gallery.addEventListener('pointerdown', e => {
   if (e.button !== 0 || GAL.view !== 'home' || e.target.closest('[contenteditable],[data-secmenu],.gchk')) return;
   const card = e.target.closest('.card[data-proj]'), head = !card && e.target.closest('.gsech[data-sec]');
-  const sec = head && GAL.sections.find(s => s.id === head.dataset.sec && s.id !== 'pinned');
+  const sec = head && GAL.sections.find(s => s.id === head.dataset.sec);
   if (!card && !sec) return;
   gDrag = { x0: e.clientX, y0: e.clientY, card, sec: sec && sec.id, on: false };
 });
@@ -3092,7 +3096,7 @@ document.addEventListener('pointermove', e => {
     document.body.append(g); gDrag.ghost = g;
     document.body.classList.add('gdragging');
     // an empty Projects section is hidden; while a project is dragged it's there to drop into
-    if (gDrag.keys && !$('#ggrid').querySelector('.gsect[data-sec=""]')) $('#ggrid').insertAdjacentHTML('beforeend',
+    if (gDrag.keys && !$('#ggrid').querySelector('.gsect[data-sec=""]')) gSecSlot('').insertAdjacentHTML('beforebegin',
       `<section class="gsect gtemp" data-sec=""><div class="gsech nocol" data-sec=""><span class="tg"></span><span class="gi">${icon('folder', 15)}</span><span class="gsn">Projects</span></div><div class="ggrid"><div class="gempty">Drop here to take it out of its section.</div></div></section>`);
     // and below the sections, a place to drop it that makes a new section around it (the gallery's New section)
     if (gDrag.keys) $('#ggrid').insertAdjacentHTML('beforeend', `<section class="gsect gtemp gnewsec" data-sec="__new"><div class="gnewdrop">${icon('plus', 15)}Drop here for a new section</div></section>`);
@@ -3118,11 +3122,17 @@ document.addEventListener('pointermove', e => {
     box.classList.add('gdropin');
   } else {             // a section: above or below another of yours
     const s = GAL.sections.find(x => x.id === sid);
-    if (!s || sid === 'pinned' || sid === gDrag.sec) return;
+    if (!s || sid === gDrag.sec) return;
     const r = box.getBoundingClientRect(), after = e.clientY > r.top + Math.min(r.height, 120) / 2;
     gDrag.to = { sec: sid, after }; gDragLine({ x: r.left, y: after ? r.bottom + 17 : r.top - 17, w: r.width }, false);
   }
 });
+// where a section that isn't drawn (an empty Projects) would go: before the next drawn section in the order
+function gSecSlot(id) {
+  const i = GAL.sections.findIndex(s => s.id === id);
+  for (const s of GAL.sections.slice(i + 1)) { const el = $('#ggrid').querySelector(`.gsect[data-sec="${s.id}"]`); if (el) return el; }
+  const end = document.createElement('i'); $('#ggrid').append(end); setTimeout(() => end.remove()); return end;
+}
 function endGDrag(e) {
   if (!gDrag) return;
   const d = gDrag; gDrag = null;
@@ -3147,7 +3157,6 @@ function endGDrag(e) {
   } else {
     const s = GAL.sections.find(x => x.id === d.sec); GAL.sections = GAL.sections.filter(x => x !== s);
     const i = GAL.sections.findIndex(x => x.id === d.to.sec); GAL.sections.splice(i + (d.to.after ? 1 : 0), 0, s);
-    const pi = GAL.sections.findIndex(x => x.id === 'pinned'); if (pi > 0) GAL.sections.unshift(...GAL.sections.splice(pi, 1));   // Pinned stays first
   }
   renderGallery();
 }
@@ -3177,7 +3186,8 @@ function galTrash(keys, fromEditor) {
   });
 }
 function newSection(thenMove, quiet) {
-  const id = 'g' + GAL.nextSec++; GAL.sections.push({ id, name: 'New section' });
+  const id = 'g' + GAL.nextSec++, sec = { id, name: 'New section' };
+  if (GAL.sections.at(-1)?.id === '') GAL.sections.splice(-1, 0, sec); else GAL.sections.push(sec);   // above Projects when it's last
   if (thenMove) galMove(thenMove, id, quiet);
   GAL.collapsed.delete(id); renderGallery(); renameSection(id);
 }
@@ -3225,7 +3235,7 @@ function renameProject(key) {
 // The menu: one project, several (when the right-clicked card is part of the selection), or a section
 function moveItems(keys) {
   const cur = keys.length === 1 ? (GAL.of[keys[0]] || '') : null;
-  return `<div class="ctxh">Move to</div>${GAL.sections.filter(s => s.id !== 'pinned' && s.id !== cur).map(s => mi('mv:' + s.id, 'folder', esc(s.name))).join('')}
+  return `<div class="ctxh">Move to</div>${GAL.sections.filter(s => !s.fixed && s.id !== cur).map(s => mi('mv:' + s.id, 'folder', esc(s.name))).join('')}
     ${cur !== '' ? mi('mv:', 'folder', 'Projects (no section)') : ''}${mi('mvnew', 'plus', 'New section…')}`;
 }
 function openGctx(x, y, t, html) {
@@ -3243,13 +3253,14 @@ function projectMenu(keys) {
     ${one ? mi('select', 'check', 'Select') : mi('clear', 'x', 'Clear selection')}${mi('trash', 'trash', 'Move to trash', '', 'danger')}`;
 }
 // A section's menu (its ⋯ button, or a right-click anywhere in it): your own sections can be renamed, moved and
-// deleted; Pinned and Projects only fold. New section is here too (and dropping a project below the last section).
+// deleted; Pinned and Projects fold and move. New section is here too (and dropping a project below the last section).
 function secMenu(id) {
-  const own = GAL.sections.find(s => s.id === id && s.id !== 'pinned'), mine = GAL.sections.filter(s => s.id !== 'pinned'), i = own ? mine.indexOf(own) : -1;
+  const own = GAL.sections.find(s => s.id === id && !s.fixed), vis = shownSecs(), i = vis.indexOf(id);
   return `${own ? mi('srename', 'pencil', 'Rename section') : ''}${mi('scol', GAL.collapsed.has(id) ? 'chevron' : 'chevup', GAL.collapsed.has(id) ? 'Expand' : 'Collapse')}`
-    + (own && mine.length > 1 ? `${i > 0 ? mi('sup', 'chevup', 'Move up') : ''}${i < mine.length - 1 ? mi('sdown', 'chevron', 'Move down') : ''}` : '')
+    + (i >= 0 && vis.length > 1 ? `${i > 0 ? mi('sup', 'chevup', 'Move up') : ''}${i < vis.length - 1 ? mi('sdown', 'chevron', 'Move down') : ''}` : '')
     + `${SEP}${mi('snew', 'plus', 'New section')}${own ? SEP + mi('sdel', 'trash', 'Delete section', '', 'danger') : ''}`;
 }
+const shownSecs = () => [...$('#ggrid').querySelectorAll('.gsect[data-sec]:not(.gtemp)')].map(x => x.dataset.sec);
 function openSecMenu(btn, id) {
   btn.setAttribute('aria-expanded', 'true'); const r = btn.getBoundingClientRect();
   openGctx(r.left, r.bottom + 4, { sec: id }, secMenu(id));
@@ -3290,9 +3301,9 @@ gctx.addEventListener('click', e => {
   else if (k === 'srename') { renameSection(t.sec); return; }
   else if (k === 'snew') { newSection(); return; }
   else if (k === 'scol') { GAL.collapsed.has(t.sec) ? GAL.collapsed.delete(t.sec) : GAL.collapsed.add(t.sec); }
-  else if (k === 'sup' || k === 'sdown') {   // swap with the next of your own sections that way (Pinned stays first)
-    const mine = GAL.sections.filter(s => s.id !== 'pinned'), i = mine.findIndex(s => s.id === t.sec), j = i + (k === 'sup' ? -1 : 1);
-    if (i >= 0 && mine[j]) { [mine[i], mine[j]] = [mine[j], mine[i]]; GAL.sections = [...GAL.sections.filter(s => s.id === 'pinned'), ...mine]; }
+  else if (k === 'sup' || k === 'sdown') {   // past the next section shown that way
+    const vis = shownSecs(), j = vis.indexOf(t.sec) + (k === 'sup' ? -1 : 1), s = GAL.sections.find(x => x.id === t.sec);
+    if (s && vis[j] != null) { GAL.sections = GAL.sections.filter(x => x !== s); const at = GAL.sections.findIndex(x => x.id === vis[j]); GAL.sections.splice(at + (k === 'sup' ? 0 : 1), 0, s); }
   }
   else if (k === 'sdel') { const s = GAL.sections.find(x => x.id === t.sec); GAL.sections = GAL.sections.filter(x => x.id !== t.sec);
     Object.keys(GAL.of).forEach(x => { if (GAL.of[x] === t.sec) delete GAL.of[x]; }); toast(`Deleted “${s.name}”. Its projects moved to Projects.`); }

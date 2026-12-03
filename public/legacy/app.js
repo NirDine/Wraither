@@ -989,12 +989,14 @@ toolbar.addEventListener('click', e => {
   else document.execCommand(b.dataset.cmd);
   updateToolbarState(); onEdit();
 });
-/* text style: Paragraph / Heading / Subheading / Minor heading / Quote, picked from a menu above the bar */
+/* text style: Title / Subtitle / Paragraph / Heading / Subheading / Minor heading / Quote, picked from a menu above the bar */
+// the block the caret is in, as the menu names it: 'sub' for the subtitle (a paragraph with that class)
+const blockKind = blk => !blk ? 'p' : blk.matches('p.sub') ? 'sub' : blk.tagName.toLowerCase();
 const blockMenuEl = $('#blockMenu');
 function curBlockTag() {
   const s = getSelection(); if (!s.rangeCount || !page.contains(s.anchorNode)) return 'p';
-  const n = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement, blk = n.closest('h1,h2,h3,h4,blockquote,p,li');
-  return blk ? blk.tagName.toLowerCase() : 'p';
+  const n = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement;
+  return blockKind(n.closest('h1,h2,h3,h4,blockquote,p,li'));
 }
 function blockMenu(open) {
   const b = $('#blockLabel'); open = open ?? blockMenuEl.hidden;
@@ -1011,7 +1013,6 @@ blockMenuEl.addEventListener('click', e => {
   const m = e.target.closest('[data-bk]'); if (!m) return;
   blockMenu(false); page.focus();
   const cur = curBlockTag();
-  if (cur === 'h1') { toast('The title stays the title'); return; }
   document.execCommand('formatBlock', false, m.dataset.bk === cur ? 'p' : m.dataset.bk);
   updateToolbarState(); onEdit(); render();
 });
@@ -1283,14 +1284,14 @@ function pasteData(html, text, hadFiles) {
   } else if (hadFiles) toast('Images can’t go in a file. Only text can be pasted.');
   onEdit(); render();
 }
-const BLOCKS = { h1: 'Title', h2: 'Heading', h3: 'Subheading', h4: 'Minor heading', blockquote: 'Quote', p: 'Paragraph', div: 'Paragraph' };
+const BLOCKS = { h1: 'Title', sub: 'Subtitle', h2: 'Heading', h3: 'Subheading', h4: 'Minor heading', blockquote: 'Quote', p: 'Paragraph', div: 'Paragraph' };
 function updateToolbarState() {
   const s = window.getSelection();
   if (!s.rangeCount || !page.contains(s.anchorNode)) return;
   toolbar.querySelectorAll('[data-cmd]').forEach(b => { let on = false; try { on = document.queryCommandState(b.dataset.cmd); } catch (e) {} b.classList.toggle('on', on); });
   let n = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement;
   const blk = n.closest('h1,h2,h3,h4,blockquote,p,li');
-  const tag = blk ? blk.tagName.toLowerCase() : 'p';
+  const tag = blockKind(blk);
   $('#blockLabel').firstChild.textContent = tag === 'li' ? 'List' : (BLOCKS[tag] || 'Paragraph');
 }
 

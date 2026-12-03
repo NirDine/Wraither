@@ -193,6 +193,7 @@ function setBlock(tag) {
   tag = String(tag || 'p').toLowerCase().replace(/[<>]/g, '');
   if (/^h[1-6]$/.test(tag)) return setBlockType(S.heading, { level: Math.min(+tag[1], 4) });
   if (tag === 'blockquote') return setBlockType(S.blockquote);
+  if (tag === 'sub') return setBlockType(S.paragraph, { cls: 'sub' });   // the subtitle: a paragraph with its own look
   return setBlockType(S.paragraph);
 }
 

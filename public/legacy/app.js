@@ -1095,15 +1095,39 @@ function updateToolbarState() {
 
 /* ---------- footer: words, session, save state ---------- */
 const countWords = () => window.ED ? (ED.text().match(/\S+/g) || []).length : (page.innerText.replace(/^\s*Draft( · Essay)?/i, '').match(/\S+/g) || []).length;
-const SAMPLE_SESSION = 187; // pretend this session already added 187 words
 let GOAL = 1500;            // default word goal; Settings → Goals changes it
-let baseline = countWords() - SAMPLE_SESSION;   // per file: v4 swaps it when switching tabs
+// The session: the words the file had when it was opened in this run of the app (per file: switchTab keeps each
+// tab's own). The footer's +N and the goal bar's lighter part are what's been written since.
+let baseline = countWords();
 let saveTimer;
+const SEEN = {};   // file → its word count when last looked at (logWriting counts only what typing changed)
 function updateWords() {
   const n = countWords(), s = n - baseline;
+  SEEN[fileKey()] = n;
   const we = $('#words'); if (!we.dataset.sel) we.textContent = n.toLocaleString('en-US') + ' words';
-  const g = $('#gfill'); if (g) g.style.width = Math.min(100, n / GOAL * 100) + '%';
+  // goal bar: the words the file came with in the accent colour, this session's in a lighter one
+  const had = Math.min(100, Math.max(0, Math.min(baseline, n)) / GOAL * 100), added = Math.min(100 - had, Math.max(0, s) / GOAL * 100);
+  const g = $('#gfill'); if (g) g.style.width = had + '%';
+  const gn = $('#gnew'); if (gn) gn.style.width = added + '%';
   $('#session').textContent = (s >= 0 ? '+' : '−') + Math.abs(s).toLocaleString('en-US');
+}
+/* ---------- writing history for Stats: words a day, writing sessions ---------- */
+// Only edits count (typing, pasting, deleting), never opening a file or restoring a version. A writing session
+// starts with the first edit and ends after half an hour without one; its active time stops after SET.idle
+// without typing.
+const dayKey = (t = new Date()) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+const SESSION_GAP = 30 * 60000;
+function logWriting() {
+  if (typeof STATS === 'undefined') return;
+  const f = fileKey(), n = countWords(), d = n - (SEEN[f] ?? n), now = Date.now();
+  SEEN[f] = n;
+  const runs = STATS.runs ||= [], log = STATS.log ||= {};
+  let r = runs[0];
+  if (!r || now - r.end > SESSION_GAP) { r = { at: now, end: now, words: 0, active: 0 }; runs.unshift(r); runs.length = Math.min(runs.length, 30); }
+  const idle = (parseInt(SET.idle) || 2) * 60000;
+  if (now - r.end < idle) r.active += now - r.end;
+  r.end = now;
+  if (d) { r.words += d; const k = dayKey(); log[k] = (log[k] || 0) + d; }
 }
 // sync: edits save on this device at once and sync to the account; offline they wait and go up on reconnect
 const DESK = !!window.__TAURI__;   // the desktop app (saves to the projects folder); false in the plain-browser preview
@@ -1186,6 +1210,7 @@ function setOnline(on, quiet) {
   saveTimer = setTimeout(() => { SYNC.queued = 0; SYNC.at = Date.now(); SYNC.state = 'saved'; drawSave(); if (!quiet && n) toast(`Back online · synced ${n} ${n === 1 ? 'change' : 'changes'}`); }, n ? 1200 : 500);
 }
 function onEdit() {
+  logWriting();
   updateWords();
   clearTimeout(saveTimer);
   if (DESK) { if (SYNC.state !== 'error') { SYNC.state = 'saving'; drawSave(); } return; }   // persist.js says when it's on disk
@@ -2929,19 +2954,35 @@ document.addEventListener('keydown', e => {
 $('#logo').addEventListener('click', () => { if (isV2()) showGallery(); });
 
 /* --- stats --- */
-// Figures about the text are measured live from the page; writing history (days, sessions, streak) is sample data.
+// Figures about the text are measured live from the page; the writing history comes from logWriting (footer section).
 const stats = $('#stats');
 const STATS = {
-  goal: 1500, daily: 300, deadline: '', streak: 4, longest: 9,   // same word goal as the footer; daily goal + deadline are edited in Stats
-  days: [420, 0, 610, 890, 310, 0, 0, 520, 780, 0, 690, 410, 600, 187],   // last 14 days, oldest first
-  // day, words, minutes the app was open, minutes actually writing
-  sessions: [['Today', 187, 52, 25], ['Yesterday', 600, 95, 58], ['Sunday', 410, 64, 37], ['Saturday', 690, 120, 71]],
-  // writing sprints, newest first (sample history; new ones are added when a sprint ends)
-  sprints: [{ at: Date.now() - 864e5 - 3 * 36e5, min: 25, planned: 25, words: 412, target: 400, file: 'The Case for Writing Slowly' },
-    { at: Date.now() - 3 * 864e5, min: 15, planned: 15, words: 198, target: 0, file: 'On Rereading' },
-    { at: Date.now() - 4 * 864e5, min: 25, planned: 25, words: 361, target: 400, file: 'The Case for Writing Slowly' }]
+  goal: 1500, daily: 300, deadline: '',   // same word goal as the footer; daily goal + deadline are edited in Stats
+  log: {},      // 'YYYY-MM-DD' → words written that day, every file together (deletions count against it)
+  runs: [],     // writing sessions, newest first: { at, end, words, active (ms) }
+  sprints: []   // writing sprints, newest first (added when a sprint ends)
 };
-if (BW && BW.stats) Object.assign(STATS, BW.stats);
+if (BW && BW.stats) {
+  const s = BW.stats;
+  // a workspace from before the history was real still holds the prototype's made-up days, sessions and sprints
+  if (!s.log) { delete s.days; delete s.sessions; delete s.streak; delete s.longest;
+    s.sprints = (s.sprints || []).filter(r => !(r.planned === r.min && [412, 198, 361].includes(r.words) && ['The Case for Writing Slowly', 'On Rereading'].includes(r.file))); }
+  Object.assign(STATS, s);
+}
+// a session's day: Today, Yesterday, a weekday within the week, else the date
+function sessionDay(at) {
+  const t0 = new Date(); t0.setHours(0, 0, 0, 0); const days = Math.round((t0 - new Date(at).setHours(0, 0, 0, 0)) / 864e5);
+  return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : days < 7 ? new Date(at).toLocaleDateString('en-US', { weekday: 'long' }) : new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+// the last n days of the log, oldest first (a day with more deleted than written shows as 0)
+const lastDays = n => Array.from({ length: n }, (_, i) => { const t = new Date(); t.setDate(t.getDate() - (n - 1 - i)); return Math.max(0, STATS.log[dayKey(t)] || 0); });
+// days in a row with at least SET.streak words, back from today (or from yesterday while today isn't there yet)
+function streakNow() {
+  const t = new Date(), at = k => (STATS.log[dayKey(k)] || 0) >= (SET.streak || 1);
+  if (!at(t)) t.setDate(t.getDate() - 1);
+  let n = 0; while (at(t)) { n++; t.setDate(t.getDate() - 1); }
+  return n;
+}
 const STOP = new Set('that this with from have they them their there then than what when where which while were will would could should about into your just like more most some such only also been being over very does done each make made much many other these those because before after again it\'s i\'m don\'t'.split(' '));
 function syllables(w) {
   // rough English syllable count, good enough for a readability score
@@ -2972,8 +3013,8 @@ function renderStats() {
   const freq = {};
   (text.toLowerCase().match(/[a-z’']{4,}/g) || []).map(w => w.replace(/’/g, "'")).filter(w => !STOP.has(w)).forEach(w => { freq[w] = (freq[w] || 0) + 1; });
   const top = Object.entries(freq).filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]).slice(0, 10), topMax = top.length ? top[0][1] : 1;
-  const d = STATS.days, today = d[d.length - 1], week = d.slice(-7).reduce((a, b) => a + b, 0), prevWeek = d.slice(0, 7).reduce((a, b) => a + b, 0);
-  const max = Math.max(STATS.daily * 1.25, ...d);
+  const d = lastDays(14), today = d[d.length - 1], week = d.slice(-7).reduce((a, b) => a + b, 0), prevWeek = d.slice(0, 7).reduce((a, b) => a + b, 0);
+  const max = Math.max(STATS.daily * 1.25, ...d), streak = streakNow();
   const pct = Math.min(1, words / STATS.goal), C = 2 * Math.PI * 64;
   const dur = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}`;
   const tree = groups => groups.map(([l, v, subs]) => `<div class="grp"><div class="row"><span>${l}</span><b>${v}</b></div>${subs.map(([sl, sv]) => `<div class="row sub"><span>${sl}</span><b>${sv}</b></div>`).join('')}</div>`).join('');
@@ -3011,7 +3052,7 @@ function renderStats() {
       <div class="hfig">
         <div><span class="k">Today</span><span class="v">+${fmt(today)}</span><span class="s${today >= STATS.daily ? ' up' : ''}">${today >= STATS.daily ? 'Daily goal met' : `${fmt(STATS.daily - today)} to your daily goal`}</span></div>
         <div><span class="k">This week</span><span class="v">+${fmt(week)}</span><span class="s${week >= prevWeek ? ' up' : ''}">${week >= prevWeek ? '↑' : '↓'} ${fmt(Math.abs(week - prevWeek))} on last week</span></div>
-        <div><span class="k">Streak</span><span class="v">${STATS.streak} days</span><div class="sdots">${streakDots}</div></div>
+        <div><span class="k">Streak</span><span class="v">${streak} ${streak === 1 ? 'day' : 'days'}</span><div class="sdots">${streakDots}</div></div>
       </div>
     </div>
     <div class="goals" id="stGoals">
@@ -3049,9 +3090,11 @@ function renderStats() {
         <p class="stnote">${(() => { const s = STATS.sprints, avg = Math.round(s.reduce((a, r) => a + r.words / r.min, 0) / s.length); return `${s.length} ${s.length === 1 ? 'sprint' : 'sprints'} so far, ${avg} words a minute on average. The last column is the word target.`; })()}</p>`
         : '<p class="stnote">No sprints yet. Pick a time, write without stopping, and it shows up here.</p>'}</div>
     <div class="stsec" style="margin-bottom:0"><h3>Recent sessions</h3>
-      <div class="tree">${tree(STATS.sessions.map(([day, w, open, act]) => [day, `${fmt(w)} words`,
-        [['Session time', dur(open)], ['Active time', dur(act)], ['Pace', `${Math.round(w / act * 60)} words an hour`]]]))}</div>
-      <p class="stnote">Session time runs while the file is open. Active time counts only while you’re writing, and pace is based on it.</p></div>`;
+      ${STATS.runs.length ? `<div class="tree">${tree(STATS.runs.slice(0, 4).map(r => { const open = Math.max(1, Math.round((r.end - r.at) / 60000)), act = Math.max(1, Math.round(r.active / 60000));
+        return [sessionDay(r.at), `${r.words < 0 ? '−' : ''}${fmt(Math.abs(r.words))} words`,
+          [['Session time', dur(open)], ['Active time', dur(act)], ['Pace', `${fmt(Math.max(0, Math.round(r.words / act * 60)))} words an hour`]]]; }))}</div>
+      <p class="stnote">A session runs from your first edit until half an hour without one. Active time counts only while you’re writing, and pace is based on it.</p>`
+        : '<p class="stnote">No sessions yet. They show up here once you start writing.</p>'}</div>`;
   stats._longest = longest;
 }
 // goals edit in place; the file goal is the same number the footer shows
@@ -3409,7 +3452,7 @@ const SETTINGS = [
     ['daily', 'Daily goal', 'The dashed line on the Stats chart. You can also change it from Stats.', ['num', 50, 20000, 'words a day']],
     ['idle', 'Active time pauses after', 'Stats only counts time you’re actually writing. After this long without typing, the clock stops.', ['select', ['1 min', '2 min', '5 min', '10 min']]],
     ['streak', 'A day counts toward your streak at', '', ['num', 1, 5000, 'words']],
-    ['sessionWords', 'Show this session’s words in the footer', 'The green +187 next to the word count.', ['toggle']],
+    ['sessionWords', 'Show this session’s words in the footer', 'The +N next to the word count: what you’ve written since opening the file.', ['toggle']],
     ['sprMin', 'Writing sprints start at', 'You can still pick another length each time.', ['seg', ['10 min', '15 min', '25 min', '45 min']]],
     ['sprFocus', 'Turn on focus mode for sprints', '', ['toggle']],
     ['sprLock', 'Keep the app in front during sprints', 'Stays on top of every other window, and Alt Tab won’t switch away. To leave, pause or end the sprint.', ['toggle']]]],

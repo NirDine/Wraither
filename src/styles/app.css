@@ -366,7 +366,7 @@ p.rvp{box-shadow:-14px 0 0 -12px var(--green)}
 .syncpop .sbtns button:hover{background:var(--hover);color:var(--text)}
 .stats{display:flex;align-items:center;gap:14px;white-space:nowrap}
 .wc{color:var(--body);font-weight:500;font-variant-numeric:tabular-nums}
-.wc .plus{color:var(--green);margin-left:6px}
+.wc .plus{color:var(--brand-text);margin-left:6px}   /* this session, like the goal bar's lighter part */
 .vsep{width:1px;height:14px;background:var(--line)}
 .lang{position:relative}
 .zoomc{padding:4px 8px;border-radius:6px;color:var(--body);font-weight:500;font-size:12px;font-variant-numeric:tabular-nums}
@@ -771,8 +771,9 @@ body:not(.v2) .cite{display:none}
 
 /* word goal */
 .goal{display:flex;align-items:center;gap:8px;color:var(--muted);margin-left:-4px}
-.gbar{width:44px;height:3px;border-radius:2px;background:var(--hover);overflow:hidden}
-.gbar i{display:block;height:100%;border-radius:2px;background:var(--green)}
+.gbar{width:44px;height:3px;border-radius:2px;background:var(--hover);overflow:hidden;display:flex}
+.gbar i{display:block;height:100%;flex:none;background:var(--brand)}
+.gbar #gnew{background:color-mix(in srgb,var(--brand) 50%,white)}   /* words written this session */
 
 /* projects gallery: the start screen */
 .app.at-gallery{grid-template-columns:minmax(0,1fr)!important}

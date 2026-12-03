@@ -691,6 +691,7 @@ function showCommentsPanel() {
   if (!app.classList.contains('no-comments')) return;
   app.classList.remove('no-comments');
   $('.rail [data-doc="comments"]')?.setAttribute('aria-pressed', 'true');
+  rememberComments(true);
   layout(); drawSbarMarks();
 }
 function openComposer() {
@@ -1521,9 +1522,18 @@ document.querySelector('.rail').addEventListener('click', e => {
     if (!board.hidden) closeBoard();
     const show = app.classList.toggle('no-comments') === false;
     b.setAttribute('aria-pressed', String(show));
+    rememberComments(show);
     layout(); drawSbarMarks();
   }
 });
+// The comments panel stays shown or hidden from one start to the next (kept like the sidebar's width)
+function rememberComments(show) { try { localStorage.setItem('we-comments', show ? '' : 'hidden'); } catch (er) {} }
+try {
+  if (localStorage.getItem('we-comments') === 'hidden') {
+    app.classList.add('no-comments');
+    $('.rail [data-doc="comments"]').setAttribute('aria-pressed', 'false');
+  }
+} catch (er) {}
 flyout.addEventListener('click', e => {
   const r = e.target.closest('.frow'); if (!r) return;
   if (handleV2Row(r)) return;

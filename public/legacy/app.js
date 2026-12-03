@@ -2492,7 +2492,7 @@ const galleryItems = () => {
 };
 function allGalleryItems() {
   const items = isV3()
-    ? singleProjects().map(p => ({ key: p.name, cover: p.name, color: p.color, meta: [p.words ? fmt(p.words) + ' words' : '', p.edited].filter(Boolean).join(' · ') }))
+    ? singleProjects().map(p => ({ key: p.name, cover: GAL.names[p.name] || p.name, color: p.color, meta: [p.words ? fmt(p.words) + ' words' : '', p.edited].filter(Boolean).join(' · ') }))
     : PROJECTS.map(p => ({ key: p.name, cover: p.docs[0].t, color: p.color, meta: `${p.docs.length} ${p.docs.length === 1 ? 'file' : 'files'} · ${p.edited}`, extra: p.docs.map(d => d.t).join(' ') }));
   return items.filter(it => !GAL.gone.has(it.key));
 }

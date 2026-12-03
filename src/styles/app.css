@@ -1007,7 +1007,7 @@ padding:14px;display:grid;gap:12px;background:var(--raised);border:1px solid var
 .gallery.at-trash #gAddSec,.gallery.at-trash .gsec,.gallery.at-trash .glist{display:none}
 .gallery.at-flat #gAddSec,.gallery.at-flat .gsec,.gallery.at-flat .glist{display:none}
 /* All projects: a flat sortable list */
-.galist{max-width:920px}
+.galist{min-width:0}   /* All projects: the list spans the gallery, like the project grid */
 .garow{display:grid;grid-template-columns:minmax(0,1fr) 170px 90px 120px;align-items:center;gap:16px;width:100%;height:44px;padding:0 12px;margin:0 -12px;border-radius:8px;text-align:left;font-size:13px;color:var(--soft);box-sizing:content-box}
 button.garow+button.garow{border-top:1px solid var(--line)}
 button.garow:hover{background:var(--panel);border-top-color:transparent}

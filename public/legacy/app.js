@@ -103,11 +103,25 @@ const esc = s => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '
 const narrow = window.matchMedia('(max-width:1099px)');   // the small-screen layout (app.css); the desktop window never gets there
 
 /* ---------- people and comments (sample data) ---------- */
-const PEOPLE = {
+// Comment authors. Authors of comments imported from Word or OpenDocument join as "imp:<name>"; each file keeps
+// their names (persist.js fileData → people), and an author nobody knows any more still gets a name and a colour
+// instead of breaking whatever shows the comment.
+const PERSON_COLS = ['#F0A27E', '#7DD3A8', '#E6D27C', '#7EB2F0', '#F08FB8', '#9FD0D8'];
+const PEOPLE = new Proxy({
   you: { name: 'You', ini: 'Y', color: 'var(--you)' },
   ana: { name: 'Ana', ini: 'A', color: 'var(--ana)' },
   leo: { name: 'Leo', ini: 'L', color: 'var(--leo)' }
-};
+}, {
+  get(t, k) {
+    if (typeof k !== 'string' || k in t) return t[k];
+    if (!k.startsWith('imp:')) return { name: 'Someone', ini: '?', color: 'var(--muted)' };
+    const name = k.slice(4).replace(/(^|\s)\S/g, c => c.toUpperCase()) || 'Someone';
+    return (t[k] = { name, ini: name[0].toUpperCase(), color: PERSON_COLS[Object.keys(t).length % PERSON_COLS.length] });
+  }
+});
+// a file's imported authors, as it saved them
+const addPeople = ps => { for (const [k, v] of Object.entries(ps || {})) if (!(k in PEOPLE) && v && v.name) PEOPLE[k] = { name: v.name, ini: (v.name.trim()[0] || '?').toUpperCase(), color: v.color || PERSON_COLS[0] }; };
+if (typeof BOOT !== 'undefined' && BOOT && BOOT.data) Object.values(BOOT.data).forEach(d => addPeople(d && d.people));
 let comments = bootOr('comments', [
   { id: 'c1', author: 'you', time: 'Yesterday', body: 'Too abstract? Maybe "a drawer of loose parts", something you can picture.', original: 'a pile of loose parts', replies: [] },
   { id: 'c2', author: 'ana', time: '2h', body: 'Could you show this with one of your own drafts? A real example would land harder here.', original: 'A fast draft tends to commit early',
@@ -3184,16 +3198,16 @@ let exCmts = [];
 
 function exContent() {
   // the document as it'll be written out: comments and idea marks become plain text (or numbered notes), citation chips become text
-  const src = page.cloneNode(true), notes = [], mode = exCmMode();
+  const src = page.cloneNode(true), notes = [], refs = [], mode = exCmMode();
   exCmts = [];
   src.querySelectorAll('.meta, .mk').forEach(n => n.remove());
   // footnotes always export; comments join the same numbered notes (in reading order) "As notes",
   // or stay on their passage as real comments "In the margin" (resolved ones are left out either way)
   src.querySelectorAll('sup.fn, .cm').forEach(n => {
-    if (n.matches('sup.fn')) { notes.push({ fn: n.dataset.note || '' }); n.replaceWith(Object.assign(document.createElement('sup'), { textContent: notes.length })); return; }
+    if (n.matches('sup.fn')) { notes.push({ fn: n.dataset.note || '' }); const r = Object.assign(document.createElement('sup'), { textContent: notes.length }); refs.push(r); n.replaceWith(r); return; }
     const c = comments.find(x => x.id === n.dataset.id && !x.resolved);
     if (!c) return;
-    if (mode === 'As notes') { notes.push(c); n.after(Object.assign(document.createElement('sup'), { textContent: notes.length })); }
+    if (mode === 'As notes') { notes.push(c); const r = Object.assign(document.createElement('sup'), { textContent: notes.length }); refs.push(r); n.after(r); }
     else if (mode === 'In the margin') { exCmts.push(c); n.className = 'xcm'; n.removeAttribute('style'); n.dataset.n = exCmts.length; }
   });
   src.querySelectorAll('hr.sbreak').forEach(n => n.replaceWith(Object.assign(document.createElement('p'), { className: 'xbreak', textContent: '*  *  *' })));
@@ -3203,8 +3217,11 @@ function exContent() {
   const blocks = [...src.children].filter(n => n.textContent.trim());
   const cited = [...new Set([...page.querySelectorAll('.cite')].map(c => c.dataset.src))].map(id => SOURCES.find(s => s.id === id)).filter(Boolean);
   if (notes.length) {
-    blocks.push(Object.assign(document.createElement('h2'), { textContent: 'Notes' }));
-    notes.forEach((c, i) => { const p = document.createElement('p'); p.className = 'xnote'; p.innerHTML = 'fn' in c ? `${i + 1}.&ensp;${esc(c.fn)}` : `${i + 1}.&ensp;<b>${esc(c.author === 'you' ? ((SET.name || '').trim() || 'You') : PEOPLE[c.author].name)}:</b> ${esc(c.body)}`; blocks.push(p); });
+    // Word and OpenDocument make these real footnotes (formats.js): each reference carries its note's text, and the
+    // Notes section is marked so they can leave it out. The other formats keep the numbered Notes section.
+    const h = Object.assign(document.createElement('h2'), { textContent: 'Notes' }); h.dataset.notes = '1'; blocks.push(h);
+    notes.forEach((c, i) => { const p = document.createElement('p'); p.className = 'xnote'; p.dataset.fnd = '1'; p.innerHTML = 'fn' in c ? `${i + 1}.&ensp;${esc(c.fn)}` : `${i + 1}.&ensp;<b>${esc(c.author === 'you' ? ((SET.name || '').trim() || 'You') : PEOPLE[c.author].name)}:</b> ${esc(c.body)}`; blocks.push(p);
+      if (refs[i]) refs[i].dataset.fn = p.textContent.replace(/^\d+\.\s*/, ''); });
   }
   if (EX.bib && cited.length) {
     blocks.push(Object.assign(document.createElement('h2'), { textContent: 'Bibliography' }));
@@ -4920,9 +4937,9 @@ function finishImportMarks(box, notes) {
   box.innerHTML = box.innerHTML.replace(/[-]/g, '');
   box.querySelectorAll('span.cm').forEach(s => { if (!s.textContent.trim()) { s.replaceWith(...s.childNodes); } });
   // comments become real ones: authors join PEOPLE, the anchored passage is the quote
-  const out = [], cols = ['#F0A27E', '#7DD3A8', '#E6D27C', '#7EB2F0', '#F08FB8', '#9FD0D8'];
+  const out = [], cols = PERSON_COLS;
   const who = name => {
-    const key = 'imp:' + name.toLowerCase(); if (PEOPLE[key]) return key;
+    const key = 'imp:' + name.toLowerCase(); if (key in PEOPLE) return key;
     const known = Object.keys(PEOPLE).find(k => PEOPLE[k].name.toLowerCase() === name.toLowerCase()); if (known) return known;
     PEOPLE[key] = { name, ini: name.trim()[0].toUpperCase(), color: cols[Object.keys(PEOPLE).length % cols.length] }; return key;
   };
@@ -5088,6 +5105,7 @@ function addOpened(id, f) {
   for (const raw of f.versions || []) { try { const v = JSON.parse(raw); if (v && v.id) { list.push(v); P.written[`${id}|v|${v.id}`] = raw; } } catch {} }
   VERS[id] = list;
   let data = {}; try { data = f.data ? JSON.parse(f.data) : {}; } catch {}
+  addPeople(data.people);
   if (id === DATAKEY) { comments = data.comments || []; notes = data.notes || []; links = data.links || []; SOURCES = data.sources || []; }
   else FILEDATA[id] = { comments: data.comments || [], notes: data.notes || [], links: data.links || [], sources: data.sources || [] };
   if (data.fileset) FILESET[id] = data.fileset;

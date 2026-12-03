@@ -65,7 +65,10 @@
   // what goes in a file besides its text and versions
   function fileData(id) {
     const d = fileDataOf(id);
-    return json({ comments: d.comments || [], notes: d.notes || [], links: d.links || [], sources: d.sources || [], ...(FILESET[id] ? { fileset: FILESET[id] } : {}) });
+    // the names of the file's imported comment authors ("imp:…"), so they come back with the file
+    const people = {};
+    for (const c of d.comments || []) for (const a of [c.author, ...(c.replies || []).map(r => r.author)]) if (/^imp:/.test(a || '') && !people[a]) { const p = PEOPLE[a]; people[a] = { name: p.name, color: p.color }; }
+    return json({ comments: d.comments || [], notes: d.notes || [], links: d.links || [], sources: d.sources || [], ...(FILESET[id] ? { fileset: FILESET[id] } : {}), ...(Object.keys(people).length ? { people } : {}) });
   }
 
   const written = {};   // "workspace.json", "<id>|html", "<id>|data", "<id>|v|<version id>" → text last written (or read)

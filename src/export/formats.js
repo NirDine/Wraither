@@ -13,6 +13,8 @@ const xml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(
 /* ---------- the model: blocks of runs ---------- */
 // block: { type: title | subtitle | h2 | h3 | p | quote | li | break | note | notesHead, list: 'ul'|'ol', listId, runs }
 // run:   { t, b, i, u, s, sup, href } · { br: true } · { cmStart: n } · { cmEnd: n }
+//        a note reference is { t: its number, sup: true, fn: the note's text }; the Notes section's heading has
+//        fnList and its notes fnDef, so Word and OpenDocument can write real footnotes and leave that section out
 function runsOf(el, f = {}, out = []) {
   for (const n of el.childNodes) {
     if (n.nodeType === 3) { const t = n.data.replace(/[\r\n\t]+/g, ' '); if (t) out.push({ ...f, t }); continue; }
@@ -20,6 +22,7 @@ function runsOf(el, f = {}, out = []) {
     const tag = n.tagName;
     if (tag === 'BR') { out.push({ br: true }); continue; }
     if (n.matches('span.xcm')) { const id = +n.dataset.n; out.push({ cmStart: id }); runsOf(n, f, out); out.push({ cmEnd: id }); continue; }
+    if (tag === 'SUP' && n.dataset.fn != null) { out.push({ ...f, t: n.textContent, sup: true, fn: n.dataset.fn }); continue; }
     const g = { ...f };
     if (tag === 'B' || tag === 'STRONG') g.b = true;
     else if (tag === 'I' || tag === 'EM') g.i = true;
@@ -48,7 +51,9 @@ export function model(blocks) {
     else if (b.classList.contains('sub')) type = 'subtitle';
     else if (b.classList.contains('xbreak')) type = 'break';
     else if (b.classList.contains('xnote')) type = 'note';
-    out.push({ type, runs: type === 'break' ? [] : trim(runsOf(b)) });
+    const blk = { type, runs: type === 'break' ? [] : trim(runsOf(b)) };
+    if (b.dataset.notes) blk.fnList = true; if (b.dataset.fnd) blk.fnDef = true;
+    out.push(blk);
   }
   return out;
 }
@@ -68,7 +73,7 @@ function mdInline(runs) {
     if (r.sup && /^\d+$/.test(r.t)) { s += `[^${r.t}]`; continue; }
     let t = r.t.replace(/([\\`*_[\]])/g, '\\$1');
     const lead = t.match(/^\s*/)[0], tail = t.match(/\s*$/)[0]; t = t.trim();
-    if (!t) { s += lead + tail; continue; }
+    if (!t) { s += r.t; continue; }   // only spaces (e.g. between two spell-marked words): once, not as lead + tail
     if (r.s) t = `~~${t}~~`;
     if (r.i) t = `*${t}*`;
     if (r.b) t = `**${t}**`;
@@ -313,7 +318,10 @@ export async function toDOCX(m, o) {
     (c.replies || []).forEach(r => cms.push({ wid: cms.length, n, author: r.author, body: r.body, pid: paraId(cms.length), parent: paraId(wid) }));
   });
   const byN = n => cms.filter(c => c.n === n);
+  // footnotes: each note reference becomes a real Word footnote (numbered by Word, at the foot of its page)
+  const fns = [];
   const run = r => {
+    if (r.fn != null) { fns.push(r.fn); return `<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteReference w:id="${fns.length}"/></w:r>`; }
     if (r.br) return '<w:r><w:br/></w:r>';
     if (r.cmStart) return byN(r.cmStart).map(c => `<w:commentRangeStart w:id="${c.wid}"/>`).join('');
     if (r.cmEnd) return byN(r.cmEnd).map(c => `<w:commentRangeEnd w:id="${c.wid}"/><w:r><w:rPr><w:rStyle w:val="CommentReference"/></w:rPr><w:commentReference w:id="${c.wid}"/></w:r>`).join('');
@@ -328,7 +336,7 @@ export async function toDOCX(m, o) {
   const olIds = [...new Set(m.filter(b => b.list === 'ol').map(b => b.listId))];
   const numOf = b => b.list === 'ul' ? 1 : 2 + olIds.indexOf(b.listId);
   const STY = { title: 'Title', subtitle: 'Subtitle', h2: 'Heading1', notesHead: 'Heading1', h3: 'Heading2', quote: 'Quote', note: 'NoteText', break: 'Break', li: 'ListParagraph' };
-  const body = m.map(b => {
+  const body = m.filter(b => !b.fnList && !b.fnDef).map(b => {   // the Notes section: its notes are footnotes now
     let pPr = `<w:pStyle w:val="${STY[b.type] || 'Normal'}"/>`;
     if (b.type === 'li') pPr += `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${numOf(b)}"/></w:numPr>`;
     const inner = b.type === 'break' ? `<w:r>${wt('*  *  *')}</w:r>` : b.runs.map(run).join('');
@@ -359,6 +367,8 @@ ${pstyle('ListParagraph', 'List Paragraph', '', '<w:spacing w:after="60"/><w:ind
 <w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:rPr><w:color w:val="${head === ink ? '2F5DAA' : head}"/><w:u w:val="single"/></w:rPr></w:style>
 <w:style w:type="character" w:styleId="CommentReference"><w:name w:val="annotation reference"/><w:rPr><w:sz w:val="16"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="CommentText"><w:name w:val="annotation text"/><w:basedOn w:val="Normal"/><w:rPr><w:sz w:val="20"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="FootnoteText"><w:name w:val="footnote text"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:rPr><w:sz w:val="${Math.round(sz * 0.8)}"/><w:szCs w:val="${Math.round(sz * 0.8)}"/></w:rPr></w:style>
+<w:style w:type="character" w:styleId="FootnoteReference"><w:name w:val="footnote reference"/><w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Footer"><w:name w:val="footer"/><w:basedOn w:val="Normal"/><w:pPr><w:jc w:val="center"/><w:spacing w:after="0"/></w:pPr><w:rPr><w:sz w:val="${Math.round(sz * 0.8)}"/></w:rPr></w:style>
 </w:styles>`);
   const lvl = ol => `<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="${ol ? 'decimal' : 'bullet'}"/><w:lvlText w:val="${ol ? '%1.' : '•'}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl>`;
@@ -380,12 +390,19 @@ ${olIds.map((_, i) => `<w:num w:numId="${2 + i}"><w:abstractNumId w:val="1"/><w:
   rels.push('<Relationship Id="rNm" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>');
   rels.push('<Relationship Id="rSe" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>');
   z.file('word/settings.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:settings ${W_NS}>${bg ? '<w:displayBackgroundShape/>' : ''}<w:defaultTabStop w:val="720"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`);
+<w:settings ${W_NS}>${bg ? '<w:displayBackgroundShape/>' : ''}<w:defaultTabStop w:val="720"/>${fns.length ? '<w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/></w:footnotePr>' : ''}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`);
   if (o.nums) {
     z.file('word/footer1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:ftr ${W_NS}><w:p><w:pPr><w:pStyle w:val="Footer"/></w:pPr><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>`);
     rels.push('<Relationship Id="rFt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>');
     types.push('<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>');
+  }
+  if (fns.length) {
+    z.file('word/footnotes.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:footnotes ${W_NS}><w:footnote w:type="separator" w:id="-1"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:separator/></w:r></w:p></w:footnote><w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>
+${fns.map((t, i) => `<w:footnote w:id="${i + 1}"><w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr><w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r><w:r>${wt(' ' + t)}</w:r></w:p></w:footnote>`).join('')}</w:footnotes>`);
+    rels.push('<Relationship Id="rFn" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/>');
+    types.push('<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>');
   }
   if (cms.length) {
     const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
@@ -428,7 +445,9 @@ export async function toODT(m, o) {
   };
   const now = new Date().toISOString().replace(/\.\d+Z$/, '');
   const cmXML = (c, name, parent) => `<office:annotation office:name="${name}"${parent ? ` loext:parent-name="${parent}"` : ''}><dc:creator>${xml(c.author)}</dc:creator><dc:date>${now}</dc:date>${String(c.body).split('\n').map(l => `<text:p>${xml(l)}</text:p>`).join('')}</office:annotation>`;
+  let fnN = 0;   // footnotes: each note reference becomes a real footnote, numbered by LibreOffice
   const inl = runs => runs.map(r => {
+    if (r.fn != null) { fnN++; return `<text:note text:id="ftn${fnN}" text:note-class="footnote"><text:note-citation>${fnN}</text:note-citation><text:note-body><text:p text:style-name="Footnote">${xml(r.fn)}</text:p></text:note-body></text:note>`; }
     if (r.br) return '<text:line-break/>';
     if (r.cmStart) {
       const c = o.comments[r.cmStart - 1]; if (!c) return '';
@@ -443,7 +462,7 @@ export async function toODT(m, o) {
   const P = { title: 'Title', subtitle: 'Subtitle', quote: 'Quotations', note: 'Note', break: 'Break', p: 'Text_20_body' };
   let body = '', open = null;
   const close = () => { if (open) { body += '</text:list>\n'; open = null; } };
-  m.forEach(b => {
+  m.filter(b => !b.fnList && !b.fnDef).forEach(b => {   // the Notes section: its notes are footnotes now
     if (b.type !== 'li' || !open || open.listId !== b.listId) close();
     const t = inl(b.runs);
     if (b.type === 'li') {
@@ -477,6 +496,7 @@ ${ps('Heading_20_1', 'Heading 1', ' fo:margin-top="24pt" fo:margin-bottom="8pt" 
 ${ps('Heading_20_2', 'Heading 2', ' fo:margin-top="18pt" fo:margin-bottom="6pt" fo:keep-with-next="always" fo:line-height="115%"', ` fo:font-size="${pt(1.2)}" fo:font-weight="bold" fo:color="${o.head}"`, 'Standard', 'Text_20_body', ' style:default-outline-level="2" style:class="text"')}
 ${ps('Quotations', 'Quotations', ` fo:margin-left="0.33in" fo:margin-bottom="${pt(0.75)}" fo:border-left="1.5pt solid ${o.head}" fo:padding-left="0.12in"`, ' fo:font-style="italic"')}
 ${ps('Note', 'Note', ' fo:margin-bottom="4pt"', ` fo:font-size="${pt(0.88)}"`)}
+${ps('Footnote', 'Footnote', ' fo:margin-left="0.2in" fo:text-indent="-0.2in" fo:margin-bottom="0pt" fo:line-height="100%"', ` fo:font-size="${pt(0.8)}"`, 'Standard', 'Footnote', ' style:class="extra"')}
 ${ps('Break', 'Section break', ' fo:text-align="center" fo:margin-top="12pt" fo:margin-bottom="12pt"')}
 ${ps('List_20_Item', 'List Item', ' fo:margin-bottom="3pt"')}
 ${ps('Footer', 'Footer', ' fo:text-align="center"', ` fo:font-size="${pt(0.8)}"`, 'Standard', 'Footer')}

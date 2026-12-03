@@ -1654,6 +1654,14 @@ select.sinp option{background:var(--raised)}
 .sprint .w{color:var(--muted)}
 .sprint.paused .fg{stroke:var(--muted)}
 .sprint.paused .t{color:var(--muted)}
+/* a finished sprint: its result sits in the timer's place, quietly, until it fades or is clicked */
+.sprint.done{padding-left:7px;border-color:color-mix(in srgb,var(--brand-text) 35%,var(--line));animation:sprdone .5s ease-out}
+.sprint.done .ok{display:flex;color:var(--brand-text)}
+@keyframes sprdone{from{opacity:0;transform:translateY(4px)}}
+/* in focus mode the footer is faint: it comes up for a few seconds when a sprint ends, then goes back */
+.app.focus .foot.sprlit{animation:sprlit 6s ease-in-out}
+@keyframes sprlit{0%,70%{opacity:1}100%{opacity:.35}}
+body.no-motion .sprint.done,body.no-motion .app.focus .foot.sprlit{animation:none}
 .dialog.spr{width:380px}
 .dialog.spr .segc{width:max-content}
 .opt{font-weight:400;color:var(--muted);opacity:.75;margin-left:4px}

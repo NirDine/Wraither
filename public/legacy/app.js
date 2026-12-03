@@ -4608,7 +4608,12 @@ ctx.addEventListener('click', e => {
   const selectEl = el => { const r = document.createRange(); r.selectNodeContents(el); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); };
   if (t.kind === 'ver') { verAction(k, t.id); return; }
   if (t.kind === 'cmt') { cmtAction(k, t); return; }
-  if (t.kind === 'sprint') { k === 'spause' ? pauseSprint() : endSprint(false); return; }
+  if (t.kind === 'sprint') {
+    if (k === 'sagain') { const r = SPR.result; clearSprintResult(); startSprint(r.planned, r.target, app.classList.contains('focus')); }
+    else if (k === 'sdismiss') clearSprintResult();
+    else k === 'spause' ? pauseSprint() : endSprint(false);
+    return;
+  }
   if (t.kind === 'note' || t.kind === 'wall') { noteAction(k, t.id); return; }
   if (t.kind === 'src' || t.kind === 'srclist') { srcAction(k, t.id); return; }
   if (k === 'fix' || k === 'syn') { replaceWord(t, b.dataset.w); return; }
@@ -5493,6 +5498,7 @@ function openSprint() {
   modal.querySelector('[data-sprlockset]')?.addEventListener('click', () => { closeModal(); showSettings('goals'); });
 }
 function startSprint(min, target, focus) {
+  clearTimeout(SPR.fade); SPR.result = null; $('.foot')?.classList.remove('sprlit');
   Object.assign(SPR, { on: true, paused: false, dur: min * 60000, target, start: Date.now(), banked: 0, file: curFileId(), w0: countWords(), words: 0, lock: !!SET.sprLock }); lockAsk = false;
   clearInterval(SPR.tick); SPR.tick = setInterval(drawSprint, 1000); drawSprint();
   if (!gallery.hidden) { app.classList.remove('at-gallery'); gallery.hidden = true; }
@@ -5503,7 +5509,17 @@ function startSprint(min, target, focus) {
 function drawSprint() {
   const pill = $('#sprintPill'); if (!pill) return;
   sprLockWindow();
-  pill.hidden = !SPR.on; $('#sprGo').hidden = SPR.on; if (!SPR.on) return;   // the timer takes the start button's place
+  const done = !SPR.on && SPR.result;
+  pill.hidden = !SPR.on && !done; $('#sprGo').hidden = SPR.on || !!done;   // the timer takes the start button's place
+  pill.classList.toggle('done', !!done);
+  if (done) {   // the sprint just ended: its result, in the timer's place, until it fades or is clicked
+    const r = SPR.result;
+    pill.classList.remove('paused');
+    pill.innerHTML = `<span class="ok">${icon(r.hit ? 'check' : 'clock', 13)}</span><span class="t">+${fmt(r.words)}</span><span class="w">${r.timeUp ? (r.hit ? 'target reached' : 'time’s up') : 'sprint ended'} · ${r.min} min</span>`;
+    pill.title = `${r.pace} words a minute${r.target ? ` · target ${fmt(r.target)}` : ''} · saved in Stats · click for another sprint`;
+    return;
+  }
+  if (!SPR.on) return;
   if (curFileId() === SPR.file) SPR.words = Math.max(0, countWords() - SPR.w0);
   const left = Math.max(0, SPR.dur - sprElapsed()), s = Math.ceil(left / 1000), C = 2 * Math.PI * 7;
   pill.classList.toggle('paused', SPR.paused);
@@ -5521,15 +5537,15 @@ function endSprint(timeUp) {
   if (ms < 30000 && !words) { toast('Sprint cancelled'); return; }
   const run = { at: Date.now(), min, planned: SPR.dur / 60000, words, target: SPR.target, file: fileNameOf(SPR.file) };
   STATS.sprints.unshift(run);
-  if (app.classList.contains('focus')) toggleFocus(false);
-  const hit = run.target && words >= run.target, pace = Math.round(words / min);
-  modal.innerHTML = `<div class="scrim"><div class="dialog sprdone" role="dialog" aria-modal="true" aria-label="Sprint finished">
-    <div class="sprbig"><b>${fmt(words)}</b><span>words in ${min} min</span></div>
-    <h3>${timeUp ? (hit ? 'Target reached' : 'Time’s up') : 'Sprint ended'}</h3>
-    <p class="dsub">${pace} words a minute${run.target ? ` · target ${fmt(run.target)}${hit ? ', done' : `, ${fmt(run.target - words)} to go`}` : ''}. It’s saved in Stats.</p>
-    <div class="dact"><button class="cancel" data-close>Done</button><button class="post" data-sprmore>Another sprint</button></div></div></div>`;
-  modal.querySelector('[data-sprmore]').addEventListener('click', () => { closeModal(); startSprint(run.planned, run.target, true); });
+  // No dialog and focus mode stays on: the result takes the timer's place in the footer, lights up for a moment
+  // and then sits there quietly until it fades (or you click it: another sprint, or dismiss)
+  const hit = !!(run.target && words >= run.target);
+  SPR.result = { words, min, hit, timeUp, target: run.target, planned: run.planned, pace: Math.round(words / min) };
+  drawSprint();
+  const foot = $('.foot'); foot?.classList.remove('sprlit'); void foot?.offsetWidth; foot?.classList.add('sprlit');
+  clearTimeout(SPR.fade); SPR.fade = setTimeout(clearSprintResult, 45000);
 }
+function clearSprintResult() { clearTimeout(SPR.fade); if (!SPR.result) return; SPR.result = null; $('.foot')?.classList.remove('sprlit'); drawSprint(); }
 $('#sprintPill').addEventListener('click', e => openCtx(e, { kind: 'sprint' }));
 $('#sprGo').addEventListener('click', () => openSprint());
 document.addEventListener('keydown', e => {
@@ -5946,7 +5962,9 @@ function mergeConflicts(conflicts, back, who, done) {
   modal.querySelector('[data-mdone]').addEventListener('click', apply);
   modal.querySelector('[data-mdone]').focus();
 }
-const sprintMenu = () => `<div class="ctxh">Writing sprint</div>${mi('spause', SPR.paused ? 'reopen' : 'clock', SPR.paused ? 'Resume' : 'Pause')}${mi('send', 'check', 'End sprint now')}`;
+const sprintMenu = () => SPR.result && !SPR.on
+  ? `<div class="ctxh">${fmt(SPR.result.words)} words in ${SPR.result.min} min · ${SPR.result.pace} a minute</div>${mi('sagain', 'clock', `Another ${SPR.result.planned}-minute sprint`)}${mi('sdismiss', 'x', 'Dismiss')}`
+  : `<div class="ctxh">Writing sprint</div>${mi('spause', SPR.paused ? 'reopen' : 'clock', SPR.paused ? 'Resume' : 'Pause')}${mi('send', 'check', 'End sprint now')}`;
 
 /* ---------- @mentions in comments ---------- */
 // Type @ in a comment to pick someone on this file; they're told (through Steam in the real app).

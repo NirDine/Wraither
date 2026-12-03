@@ -196,9 +196,15 @@
     if (!window.ED) await new Promise(ok => window.addEventListener('ed-ready', ok, { once: true }));
     const page = document.getElementById('page');
     window.ED.mount(page, window.BOOT && window.BOOT.files && window.BOOT.files.main != null ? window.BOOT.files.main : undefined);
-    await load('/legacy/app.js');
-    await load('/legacy/persist.js');
-    if (T && typeof openLaunchFiles === 'function') openLaunchFiles();
+    try {
+      await load('/legacy/app.js');
+      await load('/legacy/persist.js');
+      if (T && typeof openLaunchFiles === 'function') await openLaunchFiles().catch(e => console.error('opening the launch files', e));
+    } finally {
+      // show the page once the app has laid itself out (index.html starts it hidden); a frame later, so the saved
+      // layout is drawn before animations come back on
+      requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('booting')));
+    }
     if (window.BOOT_ERROR) toast('Couldn’t read the projects folder. Started with the sample files; nothing was overwritten.');
     else if (window.BOOT && BOOT.notes && BOOT.notes.length) toast(BOOT.notes[0]);
   })();

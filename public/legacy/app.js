@@ -155,13 +155,9 @@ const ownAuthors = (list, to = ME) => { for (const c of list || []) { if (c.auth
 if (typeof BOOT !== 'undefined' && BOOT && BOOT.data) Object.entries(BOOT.data).forEach(([id, d]) => { addPeople(d && d.people, id); ownAuthors(d && d.comments); });
 let comments = bootOr('comments', [
   { id: 'c1', author: 'you', time: 'Yesterday', body: 'Too abstract? Maybe "a drawer of loose parts", something you can picture.', original: 'a pile of loose parts', replies: [] },
-  { id: 'c2', author: 'ana', time: '2h', body: 'Could you show this with one of your own drafts? A real example would land harder here.', original: 'A fast draft tends to commit early',
-    replies: [{ author: 'you', time: '1h', body: 'Good call. The first version of this intro would work.' }, { author: 'ana', time: '20m', body: 'Perfect, that is exactly the kind of example I meant.' }] },
-  { id: 'c3', author: 'leo', time: '35m', body: 'Nice setup for the next section. Keep this one.', original: 'cut their favorite line because it did not belong anymore', replies: [] },
-  { id: 'c4', author: 'you', time: 'Just now', body: 'Use as the pull quote, or move it up into the intro?', original: 'A draft is a question you ask yourself out loud.', replies: [] },
-  { id: 'c5', author: 'leo', time: '3d', body: 'Love this heading. It says exactly what the section does.', original: 'Cutting what you love', replies: [], resolved: true }
+  { id: 'c4', author: 'you', time: 'Just now', body: 'Use as the pull quote, or move it up into the intro?', original: 'A draft is a question you ask yourself out loud.', replies: [] }
 ]);
-let selected = BW ? null : 'c2', openMenu = null, composer = null, nextId = bootCount('nextId', 6);
+let selected = null, openMenu = null, composer = null, nextId = bootCount('nextId', 6);
 let editing = null;   // { id, ri } — the comment (ri = -1) or reply (ri = index) being edited in place
 /* ---------- your access to the open file: owner / edit / comment ----------
    comment: read, comment and reply (edit or delete only your own) · edit: change the text too · owner: everything.
@@ -188,7 +184,7 @@ function readOnlyCtx(t) {
   if (t.kind === 'cite') return `${mi('srcopen', 'research', 'Open in Bibliography')}${mi('srccopy', 'copy', 'Copy citation')}`;
   return `${mi('para', '', 'Select paragraph')}${find}`;
 }
-const expanded = new Set(['c3']);
+const expanded = new Set();
 
 /* ---------- notes (post-its) and idea links (sample data) ---------- */
 // A note lives on its own; a link ties a range of essay text to one note.

@@ -2634,6 +2634,8 @@ gallery.addEventListener('click', e => {
   if (s) { const k = s.dataset.gsort; GAL.sort = { k, dir: GAL.sort.k === k ? -GAL.sort.dir : (k === 'name' || k === 'sec' ? 1 : -1) }; renderGallery(); return; }
 }, true);
 const GAL_VIEWS = { home: 'Recent', all: 'All projects', trash: 'Trash' };   // notes live in each file now, on its own wall
+// the logo at the top of the gallery's sidebar: back to Recent, from All projects or Trash
+gallery.querySelector('.gbrand')?.addEventListener('click', () => setGalView('home'));
 function setGalView(v) {
   GAL.view = v; GAL.selMode = false; GAL.sel.clear(); closeGctx();
   gallery.querySelectorAll('.gnav button').forEach(b => b.toggleAttribute('aria-current', b.getAttribute('aria-label') === GAL_VIEWS[v]));

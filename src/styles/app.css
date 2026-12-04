@@ -1006,7 +1006,9 @@ padding:14px;display:grid;gap:12px;background:var(--raised);border:1px solid var
 /* laid out like Notes: the title (with its count) in a row of its own; the search up beside the window buttons */
 .ghead{height:72px}
 .ghead h1{margin:0 auto 0 0;font-size:18px;font-weight:600;color:var(--text);display:flex;align-items:center;gap:8px}
-.ghead .bsearch{align-self:flex-start;margin-top:9px}
+.ghead .bsearch,.ghead .gempty-btn{align-self:flex-start;margin-top:9px}   /* level with the window buttons */
+.ghead .gempty-btn{height:30px;border-radius:8px;border-color:var(--line);padding:0 12px 0 10px}   /* drawn like the search box beside it */
+.gside .gbrand{cursor:pointer}
 .ghead .bsearch{margin-left:0;height:30px}.ghead .gaddsec{margin-left:0}
 .ggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:24px 22px}
 .card{position:relative;display:grid;gap:10px;text-align:left;min-width:0;user-select:none}

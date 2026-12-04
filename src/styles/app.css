@@ -27,10 +27,10 @@
 .light .toolbar{border-color:var(--border)}
 .light .tab .tx:hover{background:var(--hover)}
 .light .ncard::after{background:linear-gradient(225deg,var(--bg) 50%,color-mix(in srgb,var(--n) 40%,var(--raised)) 50%)}
-.light .pi,.light .ncard,.light .mini{background:color-mix(in srgb,var(--n) 22%,var(--raised))}
+.light .pi,.light .ncard{background:color-mix(in srgb,var(--n) 22%,var(--raised))}
 .light .flyout,.light .toolbar,.light .selmenu,.light .menu,.light .findbar,.light .gselbar{box-shadow:0 12px 30px -10px rgba(30,26,20,.2),0 1px 2px rgba(30,26,20,.06)}
 .light .palette,.light .dialog,.light .setv.float .setcard,.light .ncard{box-shadow:0 30px 70px -24px rgba(30,26,20,.35),0 2px 6px rgba(30,26,20,.06)}
-.light .pi,.light .mini{box-shadow:0 1px 0 rgba(30,26,20,.08),0 10px 20px -14px rgba(30,26,20,.35)}
+.light .pi{box-shadow:0 1px 0 rgba(30,26,20,.08),0 10px 20px -14px rgba(30,26,20,.35)}
 .light .pi:hover{box-shadow:0 1px 0 rgba(30,26,20,.08),0 16px 26px -14px rgba(30,26,20,.4)}
 .light .sheet{box-shadow:0 -6px 18px -10px rgba(30,26,20,.2)}
 .light .tgl::after{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}
@@ -48,13 +48,10 @@ svg.i{flex:none;display:block}
 .shell{height:100%;display:flex;flex-direction:column;gap:12px;padding-block:12px 16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 
 /* prototype bar */
-.proto{display:flex;align-items:center;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--icon)}
-.proto b{font-weight:600;color:var(--bright);font-size:13px}
+
 .chip{padding:2px 8px;border:1px solid var(--border);border-radius:20px;font-size:11px}
 .seg{display:inline-flex;align-items:center;gap:8px;margin-left:auto}
-.seg-btns{display:inline-flex;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:2px}
-.seg-btns button{padding:4px 10px;border-radius:6px;font-size:12px;color:var(--icon)}
-.seg-btns button[aria-pressed="true"]{background:var(--hover);color:var(--bright)}
+
 .ghost{padding:5px 10px;border-radius:6px;border:1px solid var(--border);font-size:12px;color:var(--icon)}
 .ghost:hover{color:var(--bright)}
 
@@ -332,8 +329,7 @@ del.rv{color:color-mix(in srgb,var(--red) 70%,var(--text));text-decoration:line-
 p.rvp{box-shadow:-14px 0 0 -12px var(--green)}
 .app.reviewing .page{caret-color:transparent}
 .app.reviewing #toolbar{display:none!important}
-.rvcard .jtx b{white-space:normal;line-height:1.35}
-.rvcard .rvtx{margin:0;font-size:12px;line-height:1.55;color:var(--soft)}
+
 .rvbar{position:absolute;top:52px;left:50%;transform:translateX(-50%);z-index:9;width:min(540px,calc(100% - 48px));box-sizing:border-box;padding:10px 10px 10px 12px;background:var(--raised);border:1px solid var(--border);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.45);display:grid;grid-template-columns:minmax(0,1fr);gap:9px;animation:jin .2s ease-out}
 .light .rvbar{box-shadow:0 10px 28px -10px rgba(30,26,20,.28)}
 .rvbar[hidden]{display:none}
@@ -351,10 +347,7 @@ p.rvp{box-shadow:-14px 0 0 -12px var(--green)}
 .rvno:hover{background:var(--hover);color:var(--text)}
 .rvok{background:var(--brand);color:#fff;font-weight:600}
 .rvok:hover{filter:brightness(1.08)}
-.rvpill{display:flex;align-items:center;gap:6px;height:24px;padding:0 9px 0 3px;border-radius:12px;border:1px solid var(--border);font-size:11.5px;font-weight:500;color:var(--body)}
-.rvpill:hover{background:var(--hover);color:var(--text)}
-.rvpill[hidden]{display:none}
-.rvpill .a{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:9.5px;font-weight:600;color:#1B1B1B}
+
 .sprgo{display:grid;place-items:center;width:26px;height:26px;border-radius:6px;color:var(--muted)}
 .sprgo:hover{background:var(--hover);color:var(--text)}
 .sprgo[hidden],[data-access="comment"] .sprgo{display:none}
@@ -412,8 +405,7 @@ p.rvp{box-shadow:-14px 0 0 -12px var(--green)}
 .chead{position:absolute;top:0;left:0;right:0;height:72px;padding:0 24px;display:flex;align-items:center;justify-content:space-between;background:var(--panel);z-index:3}
 .chead h2{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;font-weight:600;color:var(--text)}
 .count{padding:1px 7px;border-radius:10px;background:var(--raised);font-size:11px;font-weight:500;color:var(--body)}
-.people{display:flex}
-.people span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:600;color:#111315;box-shadow:0 0 0 2px var(--panel);margin-left:-4px}
+
 .list{position:absolute;top:0;left:24px;right:24px;will-change:transform}
 .list>.thread{position:absolute;left:0;right:0}
 .cfoot{position:absolute;left:0;right:0;bottom:0;height:40px;padding:0 24px;display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);background:var(--panel);font-size:12px;color:var(--muted);z-index:3}
@@ -627,10 +619,10 @@ kbd{font-family:var(--ui);font-size:10px;font-weight:500;color:var(--muted);bord
 
 /* ---------- v1 snapshot / v2 navigation pass ---------- */
 body:not(.v2) .v2only{display:none!important}
-body.v2 .v1only{display:none!important}
+
 /* v3 builds on v2: one file per project, so no project layer in between */
 body.v3 .v3hide{display:none!important}
-body:not(.v3) .v3only{display:none!important}
+
 body.v4 .v4hide{display:none!important}
 body:not(.v4) .v4only{display:none!important}
 body.v2 .editor{grid-template-rows:48px minmax(0,1fr) 40px}
@@ -687,14 +679,10 @@ body.v2 .sbar{top:64px}
 .tab.dropr{box-shadow:inset -2px 0 0 var(--brand)}
 /* people in that file right now: a small overlapping face stack after the title, ringed in the tab's own colour */
 .tab{--tbg:var(--editor)}
-.tab:has(.tpres){max-width:280px}   /* room for the faces without cutting the title shorter */
+
 .tab:hover{--tbg:var(--hover)}
 .tab.on{--tbg:var(--raised)}
-.tpres{display:flex;align-items:center;flex:none;margin-left:1px}
-.tpres>span{width:16px;height:16px;border-radius:50%;display:grid;place-items:center;font-size:8.5px;font-weight:600;color:#111315;box-shadow:0 0 0 1.5px var(--tbg)}
-.tpres>span+span{margin-left:-4px}
-.tpres .tpm{background:var(--thread);color:var(--bright);font-size:8px;letter-spacing:-.02em}
-.tab:not(.on):not(:hover) .tpres{opacity:.8}
+
 .tadd{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;color:var(--muted);flex:none;margin-left:2px}
 .tadd:hover{background:var(--hover);color:var(--bright)}
 #tctx{top:42px;width:220px}
@@ -809,43 +797,20 @@ body.no-motion .app.focus .rail,body.no-motion .app.focus .comments{animation:no
 
 /* projects gallery: the start screen */
 .app.at-gallery{grid-template-columns:minmax(0,1fr)!important}
-.app.at-gallery>:not(.gallery):not(#modal):not(.toast):not(.setv):not(.winctl):not(.jreq):not(.wbar){display:none!important}
+.app.at-gallery>:not(.gallery):not(#modal):not(.toast):not(.setv):not(.winctl){display:none!important}
 /* Version B, "window strip" (Stremio-style): a 32px strip across the top of the window that's almost invisible.
    It has no colour of its own: every column simply starts 32px lower and its own background fills the gap,
    so the strip only shows as empty space with small, quiet window buttons in the corner.
    All headers (tabs, tools, Search) stay where they are in the Inline version. */
-.wbar{display:none}
-.app.wb{--wc:0px;--strip:32px}
-.app.wb .rail,.app.wb .editor,.app.wb .comments,.app.wb .board,.app.wb .bib,.app.wb .statsv,.app.wb .exv,.app.wb .dash,.app.wb .gside,.app.wb .gmain{border-top:var(--strip) solid transparent}
+
 /* the strip is a drag / double-click-to-maximize area */
-.app.wb .wbar{display:block;position:absolute;top:0;left:0;right:0;height:var(--strip);z-index:5}
-.app.wb .wbar .cmdk{display:none}
-.app.wb .winctl{top:0;right:0;gap:0}
-.app.wb .winctl button{width:44px;height:var(--strip);border-radius:0;color:var(--muted)}
-.app.wb .winctl button:hover{background:var(--hover);color:var(--bright)}
-.app.wb .winctl .wclose:hover{background:#E81123;color:#fff}
-.app.wb .ghead{padding-right:44px}
-.app.wb .board .bhead{padding-right:32px}
-.app.wb .jreq{top:calc(var(--strip) + 52px)}
+
 body.v2 .app .list{top:48px}   /* the document starts below the 48px tab row, so comments start there too */
 /* join request: someone used your room code. Friends get a warm card with a primary "Let in";
    people who aren't Steam friends get a faceless avatar, a note about the room code and two equal buttons */
-.jreq{position:absolute;top:52px;right:24px;z-index:46;width:calc(392px - 48px);   /* same width and edges as the comment cards below it */
-padding:14px;display:grid;gap:12px;background:var(--raised);border:1px solid var(--border);border-radius:12px;box-shadow:0 18px 40px -12px rgba(0,0,0,.6);animation:jin .22s ease-out}
+
 @keyframes jin{from{opacity:0;transform:translateY(-6px)}}
-.jtop{display:flex;align-items:center;gap:12px}
-.jav{position:relative;flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:600;color:#111315}
-.jreq.stranger .jav{background:none;border:1.5px dashed var(--thread);color:var(--icon)}
-.jtx{min-width:0;display:grid;gap:2px}
-.jtx b{font-size:13px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.jtx span{font-size:11.5px;color:var(--muted)}
-.jreq.friend .jtx span{color:var(--green)}
-.jwarn{padding:1px 0 1px 10px;border-left:2px solid var(--amber);font-size:11.5px;line-height:1.5;color:var(--soft)}
-.jwarn button{color:var(--brand-text);font-size:11.5px;text-decoration:underline;text-underline-offset:2px}
-.jact{display:flex;justify-content:flex-end;gap:6px}
-.jbtn{padding:5px 12px;border-radius:6px;border:1px solid var(--border);font-size:12px;font-weight:500;color:var(--text)}
-.jbtn:hover{background:var(--hover);color:var(--bright)}
-.light .jreq{box-shadow:0 14px 34px -12px rgba(30,26,20,.25),0 1px 2px rgba(30,26,20,.06)}
+
 /* window controls: the app is a borderless window, so it draws its own minimize / maximize / close, flush in the top-right corner */
 /* always in the same spot on every screen: 30px tall, centred on the editor's 48px top row.
    Other screens' headers just keep their right edge clear of them. */
@@ -861,90 +826,21 @@ padding:14px;display:grid;gap:12px;background:var(--raised);border:1px solid var
 /* comments header shares the editor's 48px top row: title, count and people read as one group on the left; window buttons close the row on the right */
 .comments .chead{height:48px}
 /* comments footer: face stack + Invite left, shortcut hint right */
-.cfoot .people{padding:2px 0 2px 4px;border-radius:14px;cursor:pointer}
-.cfoot .people span{width:22px;height:22px}
-.cfoot .people .pmore{background:var(--thread);color:var(--bright);font-size:9.5px;letter-spacing:-.02em}
-.cfoot .people:hover span{box-shadow:0 0 0 2px var(--panel),0 0 0 3px var(--border)}
-.cinv{display:flex;align-items:center;gap:6px;height:26px;padding:0 9px 0 7px;margin:0 -9px 0 auto;border-radius:6px;color:var(--soft);font-size:12px}
-.cinv:hover,.cinv[aria-expanded="true"]{background:var(--hover);color:var(--bright)}
-.sharepop{position:absolute;left:16px;right:16px;bottom:48px;z-index:9;padding:16px;background:var(--raised);border:1px solid var(--border);border-radius:12px;box-shadow:0 14px 34px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:14px;max-height:calc(100% - 116px);box-sizing:border-box}   /* stays below the panel header and window buttons */
-.sharepop[hidden]{display:none}
-.sharepop>*{flex:none}
+
 /* both lists scroll on their own once they're long, and shrink first when the window is short */
-.sharepop>.sfl,.sharepop>.shlist{flex:0 1 auto;min-height:0;overflow-y:auto;margin:0 -6px;padding:0 6px;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
-.shh{display:grid;gap:3px;font-size:13px;font-weight:600;color:var(--text)}
-.shh span{font-size:11.5px;font-weight:400;color:var(--muted)}
-.shrow{display:flex;gap:6px;margin:0}
-.shrow input{flex:1;min-width:0;height:32px;padding:0 10px;background:var(--deep);border:1px solid var(--border);border-radius:7px;color:var(--text);font:400 12.5px var(--ui);outline:none}
-.shrow input:focus{border-color:color-mix(in srgb,var(--brand-text) 50%,var(--border))}
-.shrow input::placeholder{color:var(--muted)}
-.shgo{height:32px;padding:0 14px;border-radius:7px;background:var(--brand);color:#fff;font-size:12px;font-weight:500}
-.shgo:hover{background:color-mix(in srgb,var(--brand) 88%,white)}
-.shlist{display:grid;align-content:start;max-height:180px}
-.shp{display:flex;align-items:center;gap:10px;height:36px;font-size:12.5px;color:var(--text)}
-.shp .av,.sf .av{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:600;color:#111315;flex:none}
-.shp .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.shp .rl{font-size:11.5px;color:var(--muted)}
-.shp .nm em{font-style:normal;color:var(--muted)}
-.shp .pend{font-style:normal;margin-left:7px;padding:1px 6px;border-radius:4px;font-size:10.5px;color:var(--muted);background:var(--hover)}
-.shrole{display:flex;align-items:center;gap:3px;height:24px;margin-right:-6px;padding:0 4px 0 7px;border-radius:6px;font-size:11.5px;color:var(--muted);flex:none}
-.shrole svg{opacity:.7}
-.shrole:hover,.shp.on .shrole{background:var(--hover);color:var(--bright)}
-.shmenu{position:absolute;width:236px;z-index:12;margin:0}
-.shmenu[hidden]{display:none}
-.shmenu .ctxh{padding:6px 8px 4px;font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.shmenu .perm{height:auto;min-height:40px;padding-top:5px;padding-bottom:5px}
-.shmenu .pl{flex:1;display:grid;gap:1px;min-width:0}
-.shmenu .pl b{font-weight:500;font-size:12.5px;color:var(--text)}
-.shmenu .pl span{font-size:11px;color:var(--muted);line-height:1.35}
-.shmenu .perm svg{color:var(--brand-text)}
-.shlink{display:flex;align-items:center;gap:8px;height:34px;margin:-2px -8px -8px;padding:0 8px;border-radius:7px;font-size:12px;color:var(--text);text-align:left}
-.shlink svg{color:var(--icon)}
-.shlink span{margin-left:auto;font-size:11.5px;color:var(--muted)}
-.shlink:hover{background:var(--hover)}
+
 /* Steam invite version */
-.sharepop.steam{gap:12px}
-.shsearch{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;background:var(--deep);border:1px solid var(--border);border-radius:7px;color:var(--muted);cursor:text}
-.shsearch:focus-within{border-color:color-mix(in srgb,var(--brand-text) 50%,var(--border))}
-.shsearch input{flex:1;min-width:0;background:none;border:0;outline:none;color:var(--text);font:400 12.5px var(--ui)}
-.shsearch input::placeholder{color:var(--muted)}
-.sfl{display:grid;align-content:start;max-height:236px;overflow-y:auto;margin:0 -6px;padding:0 6px;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
-.shsub{font-size:11.5px;font-weight:500;color:var(--muted);padding-top:2px}
-.sfl .shsub{padding:6px 0 2px}
-.sfl .shsub:first-child{padding-top:0}
-.sf{display:flex;align-items:center;gap:10px;min-height:40px}
-.sf .av,.shp .av{position:relative}
+
 .av[data-st]::after{content:"";position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 2px var(--raised)}
 .av[data-st="online"]::after{background:var(--green)}
 .av[data-st="away"]::after{background:var(--amber)}
-.sf.off .av{opacity:.5}
-.sf .who{flex:1;min-width:0;display:grid;line-height:1.35}
-.sf .who b{font-weight:500;font-size:12.5px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sf .who span{font-size:11px;color:var(--muted)}
-.sf .who .inapp{color:var(--brand-text)}
-.sfinv{display:flex;align-items:center;gap:5px;height:26px;padding:0 10px;border-radius:6px;border:1px solid var(--border);font-size:11.5px;color:var(--soft);flex:none}
-.sfinv:hover{background:var(--hover);color:var(--bright)}
-.sfinv.done{border-color:transparent;color:var(--muted);cursor:default;padding-right:2px}
-.sfinv.done:hover{background:none;color:var(--muted)}
-.sfnone{font-size:12px;color:var(--muted);padding:10px 0}
-.rcode{display:flex;align-items:center;gap:4px;padding:9px 8px 9px 12px;margin:2px -6px -6px;border-radius:9px;background:var(--deep)}
-.rcode .rl{flex:1;min-width:0;display:grid;gap:1px;font-size:12px;font-weight:500;color:var(--text)}
-.rcode .rl span{font-size:11px;font-weight:400;color:var(--muted)}
-.rcode code{font:600 14px/1 ui-monospace,Consolas,monospace;letter-spacing:.12em;color:var(--bright);margin-right:6px}
-.rcode code.masked{color:var(--muted);letter-spacing:.18em}
-.rcode .ib{width:28px;height:28px;border-radius:6px;color:var(--icon)}
+
 /* Join with code (gallery sidebar, Open palette, command palette) */
-.gjoin{display:flex;align-items:center;gap:12px;height:40px;padding:0 14px;border-radius:12px;font-size:13px;color:var(--icon)}
-.gjoin:hover{background:var(--raised);color:var(--bright)}
+
 .dsub{margin:-8px 0 0;font-size:12.5px;line-height:1.5;color:var(--muted)}
-.codein{height:52px;width:100%;padding:0 14px;background:var(--deep);border:1px solid var(--border);border-radius:10px;color:var(--bright);font:600 22px/1 ui-monospace,Consolas,monospace;letter-spacing:.3em;text-align:center;text-transform:uppercase;outline:none}
-.codein:focus{border-color:color-mix(in srgb,var(--brand-text) 50%,var(--border))}
-.codein::placeholder{color:var(--dim);letter-spacing:.3em}
-.codein.bad{border-color:color-mix(in srgb,var(--red) 60%,var(--border))}
-.cerr{min-height:16px;margin-top:-8px;font-size:12px;color:var(--red)}
+
 .post:disabled{opacity:.45;cursor:default}
-.rcode .ib:hover{background:var(--hover);color:var(--bright)}
-.light .sharepop{box-shadow:0 12px 30px -10px rgba(30,26,20,.2),0 1px 2px rgba(30,26,20,.06)}
+
 /* when the comments panel is closed (or moved below on narrow screens) the editor header reaches the corner */
 .app.no-comments .ehead,.app.focus .ehead{padding-right:calc(14px + var(--wc))}
 /* focus mode: window buttons fade out with the header and come back together with it */
@@ -955,7 +851,7 @@ padding:14px;display:grid;gap:12px;background:var(--raised);border:1px solid var
 .setv.float .bhead{padding-right:14px}
 /* maximized: the window fills the screen, so no outer margin or rounded corners */
 .shell.max{padding:0;gap:0}
-.shell.max .proto{padding:8px 16px}
+
 .shell.max .app{border-radius:0;border-width:1px 0 0}
 #modal{display:contents}
 .gallery{grid-column:1 / -1;display:grid;grid-template-columns:var(--grail,232px) minmax(0,1fr);transition:grid-template-columns .22s ease;grid-template-rows:minmax(0,1fr);height:100%;min-height:0;background:var(--editor)}
@@ -976,7 +872,7 @@ padding:14px;display:grid;gap:12px;background:var(--raised);border:1px solid var
 .gside .flex{flex:1}
 /* matches the editor's extended rail: 232px, padding 17/14, 40px rows, 13px labels, icons on the same x */
 .gside{padding:24px 14px 24px 17px;overflow:hidden}
-.gnav button,.gset,.gjoin{height:40px;border-radius:10px}
+.gnav button,.gset{height:40px;border-radius:10px}
 .gnav{gap:2px}
 .gside .gl{white-space:nowrap}
 .gside .tip{display:none}
@@ -987,7 +883,7 @@ padding:14px;display:grid;gap:12px;background:var(--raised);border:1px solid var
 .gallery.gcol .gside{align-items:flex-start;padding:24px 17px;gap:6px}
 .gallery.gcol .gl,.gallery.gcol .gtog kbd{display:none}
 .gallery.gcol .gbrand{gap:0}
-.gallery.gcol .gnew,.gallery.gcol .gopen,.gallery.gcol .gjoin,.gallery.gcol .gnav button,.gallery.gcol .gset{width:50px;height:46px;padding:0 14px;gap:0;border-radius:12px}
+.gallery.gcol .gnew,.gallery.gcol .gopen,.gallery.gcol .gnav button,.gallery.gcol .gset{width:50px;height:46px;padding:0 14px;gap:0;border-radius:12px}
 .gallery.gcol .gnew{height:50px}
 .gallery.gcol .gnav{gap:6px}
 .gallery.gcol .tip{display:flex;position:absolute;left:calc(100% + 6px);top:50%;transform:translateY(-50%);align-items:center;opacity:0;pointer-events:none;z-index:20;white-space:nowrap}
@@ -1097,15 +993,6 @@ button.garow:hover+button.garow{border-top-color:transparent}
 .card:hover .cover.newc{color:var(--bright);border-color:var(--thread)}
 .gsec{margin:40px 0 10px;font-size:10.5px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .glist{display:grid}
-.grow{display:grid;grid-template-columns:minmax(0,1fr) 180px 110px;align-items:center;gap:16px;height:42px;padding:0 12px;margin:0 -12px;border-radius:8px;text-align:left;font-size:13px;color:var(--soft)}
-.grow:hover{background:var(--panel);color:var(--bright)}
-.grow .t{display:flex;align-items:center;gap:10px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.grow .t svg{color:var(--icon);flex:none}
-.grow .p{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden}
-.grow .p i{width:6px;height:6px;border-radius:50%;background:var(--p);flex:none}
-.grow .w{font-size:12px;color:var(--muted);text-align:right}
-.grow+.grow{border-top:1px solid var(--line)}
-.grow:hover,.grow:hover+.grow{border-top-color:transparent}
 
 /* bibliography: a database view, list on the left, the selected source's fields on the right */
 /* same columns as the editor + comments, so the info aside sits exactly where the comments aside does */
@@ -1569,38 +1456,8 @@ body.xcutting,body.xcutting *{cursor:ns-resize!important;user-select:none}
 @keyframes flashp{0%,30%{background:var(--brand-wash)}100%{background:transparent}}
 
 /* project dashboard: everything in the open project at a glance */
-.dash{grid-column:2 / -1;min-height:0;min-width:0;overflow-y:auto;background:var(--editor);scrollbar-width:thin;scrollbar-color:var(--border) transparent}
-.app.at-dash .editor,.app.at-dash .comments{display:none}
-.app.at-dash .docnav{opacity:.3;pointer-events:none}
+
 /* one calm column: title, a single progress line, the files, then notes */
-.dwrap{max-width:720px;margin:0 auto;padding:72px 40px 64px}
-.dhead{margin-bottom:34px}
-.dkick{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
-.dkick i{width:6px;height:6px;border-radius:50%;background:var(--p)}
-.dhead h1{margin:10px 0 0;font-family:var(--serif);font-size:38px;font-weight:600;line-height:1.15;letter-spacing:-.015em;color:var(--text)}
-.dprog{display:grid;gap:10px;margin-bottom:52px}
-.dprog .row{display:flex;align-items:baseline;gap:10px;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
-.dprog .row b{font-weight:500;color:var(--text)}
-.dprog .row span:last-child{margin-left:auto}
-.dprog .bar{height:2px;border-radius:1px;background:var(--line);overflow:hidden}
-.dprog .bar i{display:block;height:100%;background:var(--text);opacity:.55}
-.dsec{display:flex;align-items:center;margin:0 0 6px;font-size:12px;color:var(--muted)}
-.dsec button{margin-left:auto;display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;margin-right:-8px;border-radius:6px;font-size:12px;color:var(--muted)}
-.dsec button:hover{background:var(--raised);color:var(--bright)}
-.dfiles{margin-bottom:52px}
-.frw{display:flex;align-items:center;gap:14px;width:calc(100% + 32px);padding:16px 16px;margin:0 -16px;border-radius:10px;text-align:left;transition:background .15s}
-.frw:hover{background:var(--panel)}
-.frw .tt{display:grid;gap:4px;min-width:0;flex:1}
-.frw .t{font-family:var(--serif);font-size:17px;font-weight:500;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.frw .m{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted)}
-.frw .m i{width:5px;height:5px;border-radius:50%;background:var(--sc)}
-.frw .o{flex:none;font-size:11.5px;color:var(--muted);opacity:0;transition:opacity .15s}
-.frw.cur .o,.frw:hover .o{opacity:1}
-.frw.cur .o{color:var(--brand-text)}
-.dnotes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-.mini{--n:var(--muted);position:relative;min-height:72px;padding:11px 14px 12px 12px;border-radius:3px 0 3px 3px;text-align:left;background:color-mix(in srgb,var(--n) 12%,var(--panel));font-size:12px;font-weight:500;line-height:1.35;color:var(--text);box-shadow:0 8px 18px -14px rgba(0,0,0,.7);transition:transform .2s}
-.mini::after{content:"";position:absolute;top:0;right:0;width:11px;height:11px;background:linear-gradient(225deg,var(--editor) 50%,color-mix(in srgb,var(--n) 30%,var(--panel)) 50%);border-bottom-left-radius:2px}
-.mini:hover{transform:translateY(-2px)}
 
 /* toast */
 .toast{position:absolute;left:50%;bottom:120px;transform:translate(-50%,6px);padding:8px 14px;border-radius:8px;background:var(--bright);color:var(--editor);font-size:12px;font-weight:500;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:50}
@@ -1643,8 +1500,7 @@ body.xcutting,body.xcutting *{cursor:ns-resize!important;user-select:none}
   .gallery{grid-template-columns:minmax(0,1fr)}
   .gside{display:none}
   .gmain{padding:24px 16px 32px}
-  .grow{grid-template-columns:minmax(0,1fr) 90px}
-  .grow .p{display:none}
+
   .ehead .cmdk{display:none}
   .nb{width:38px;height:38px;flex:none}
   .nb .tip{display:none}
@@ -1653,7 +1509,7 @@ body.xcutting,body.xcutting *{cursor:ns-resize!important;user-select:none}
   .foot{padding:0 12px}
   .save .ago,.vsep,.lang>button span{display:none}
   .chead,.cfoot,.list,.empty{padding-left:16px;padding-right:16px}
-  .board,.dash,.bib,.statsv{grid-column:1 / -1}
+  .board,.bib,.statsv{grid-column:1 / -1}
   .bib{grid-template-columns:minmax(0,1fr)}
   .baside{min-height:560px}
   .bhead{padding:0 16px;gap:10px}
@@ -1664,15 +1520,12 @@ body.xcutting,body.xcutting *{cursor:ns-resize!important;user-select:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 .hist .frow.ctxon{background:var(--hover)}
 /* access: what a guest who can only comment doesn't get */
-.accpill{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px 0 7px;border-radius:11px;background:var(--hover);font-size:11.5px;font-weight:500;color:var(--soft)}
-.accpill[hidden]{display:none}
-.accpill svg{color:var(--muted)}
+
 .app[data-access="comment"] :is(#toolbar,#frepT,#frep){display:none!important}
 .app[data-access="comment"] .selmenu [data-sel]:not([data-sel="comment"]),.app[data-access="comment"] .selmenu .tsep{display:none}
 .app[data-access="comment"] .page{caret-color:transparent}
 /* commenters see who's on the file, but don't invite */
-.app[data-access="comment"] .sharepop :is(.shsearch,.sfl,.shrow,.rcode,.shlink){display:none}
-.app[data-access="comment"] .sharepop.steam>.shsub{padding-top:0}
+
 /* writing sprints */
 .sprint{display:flex;align-items:center;gap:7px;height:24px;padding:0 9px 0 5px;border-radius:12px;border:1px solid var(--line);font-size:12px;color:var(--soft);font-variant-numeric:tabular-nums}
 .sprint[hidden]{display:none}
@@ -1715,11 +1568,7 @@ body.no-motion .sprint.done,body.no-motion .app.focus .foot.sprlit{animation:non
 .sprrow .g.hit{color:var(--green)}
 @media (max-width:640px){.sprrow{grid-template-columns:minmax(0,1fr) 56px 60px;}.sprrow .d,.sprrow .p,.sprrow .g{display:none}}
 /* @mentions */
-.mention{color:var(--m,var(--brand-text));font-weight:500}
-.mpop{position:fixed;z-index:400;width:200px;padding:4px;margin:0}
-.mpop[hidden]{display:none}
-.mpop .mi.on{background:var(--hover);color:var(--bright)}
-.mav{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;font-size:10px;font-weight:600;color:#14161A;flex:none}
+
 /* import: drop files on the gallery */
 .gdrop{position:fixed;z-index:500;display:grid;place-items:center;padding:12px;box-sizing:border-box;pointer-events:none}
 .gdrop[hidden]{display:none}

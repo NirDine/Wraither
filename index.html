@@ -16,54 +16,6 @@
 <body class="v2 v3 v4"><!-- the tabbed version and its gallery from the first frame; setVer() keeps these -->
 
 <div class="shell">
-  <div class="proto">
-    <b>Wraither</b><span class="chip">Prototype</span>
-    <span>One file per project, open as tabs. Active tab → file menu · drag to reorder · right-click for more · logo → gallery · Ctrl K commands · Ctrl , settings</span>
-    <div class="seg">
-      <span>Header</span>
-      <div class="seg-btns" role="group" aria-label="Header version">
-        <button data-hdr="inline" aria-pressed="false">Inline</button>
-        <button data-hdr="bar" aria-pressed="true">Strip</button>
-      </div>
-      <span>Invite</span>
-      <div class="seg-btns" role="group" aria-label="Invite version">
-        <button data-inv="email" aria-pressed="false">Email</button>
-        <button data-inv="steam" aria-pressed="true">Steam</button>
-      </div>
-      <span>Your access</span>
-      <div class="seg-btns" role="group" aria-label="Your access to this file">
-        <button data-acc="owner" aria-pressed="true">Owner</button>
-        <button data-acc="edit" aria-pressed="false">Edit</button>
-        <button data-acc="comment" aria-pressed="false">Comment</button>
-      </div>
-      <span>Connection</span>
-      <div class="seg-btns" role="group" aria-label="Connection">
-        <button data-net="on" aria-pressed="true">Online</button>
-        <button data-net="off" aria-pressed="false">Offline</button>
-      </div>
-      <span>Owner</span>
-      <div class="seg-btns" role="group" aria-label="The file owner, seen as a guest">
-        <button data-own="on" aria-pressed="true">Online</button>
-        <button data-own="away" aria-pressed="false">Away</button>
-      </div>
-      <span>Offline edits</span>
-      <div class="seg-btns" role="group" aria-label="Show a guest's offline edits">
-        <button data-offrev>Ana’s</button>
-      </div>
-      <span>Join request</span>
-      <div class="seg-btns" role="group" aria-label="Show a join request">
-        <button data-jr="friend">Friend</button>
-        <button data-jr="stranger">Not a friend</button>
-      </div>
-      <span>Theme</span>
-      <div class="seg-btns" role="group" aria-label="Theme">
-        <button data-theme-btn="Light" aria-pressed="false">Light</button>
-        <button data-theme-btn="Dark" aria-pressed="true">Dark</button>
-      </div>
-      <button class="ghost" id="reset">Reset</button>
-    </div>
-  </div>
-
   <div class="app at-gallery" id="app">
     <nav class="rail" aria-label="Main">
       <div class="rbrand"><div class="logo" id="logo" data-logo><span class="tip v2only"><span>All projects</span></span></div><span class="rname">Wraither</span></div>
@@ -233,8 +185,6 @@
           <div class="menu syncpop" id="syncPop" role="dialog" aria-label="Sync status" hidden></div>
         </div>
         <div class="stats">
-          <button class="rvpill" id="rvPill" hidden title="Changes Ana made while you were away · click to review"></button>
-          <span class="accpill" id="accPill" hidden></span>
           <button class="sprgo" id="sprGo" data-icon="clock" data-size="15" aria-label="Start a writing sprint" title="Start a writing sprint · Ctrl Alt S" data-keytip="Writing sprint|Start a writing sprint"></button>
           <button class="sprint" id="sprintPill" hidden></button>
           <span class="wc"><span id="words">0 words</span><span class="plus" id="session">+0</span></span>
@@ -257,31 +207,6 @@
         <h2>Comments <span class="count" id="ccount">0</span></h2>
       </div>
       <div class="list" id="list"></div>
-      <!-- footer: who's on this file left, Invite right (comments start from a text selection, so no new-comment control here) -->
-      <div class="cfoot">
-        <button class="people" id="people" aria-label="People on this file" aria-haspopup="dialog"></button>
-        <button class="cinv" id="shareBtn" data-icon="userplus" data-size="14" aria-haspopup="dialog" aria-expanded="false">Invite</button>      </div>
-      <div class="sharepop" id="sharepop" role="dialog" aria-label="Share this file" hidden>
-        <div class="shh">Share this file <span>People you invite can comment. Change it for anyone below.</span></div>
-        <form class="shrow" id="shform"><input id="shmail" type="email" placeholder="Email address" aria-label="Email address" autocomplete="off"><button class="shgo" type="submit">Invite</button></form>
-        <div class="shlist" id="shlist"></div>
-        <button class="shlink" id="shCopy" data-icon="link" data-size="14">Copy link<span>Anyone with the link can comment</span></button>
-      </div>
-      <!-- Steam version: invite from the Steam friends list; a room code replaces the share link -->
-      <div class="sharepop steam" id="sharepopS" role="dialog" aria-label="Invite friends" hidden>
-        <div class="shh">Invite to this file <span>Friends you invite can comment. Change it for anyone below.</span></div>
-        <label class="shsearch" data-icon="search" data-size="14"><input id="sfq" placeholder="Search friends" aria-label="Search friends" autocomplete="off"></label>
-        <div class="sfl" id="sfl"></div>
-        <div class="shsub">On this file</div>
-        <div class="shlist" id="shlistS"></div>
-        <div class="rcode">
-          <div class="rl">Room code<span>Anyone with it can join</span></div>
-          <code id="rcode" class="masked"></code>
-          <button class="ib" id="rcShow" aria-label="Reveal room code" aria-pressed="false" title="Reveal"></button>
-          <button class="ib" id="rcCopy" data-icon="copy" data-size="14" aria-label="Copy room code" title="Copy"></button>
-          <button class="ib" id="rcNew" data-icon="reopen" data-size="14" aria-label="New room code" title="New code"></button>
-        </div>
-      </div>
     </aside>
 
     <section class="board" id="board" aria-label="Notes" hidden>
@@ -386,8 +311,6 @@
       </aside>
     </section>
 
-    <!-- v2: the open project's overview (files, progress, notes, activity) -->
-    <section class="dash v2only" id="dash" aria-label="Project overview" hidden><div class="dwrap" id="dwrap"></div></section>
 
     <!-- v2: the start screen. Pick a project; the editor then works inside it. -->
     <section class="gallery v2only" id="gallery" aria-label="Projects">
@@ -395,7 +318,6 @@
         <div class="gbrand"><span class="logo" data-logo></span><span class="gl">Wraither</span></div>
         <button class="gnew" id="gNew" aria-label="New project"><span data-icon="plus" data-size="22"></span><span class="gl">New project</span><span class="tip"><span>New project</span></span></button>
         <button class="gopen" id="gOpen" aria-label="Open…"><span data-icon="folderopen" data-size="22"></span><span class="gl">Open…</span><span class="tip"><span>Open…</span></span></button>
-        <button class="gjoin" id="gJoin" aria-label="Join with code"><span data-icon="join" data-size="22"></span><span class="gl">Join with code</span><span class="tip"><span>Join with code</span></span></button>
         <nav class="gnav" aria-label="Gallery">
           <button aria-current="page" aria-label="Recent"><span data-icon="history" data-size="22"></span><span class="gl">Recent</span><span class="tip"><span>Recent</span></span></button>
           <button aria-label="All projects"><span data-icon="folder" data-size="22"></span><span class="gl">All projects</span><span class="tip"><span>All projects</span></span></button>
@@ -430,15 +352,12 @@
     <div class="focushint" id="focushint">Focus mode · <kbd>Esc</kbd> to exit</div>
     <div class="menu ctx" id="ctx" role="menu" hidden></div>
     <div class="cpeek" id="cpeek" aria-hidden="true" hidden></div>
-    <div class="wbar" id="wbar"><button class="cmdk" id="cmdkBar"><span data-icon="search" data-size="14"></span>Search<kbd data-key="Command palette">Ctrl K</kbd></button></div>
     <div class="winctl" id="winctl" role="group" aria-label="Window">
       <button class="wmin" data-win="min" aria-label="Minimize" title="Minimize"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5.5h10" stroke="currentColor"/></svg></button>
       <button class="wmax" data-win="max" aria-label="Maximize" title="Maximize"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><rect x=".5" y=".5" width="9" height="9" rx="1" stroke="currentColor"/></svg></button>
       <button class="wrestore" data-win="max" aria-label="Restore" title="Restore"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><rect x=".5" y="2.5" width="7" height="7" rx="1" stroke="currentColor"/><path d="M2.5 2.5v-1a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-1" stroke="currentColor"/></svg></button>
       <button class="wclose" data-win="close" aria-label="Close" title="Close"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M.5.5l9 9M9.5.5l-9 9" stroke="currentColor"/></svg></button>
     </div>
-    <div class="jreq" id="jreq" role="alertdialog" aria-label="Join request" hidden></div>
-    <div class="jreq rvcard" id="rvcard" role="alertdialog" aria-label="Changes made while you were away" hidden></div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <div id="modal"></div>
   </div>

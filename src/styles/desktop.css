@@ -1,5 +1,4 @@
-/* Desktop overrides on top of the prototype's stylesheet (app.css).
-   In the browser prototype the app sat in a rounded frame under a demo bar; here it is the whole window. */
+/* Desktop overrides on top of the main stylesheet (app.css): the app is the whole window. */
 :root{--serif:'Literata Variable','Literata',Georgia,'Times New Roman',serif}
 
 /* The artifact host reset the page margin for the prototype; here nothing does. The app scrolls inside its own panels, never the window. */
@@ -7,10 +6,6 @@ html,body{margin:0;overflow:hidden}
 
 .shell,.shell.max{padding:0;gap:0}
 .shell .app,.shell.max .app{border:0;border-radius:0}
-
-/* The prototype's demo switches (access, owner away, join requests…) stay available for testing: Ctrl Shift D shows them. */
-.proto{display:none}
-body.dev .proto{display:flex;padding:8px 16px;border-bottom:1px solid var(--line)}
 
 /* No text selection or I-beam on the window chrome, like a native app */
 .rail,.tabs,.winctl,.ghead,.chead,.bhead,.ehead,.eacts{-webkit-user-select:none;user-select:none}
@@ -27,5 +22,3 @@ body.dev .proto{display:flex;padding:8px 16px;border-bottom:1px solid var(--line
 .booting body{visibility:hidden}
 .booting *,.booting *::before,.booting *::after{transition:none!important;animation:none!important}
 
-/* No sharing until live sync: the comments footer (faces + Invite), its share cards and Join with code are hidden */
-body.solo .cfoot,body.solo .sharepop,body.solo .gjoin{display:none!important}

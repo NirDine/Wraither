@@ -59,12 +59,6 @@ fn open_url(url: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// True in development builds: the prototype's demo switches (Ctrl Shift D) exist only there
-#[tauri::command]
-fn dev_build() -> bool {
-    cfg!(debug_assertions)
-}
-
 fn main() {
     let hidden_test = cfg!(debug_assertions) && std::env::var_os("WRITING_EDITOR_TEST_HIDDEN").is_some();
     // One Wraither at a time: opening a .wrth file while the app is open (a double-click in Explorer) hands the file
@@ -100,7 +94,6 @@ fn main() {
         .manage(wrth::Wrth::default())
         .invoke_handler(tauri::generate_handler![
             set_border_color,
-            dev_build,
             open_url,
             export::export_pick,
             export::export_write,

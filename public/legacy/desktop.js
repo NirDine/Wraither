@@ -1,4 +1,4 @@
-// Desktop glue that runs before the prototype script (app.js).
+// Desktop glue that runs before the app script (app.js).
 // Talks to the native window through Tauri's global API (app.withGlobalTauri in tauri.conf.json).
 (() => {
   const T = window.__TAURI__;
@@ -36,14 +36,6 @@
     new MutationObserver(paint).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
     window.addEventListener('DOMContentLoaded', paint);
   }
-
-  // Ctrl Shift D shows the prototype's demo switches, in development builds only (the installed app never has them)
-  window.addEventListener('keydown', e => {
-    if (e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyD') {
-      e.preventDefault();
-      window.__TAURI__.core.invoke('dev_build').then(dev => { if (dev) document.body.classList.toggle('dev'); }).catch(() => {});
-    }
-  }, true);
 
   // Browser shortcuts a desktop app shouldn't have (reload, browser find, print dialog, zoom of the whole UI…).
   // The app's own handlers still see these keys; this only stops WebView2's defaults.

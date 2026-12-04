@@ -7,7 +7,7 @@ function bootOr(k, d) { return BW && BW[k] !== undefined && BW[k] !== null ? BW[
 const bootCount = (k, d) => (BW && BW.counters && BW.counters[k]) || d;
 // File settings: what one file does differently from Settings (empty = follow Settings). Keyed by tab id.
 var FILESET = bootOr('fileset', {});
-function fileKey() { return (typeof TABS !== 'undefined' && document.body.classList.contains('v4') && TABS.active) || 'main'; }
+function fileKey() { return (typeof TABS !== 'undefined' && TABS.active) || 'main'; }
 function citeStyle() {
   return FILESET[fileKey()]?.style || (typeof SET !== 'undefined' && SET && SET.style) || 'Chicago author-date';
 }
@@ -127,11 +127,7 @@ function creatureFor(k, taken) {
   for (let i = 0; i < CREATURES.length; i++) { const c = CREATURES[(h + i) % CREATURES.length]; if (!taken.has(c)) return c; }
   return CREATURES[h % CREATURES.length] + ' ' + (2 + (h % 97));
 }
-const PEOPLE = new Proxy(window.__TAURI__ ? { you: YOU, [ME]: YOU } : {
-  you: YOU, [ME]: YOU,
-  ana: { name: 'Ana', ini: 'A', color: 'var(--ana)' },
-  leo: { name: 'Leo', ini: 'L', color: 'var(--leo)' }
-}, {
+const PEOPLE = new Proxy({ you: YOU, [ME]: YOU }, {
   get(t, k) {
     if (typeof k !== 'string' || k in t) return t[k];
     const imp = k.startsWith('imp:') ? k.slice(4).replace(/(^|\s)\S/g, c => c.toUpperCase()) : '';
@@ -167,41 +163,20 @@ let comments = bootOr('comments', [
 ]);
 let selected = BW ? null : 'c2', openMenu = null, composer = null, nextId = bootCount('nextId', 6);
 let editing = null;   // { id, ri } — the comment (ri = -1) or reply (ri = index) being edited in place
-/* ---------- your access to the open file: owner / edit / comment / view ----------
-   view: read only · comment: read, comment and reply (edit or delete only your own) · edit: change the text too · owner: also manages who's on the file */
+/* ---------- your access to the open file: owner / edit / comment ----------
+   comment: read, comment and reply (edit or delete only your own) · edit: change the text too · owner: everything.
+   Until live sync every file is yours (owner); the rest is ready for people you share with. */
 var ACCESS = 'owner';
-// the share panels' subtitle: guests are told what they can do; owners see where new invites start (Settings › Sharing)
-const invitePerm = () => (typeof SET !== 'undefined' && SET.invitePerm || 'Comment').toLowerCase();
-function drawShareSubs(guest) {
-  if (guest === undefined) guest = ACCESS === 'comment' ? 'You can comment on this file. Only the owner can invite people.' : null;
-  const can = { edit: 'can edit', comment: 'can comment' }[invitePerm()] || 'can comment';
-  document.querySelectorAll('.sharepop .shh>span').forEach(s => {
-    const who = s.closest('#sharepopS') ? 'Friends' : 'People';
-    s.textContent = guest || `${who} you invite ${can}. Change it for anyone below.`;
-  });
-}
 // people are invited for feedback, so everyone on a file can at least comment (there is no view-only access)
 const ACC_RANK = { comment: 1, edit: 2, owner: 3 };
 function canDo(need) { return ACC_RANK[ACCESS] >= ACC_RANK[need]; }
 const mine = x => x && isMe(x.author);
-function setAccess(a) {
-  if (a !== 'owner' && typeof RV !== 'undefined' && RV) { toast('Finish reviewing Ana’s changes first'); return; }
-  ACCESS = a;
-  if (a === 'owner' && typeof OWN !== 'undefined') { Object.assign(OWN, { away: false, sent: false }); document.querySelectorAll('[data-own]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.own === 'on'))); drawSave(); }
-  document.querySelectorAll('[data-acc]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.acc === a)));
-  applyAccess();
-  if (a !== 'owner') toast(a === 'edit' ? 'Opened as an editor: you can change the text and invite people, not change their access' : 'Opened as a commenter: the text is read only');
-}
 function applyAccess() {
   app.dataset.access = ACCESS;
   page.contentEditable = canDo('edit') ? 'true' : 'false';
   if (!canDo('comment')) { composer = null; editing = null; }
   if (editing && !canDo('edit')) { const c = comments.find(x => x.id === editing.id), x = editing.ri < 0 ? c : c?.replies[editing.ri]; if (!mine(x)) editing = null; }
-  const pill = $('#accPill');
-  if (pill) { pill.hidden = ACCESS !== 'comment'; pill.innerHTML = `${icon('message', 13)}Commenting`; pill.title = 'You can comment and reply; the text is read only'; }
-  selmenu.hidden = true;   // the toolbar, replace and invite controls hide through [data-access] CSS
-  drawShareSubs();
-  if (typeof drawPeople === 'function') drawPeople();
+  selmenu.hidden = true;   // the toolbar and replace controls hide through [data-access] CSS
   render();
 }
 // what someone who can't edit gets on right-click in the text
@@ -350,7 +325,7 @@ function threadBlock(c) {
   const body = (x, ri) => isEd(ri)
     ? `<textarea class="cedit" aria-label="Edit ${ri < 0 ? 'comment' : 'reply'}">${esc(x.body)}</textarea>
        <div class="cact"><span class="hint">${SET?.sendKey === 'Enter' ? 'Enter to save' : 'Ctrl Enter to save'} · Esc to cancel</span><span class="btns"><button class="cancel" data-act="edcancel">Cancel</button><button class="post" data-act="edsave">Save</button></span></div>`
-    : `<p class="cbody" data-ri="${ri}">${mentionHTML(x.body)}</p>`;
+    : `<p class="cbody" data-ri="${ri}">${esc(x.body)}</p>`;
   const when = x => esc(x.time) + (x.edited ? ' · edited' : '') + (x.offline ? ' · while you were away' : '');
   const reps = c.replies.map((r, i) => `<div class="c reply${i === c.replies.length - 1 ? ' last' : ''}" data-ri="${i}" style="--rc:${PEOPLE[r.author].color}">
       <div class="head"><span class="dot"></span><span class="name">${PEOPLE[r.author].name}</span><span class="time">${when(r)}</span></div>
@@ -368,15 +343,15 @@ function replyBlock(c) {
   if (selected !== c.id || editing?.id === c.id || !canDo('comment')) return '';
   const d = RDRAFT[c.id] || '', open = !!d;   // also opens while focused (:focus-within)
   return `<div class="rbox${open ? ' open' : ''}"><span class="rav" style="background:${PEOPLE.you.color}">${PEOPLE.you.ini}</span>
-    <div class="rin"><textarea class="rtext" rows="1" aria-label="Reply" placeholder="Reply…${window.__TAURI__ ? '' : ' (@ to mention)'}">${esc(d)}</textarea>
+    <div class="rin"><textarea class="rtext" rows="1" aria-label="Reply" placeholder="Reply…">${esc(d)}</textarea>
     <div class="cact"><span class="hint">${sendHint('send')}</span><span class="btns"><button class="cancel" data-act="rcancel">Cancel</button><button class="post" data-act="rsend">Reply</button></span></div></div></div>`;
 }
 function startReply(id) { const c = comments.find(x => x.id === id); if (!c || c.resolved) return; openMenu = null; editing = null; selected = id; replyFocus = id; render(); }
 function sendReply(id) {
   const c = comments.find(x => x.id === id), t = list.querySelector('.rtext'); if (!c || !t) return;
   const body = t.value.trim(); if (!body) { t.focus(); return; }
-  c.replies.push({ author: ME, time: 'Just now', body }); delete RDRAFT[id]; closeMention();
-  render(); notifyMentions(body);
+  c.replies.push({ author: ME, time: 'Just now', body }); delete RDRAFT[id];
+  render();
 }
 function composerBlock() {
   const p = PEOPLE[composer.author];
@@ -385,7 +360,7 @@ function composerBlock() {
       <button class="who" data-act="who" title="Change author">${'<span class="dot"></span>'}${p.name}${icon('chevron', 12)}</button>
       <div class="content" style="padding-left:0;margin-top:10px;gap:10px">
         <div class="orig" style="cursor:default">${icon('quotemark', 11)}<span class="otext">${esc(composer.text)}</span></div>
-        <textarea id="ctext" aria-label="Comment" placeholder="Add a comment…${window.__TAURI__ ? '' : ' (@ to mention someone)'}">${esc(composer.draft || '')}</textarea>
+        <textarea id="ctext" aria-label="Comment" placeholder="Add a comment…">${esc(composer.draft || '')}</textarea>
         ${composer.error ? '<p class="err">Write a comment first.</p>' : ''}
         <div class="cact"><span class="hint">${sendHint('post')}</span><span class="btns"><button class="cancel" data-act="cancel">Cancel</button><button class="post" data-act="post">Comment</button></span></div>
       </div></div></div>`;
@@ -459,7 +434,6 @@ function render() {
   if (picker) html += pickerBlock();
   list.innerHTML = html || '';
   $('#ccount').textContent = comments.filter(c => !c.resolved && anchorOf(c.id)).length;
-  drawPeople();
   list.querySelectorAll('.cedit,.rtext').forEach(fitEdit);   // full height first, so the threads below make room for it
   layout();
   if (typeof drawSbarMarks === 'function' && sbMarks) drawSbarMarks();
@@ -476,11 +450,11 @@ function saveEdit() {
   const t = list.querySelector('.cedit'), st = editing; if (!t || !st) return;
   const c = comments.find(x => x.id === st.id), x = st.ri < 0 ? c : c?.replies[st.ri]; if (!x) { editing = null; render(); return; }
   const v = t.value.trim(); if (!v) { t.classList.add('bad'); t.focus(); return; }
-  const old = x.body, wasEdited = x.edited; editing = null; closeMention();
-  if (v !== old) { x.body = v; x.edited = true; toast(st.ri < 0 ? 'Comment edited' : 'Reply edited', () => { x.body = old; x.edited = wasEdited; render(); }); notifyMentions(v.replace(old, '')); }
+  const old = x.body, wasEdited = x.edited; editing = null;
+  if (v !== old) { x.body = v; x.edited = true; toast(st.ri < 0 ? 'Comment edited' : 'Reply edited', () => { x.body = old; x.edited = wasEdited; render(); }); }
   render();
 }
-function cancelEdit() { editing = null; closeMention(); render(); }
+function cancelEdit() { editing = null; render(); }
 function deleteComment(id) {
   const c = comments.find(x => x.id === id); if (!c) return;
   const at = comments.indexOf(c), w = unwrapKeep(anchorOf(id));
@@ -532,7 +506,7 @@ function cmtAction(k, t) {
 // comments sit beside their passages and move with the text, so scrolling over them scrolls the document
 // (a comment box that can scroll on its own, like a long draft, keeps its own scrolling; the narrow stacked layout scrolls normally)
 $('#comments').addEventListener('wheel', e => {
-  if (narrow.matches || e.ctrlKey || e.target.closest('.cfoot, .sharepop')) return;
+  if (narrow.matches || e.ctrlKey || e.target.closest('.cfoot')) return;
   const ta = e.target.closest('textarea');
   if (ta && ta.scrollHeight > ta.clientHeight && !(e.deltaY < 0 ? ta.scrollTop <= 0 : ta.scrollTop + ta.clientHeight >= ta.scrollHeight - 1)) return;
   e.preventDefault();
@@ -604,7 +578,7 @@ list.addEventListener('click', e => {
   if (act === 'reply') { startReply(id); return; }
   if (act === 'copy') { openMenu = null; render(); navigator.clipboard?.writeText(c.body).then(() => toast('Copied'), () => toast('Couldn’t copy')); return; }
   if (act === 'rsend') { sendReply(id); return; }
-  if (act === 'rcancel') { delete RDRAFT[id]; closeMention(); render(); return; }
+  if (act === 'rcancel') { delete RDRAFT[id]; render(); return; }
   if (!act && e.target.closest('.rbox')) return;   // typing a reply: don't re-render under the cursor
   if (act === 'edsave') { saveEdit(); return; }
   if (act === 'edcancel') { cancelEdit(); return; }
@@ -850,7 +824,7 @@ function peekCard(el) {
     const p = PEOPLE[c.author], n = c.replies.length;
     return `<div class="thread" style="--c:${p.color}"><div class="c root">
       <div class="head"><span class="dot"></span><span class="name">${p.name}</span><span class="time">${esc(c.time)}${c.edited ? ' · edited' : ''}</span></div>
-      <div class="content"><p class="cbody">${mentionHTML(c.body)}</p></div>
+      <div class="content"><p class="cbody">${esc(c.body)}</p></div>
       ${n ? `<div class="pmore">${icon('message', 12)}${n} ${n === 1 ? 'reply' : 'replies'}</div>` : ''}</div></div>`;
   }
   const L = links.find(l => l.id === el.dataset.id), nt = L && noteOf(L.note); if (!nt) return '';
@@ -907,7 +881,7 @@ function postComposer() {
   if (!body) { composer.error = true; composer.focus = true; render(); return; }
   const a = anchorOf(composer.id); a.classList.remove('pending');
   comments.push({ id: composer.id, author: composer.author, time: 'Just now', body, original: composer.text, replies: [] });
-  selected = composer.id; composer = null; closeMention(); render(); notifyMentions(body);
+  selected = composer.id; composer = null; render();
 }
 
 /* ---------- links: a small box under the text to add, change or remove where it goes ---------- */
@@ -1301,7 +1275,6 @@ let GOAL = 1500;            // default word goal; Settings → Goals changes it
 // The session: the words the file had when it was opened in this run of the app (per file: switchTab keeps each
 // tab's own). The footer's +N and the goal bar's lighter part are what's been written since.
 let baseline = countWords();
-let saveTimer;
 const SEEN = {};   // file → its word count when last looked at (logWriting counts only what typing changed)
 function updateWords() {
   const n = countWords(), s = n - baseline;
@@ -1331,94 +1304,34 @@ function logWriting() {
   r.end = now;
   if (d) { r.words += d; const k = dayKey(); log[k] = (log[k] || 0) + d; }
 }
-// sync: edits save on this device at once and sync to the account; offline they wait and go up on reconnect
-const DESK = !!window.__TAURI__;   // the desktop app (saves to the projects folder); false in the plain-browser preview
-const SYNC = { online: DESK || navigator.onLine !== false, queued: 0, at: DESK ? Date.now() : Date.now() - 120000, state: 'saved', err: '' };
-// as a guest: the file is live only while its owner is online; when they leave, you keep writing on your own copy
-var OWN = { away: false, at: 0, u0: 0, c0: 0, sent: false, sentN: 0, sentAt: 0 };
-const cmtCount = () => comments.reduce((n, c) => n + 1 + c.replies.length, 0);
-function ownChanges() { return OWN.away ? Math.max(0, histOf(TABS.active).u.length - OWN.u0) + Math.max(0, cmtCount() - OWN.c0) : 0; }
-function setOwnerAway(away) {
-  document.querySelectorAll('[data-own]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.own === 'away') === away)));
-  if (ACCESS === 'owner') { toast('This is how a guest sees it · switch “Your access” to Edit or Comment first'); document.querySelectorAll('[data-own]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.own === 'on'))); return; }
-  if (away === OWN.away) return;
-  if (away) {
-    histFlush(); Object.assign(OWN, { away: true, at: Date.now(), u0: histOf(TABS.active).u.length, c0: cmtCount(), sent: false });
-    toast('The owner went offline · you’re on your own copy now, so keep writing');
-  } else {
-    histFlush(); const n = ownChanges(); Object.assign(OWN, { away: false, sent: n > 0, sentN: n, sentAt: Date.now() });
-    toast(n ? `The owner is back · your ${n} ${n === 1 ? 'change was' : 'changes were'} sent to them for review` : 'The owner is back · you’re live on the file again');
-  }
-  drawSave();
-}
+// saving: persist.js writes each change to the projects folder and says when it's on disk (ED_saveState below)
+const DESK = !!window.__TAURI__;   // the desktop app; false only when the page is opened outside it
+const SYNC = { at: Date.now(), state: 'saved', err: '' };
 function drawSave() {
-  // a guest whose owner is away (or who just sent changes for review) sees that instead of a plain "Saved"
-  let st = SYNC.state; if (st === 'saved' && OWN.away) st = 'away'; else if (st === 'saved' && OWN.sent) st = 'sent';
-  const sv = $('#save'), ico = { saving: 'syncing', syncing: 'syncing', offline: 'cloudoff', error: 'cloudoff', away: 'personaway', sent: 'send' }[st] || 'saved';
+  const st = SYNC.state, sv = $('#save'), ico = st === 'saving' ? 'syncing' : st === 'error' ? 'cloudoff' : 'saved';
   sv.className = 'save ' + (st === 'error' ? 'offline' : st);
   const ic = $('#saveIco'); if (ic.dataset.cur !== ico) { ic.dataset.cur = ico; ic.innerHTML = icon(ico, 16); }
-  $('#saveLabel').textContent = { saving: 'Saving…', syncing: 'Syncing…', offline: 'Offline', error: 'Not saved', away: 'Owner away', sent: 'Sent for review' }[st] || 'Saved';
-  if (st === 'error') { $('#saveAgo').textContent = '· changes are kept, retrying'; if (!$('#syncPop').hidden) drawSyncPop(); return; }
-  const n = st === 'away' ? ownChanges() : OWN.sentN, nc = `${n} ${n === 1 ? 'change' : 'changes'}`;
-  $('#saveAgo').textContent = st === 'offline' ? (SYNC.queued ? `· ${SYNC.queued} ${SYNC.queued === 1 ? 'change' : 'changes'} on this device` : '· saved on this device')
-    : st === 'away' ? (n ? `· ${nc} waiting` : '· your own copy') : st === 'sent' ? `· ${nc}` : st === 'saved' ? '· ' + agoText(SYNC.at) : '';
+  $('#saveLabel').textContent = { saving: 'Saving…', error: 'Not saved' }[st] || 'Saved';
+  $('#saveAgo').textContent = st === 'error' ? '· changes are kept, retrying' : st === 'saved' ? '· ' + agoText(SYNC.at) : '';
   if (!$('#syncPop').hidden) drawSyncPop();
 }
 function agoText(ms) { const s = (Date.now() - ms) / 1000; return s < 45 ? 'just now' : s < 90 ? 'a minute ago' : s < 3600 ? `${Math.round(s / 60)} minutes ago` : whenLabel(ms); }
 function drawSyncPop() {
-  const off = !SYNC.online, pop = $('#syncPop'); pop.classList.toggle('off', off || OWN.away || SYNC.state === 'error');
-  if (DESK && !OWN.away && !OWN.sent) {   // the desktop app: saving to the projects folder on this computer
-    pop.innerHTML = SYNC.state === 'error'
-      ? `<div class="sh">${icon('cloudoff', 16)}Couldn’t save</div>
-         <p>Your changes are kept in the app and it keeps trying. ${esc(SYNC.err ? 'The folder said: ' + SYNC.err.slice(0, 120) : '')}</p>
-         <div class="sr"><span>Last saved</span><b>${agoText(SYNC.at)}</b></div>
-         <div class="sbtns"><button data-sync="retry">Try again</button><button data-sync="reveal">Show folder</button></div>`
-      : `<div class="sh">${icon('saved', 16)}${SYNC.state === 'saving' ? 'Saving…' : 'All changes saved'}</div>
-         <p>Saved in the projects folder on this computer as you write.${SET?.backup ? ' A copy goes to your backup folder once a day.' : ''}</p>
-         <div class="sr"><span>Last saved</span><b>${SYNC.state === 'saving' ? 'now' : agoText(SYNC.at)}</b></div>
-         <div class="sbtns"><button data-sync="history">Version history</button><button data-sync="reveal">Show folder</button></div>`;
-    return;
-  }
-  const people = (typeof SHARE !== 'undefined' ? SHARE.filter(s => !s.pending).length : 0);
-  if (!off && (OWN.away || OWN.sent)) {
-    const n = OWN.away ? ownChanges() : OWN.sentN, nc = `${n} ${n === 1 ? 'change' : 'changes'}`, edit = canDo('edit');
-    pop.innerHTML = OWN.away
-      ? `<div class="sh">${icon('personaway', 16)}The owner is away</div>
-         <p>You’re writing on your own copy of this file. When they’re back, ${edit ? 'your changes go to them to review before they join the file' : 'your comments reach the file'}.</p>
-         <div class="sr"><span>${edit ? 'Waiting for review' : 'Waiting to send'}</span><b>${n ? nc : 'Nothing yet'}</b></div>
-         <div class="sr"><span>Owner last here</span><b>${agoText(OWN.at)}</b></div>`
-      : `<div class="sh">${icon('send', 16)}Sent for review</div>
-         <p>The owner has your ${nc}. They show up in the file for everyone once they’re accepted.</p>
-         <div class="sr"><span>Sent</span><b>${agoText(OWN.sentAt)}</b></div>`;
-    return;
-  }
-  pop.innerHTML = off
-    ? `<div class="sh">${icon('cloudoff', 16)}You’re offline</div>
-       <p>Keep writing. Everything is saved on this device and syncs as soon as you’re back online.</p>
-       <div class="sr"><span>Waiting to sync</span><b>${SYNC.queued ? `${SYNC.queued} ${SYNC.queued === 1 ? 'change' : 'changes'}` : 'Nothing'}</b></div>
-       <div class="sr"><span>Last synced</span><b>${agoText(SYNC.at)}</b></div>
-       <div class="sbtns"><button data-sync="retry">Try again</button></div>`
-    : `<div class="sh">${icon('saved', 16)}${SYNC.state === 'saved' ? 'All changes synced' : 'Syncing your changes…'}</div>
-       <p>Saved to your account${people ? ', so everyone on this file sees edits as you make them' : ' and on this device'}.</p>
-       <div class="sr"><span>Last synced</span><b>${SYNC.state === 'saved' ? agoText(SYNC.at) : 'now'}</b></div>
-       <div class="sbtns"><button data-sync="history">Version history</button></div>`;
-}
-function setOnline(on, quiet) {
-  if (SYNC.online === on) return; SYNC.online = on;
-  document.querySelectorAll('[data-net]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.net === 'on') === on)));
-  clearTimeout(saveTimer);
-  if (!on) { SYNC.state = 'offline'; drawSave(); if (!quiet) toast('You’re offline · changes are kept on this device'); return; }
-  const n = SYNC.queued; SYNC.state = 'syncing'; drawSave();
-  saveTimer = setTimeout(() => { SYNC.queued = 0; SYNC.at = Date.now(); SYNC.state = 'saved'; drawSave(); if (!quiet && n) toast(`Back online · synced ${n} ${n === 1 ? 'change' : 'changes'}`); }, n ? 1200 : 500);
+  const pop = $('#syncPop'); pop.classList.toggle('off', SYNC.state === 'error');
+  pop.innerHTML = SYNC.state === 'error'
+    ? `<div class="sh">${icon('cloudoff', 16)}Couldn’t save</div>
+       <p>Your changes are kept in the app and it keeps trying. ${esc(SYNC.err ? 'The folder said: ' + SYNC.err.slice(0, 120) : '')}</p>
+       <div class="sr"><span>Last saved</span><b>${agoText(SYNC.at)}</b></div>
+       <div class="sbtns"><button data-sync="retry">Try again</button><button data-sync="reveal">Show folder</button></div>`
+    : `<div class="sh">${icon('saved', 16)}${SYNC.state === 'saving' ? 'Saving…' : 'All changes saved'}</div>
+       <p>Saved in the projects folder on this computer as you write.${SET?.backup ? ' A copy goes to your backup folder once a day.' : ''}</p>
+       <div class="sr"><span>Last saved</span><b>${SYNC.state === 'saving' ? 'now' : agoText(SYNC.at)}</b></div>
+       <div class="sbtns"><button data-sync="history">Version history</button><button data-sync="reveal">Show folder</button></div>`;
 }
 function onEdit() {
   logWriting();
   updateWords();
-  clearTimeout(saveTimer);
-  if (DESK) { if (SYNC.state !== 'error') { SYNC.state = 'saving'; drawSave(); } return; }   // persist.js says when it's on disk
-  if (!SYNC.online) { SYNC.queued++; SYNC.state = 'offline'; drawSave(); return; }
-  SYNC.state = 'saving'; drawSave();
-  saveTimer = setTimeout(() => { SYNC.at = Date.now(); SYNC.state = 'saved'; drawSave(); }, 900);
+  if (SYNC.state !== 'error') { SYNC.state = 'saving'; drawSave(); }
 }
 $('#save').addEventListener('click', e => {
   e.stopPropagation(); const pop = $('#syncPop'), open = pop.hidden;
@@ -1429,19 +1342,13 @@ $('#syncPop').addEventListener('click', e => {
   const close = () => { $('#syncPop').hidden = true; $('#save').setAttribute('aria-expanded', 'false'); };
   if (b.dataset.sync === 'history') { close(); closeFly(); openFly('history', histBtn); }
   else if (b.dataset.sync === 'reveal') { close(); __TAURI__.core.invoke('store_reveal').catch(() => toast('Couldn’t open the projects folder')); }
-  else if (DESK) { window.PERSIST?.save(); }
-  else { toast(navigator.onLine === false ? 'Still offline · we’ll keep trying' : 'Still can’t reach the server · we’ll keep trying'); }
+  else window.PERSIST?.save();
 });
 document.addEventListener('mousedown', e => { if (!e.target.closest('.savew')) { $('#syncPop').hidden = true; $('#save').setAttribute('aria-expanded', 'false'); } });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || $('#syncPop').hidden) return;
   e.preventDefault(); e.stopPropagation(); $('#syncPop').hidden = true; $('#save').setAttribute('aria-expanded', 'false'); $('#save').focus();
 }, true);
-// On the desktop, saving is to this computer, so the network doesn't change it (live editing will, in step 8)
-if (!DESK) {
-  window.addEventListener('offline', () => setOnline(false));
-  window.addEventListener('online', () => setOnline(true));
-}
 // persist.js reports each real write to the projects folder: 'saving', 'saved', or 'error' with the reason
 window.ED_saveState = (st, why) => {
   if (st === 'saved') { if (SYNC.state === 'error') toast('Saving works again'); SYNC.at = Date.now(); SYNC.err = ''; }
@@ -1449,8 +1356,7 @@ window.ED_saveState = (st, why) => {
   if (st === 'saving' && SYNC.state === 'error') return;   // keep showing the problem until a write succeeds
   SYNC.state = st; drawSave();
 };
-if (DESK) { drawSave(); setInterval(drawSave, 30000); }   // "· just now", "· 3 minutes ago"… stays current
-setInterval(() => { if (SYNC.state === 'saved') drawSave(); }, 30000);
+drawSave(); setInterval(drawSave, 30000);   // "· just now", "· 3 minutes ago"… stays current
 const langBtn = $('#langBtn'), langMenu = $('#langMenu');
 function closeLang() { langMenu.hidden = true; langBtn.setAttribute('aria-expanded', 'false'); }
 // the languages installed (SPELL_LANGS), the same list as Settings and File settings
@@ -1521,9 +1427,9 @@ function setNav(which) {
   if (which === 'home' && focusAway) { focusAway = false; requestAnimationFrame(() => { if (!app.classList.contains('focus') && gallery.hidden) toggleFocus(true); }); }
   document.querySelectorAll('.nav .nb').forEach(b => b.removeAttribute('aria-current'));
   // the editor itself is "Home" in v1 and "Document" from v2 on
-  document.querySelector(['notes', 'dash', 'bib', 'stats', 'export'].includes(which) ? `[data-nav="${which}"]` : isV2() ? '[data-nav="doc"]' : '.nav .nb[aria-label="Home"]').setAttribute('aria-current', 'page');
+  document.querySelector(['notes', 'bib', 'stats', 'export'].includes(which) ? `[data-nav="${which}"]` : '[data-nav="doc"]').setAttribute('aria-current', 'page');
 }
-function showBoard() { pauseFocus(); hideDash(); hideBib(); hideStats(); hideExport(); app.classList.add('notes'); board.hidden = false; selmenu.hidden = true; setNav('notes'); renderGrid(); renderOpen(); }
+function showBoard() { pauseFocus(); hideBib(); hideStats(); hideExport(); app.classList.add('notes'); board.hidden = false; selmenu.hidden = true; setNav('notes'); renderGrid(); renderOpen(); }
 function closeBoard() { app.classList.remove('notes'); board.hidden = true; openNoteId = null; nopen.innerHTML = ''; setNav('home'); render(); }
 function openNote(id, fromEssay) { openNoteId = id; openedFromEssay = !!fromEssay; showBoard(); }
 function closeNote() {
@@ -1668,9 +1574,9 @@ $('#newNote').addEventListener('click', () => {
 });
 document.querySelector('.rail').addEventListener('click', e => {
   const b = e.target.closest('.nav .nb'); if (!b) return;
-  if (b.dataset.nav === 'doc') { if (!board.hidden) closeBoard(); else { hideDash(); hideBib(); hideStats(); hideExport(); setNav('home'); render(); } }
+  if (b.dataset.nav === 'doc') { if (!board.hidden) closeBoard(); else { hideBib(); hideStats(); hideExport(); setNav('home'); render(); } }
   else if (b.dataset.nav === 'export') app.classList.contains('at-exp') ? closeExport() : showExport();
-  else if (b.dataset.nav === 'stats') { if (isV2()) app.classList.contains('at-stats') ? closeStats() : showStats(); }
+  else if (b.dataset.nav === 'stats') app.classList.contains('at-stats') ? closeStats() : showStats();
   else if (b.dataset.nav === 'notes') { openedFromEssay = false; showBoard(); }
   else if (b.dataset.nav === 'bib') app.classList.contains('at-bib') ? closeBib() : showBib();
   else if (b.getAttribute('aria-label') === 'Home' && !board.hidden) closeBoard();
@@ -1708,8 +1614,7 @@ setRail(railWide, true);
 const flyout = $('#flyout');
 let flyKind = null;
 const FLY = { outline: ['outline', 'Outline'], bookmarks: ['bookmark', 'Bookmarks'], ideas: ['lightbulb', 'Linked ideas'],
-  projects: ['folder', 'Project'], sources: ['book', 'Sources'], history: ['history', 'Version history'] };
-const V2_FLY = ['projects', 'sources', 'history'];
+  sources: ['book', 'Sources'], history: ['history', 'Version history'] };
 // Every project in the gallery is a real file. A first run starts with the sample essay only.
 const PROJECTS = bootOr('projects', [
   { name: 'Slow Craft', color: 'var(--you)', edited: 'Just now', docs: [{ t: 'The Case for Writing Slowly', cur: true, when: 'Now', status: 'draft' }] }
@@ -1743,8 +1648,6 @@ function uniqueName(base) {
   while (PROJECTS.some(p => p.name === name || p.docs.some(d => d.t === name)) || (typeof TABS !== 'undefined' && (TABS.cache[name] || tabOf(name))) || name === docTitle()) name = `${base} (${n++})`;
   return name;
 }
-let curProject = 'Slow Craft';
-const projectOf = name => PROJECTS.find(p => p.name === name) || PROJECTS[0];
 // The bibliography. `au` (the short creator used in chips) is derived from `authors` ("Last, First" each).
 let SOURCES = bootOr('sources', [
   { id: 's1', type: 'book', authors: ['Lamott, Anne'], year: 1994, title: 'Bird by Bird: Some Instructions on Writing and Life', short: 'Bird by Bird', publisher: 'Pantheon Books', place: 'New York', lang: 'eng', added: 'Nov 20, 2026' },
@@ -1819,10 +1722,7 @@ function fillFlyout() {
     empty = 'No ideas linked yet. Select text, then Link idea.';
   }
   let foot = '';
-  if (flyKind === 'projects') {   // the open project's files (projects themselves live in the gallery)
-    rows = projectOf(curProject).docs.map(d => `<button class="frow doc${d.cur ? ' on' : ''}" data-docname="${esc(d.t)}"><span class="ft">${esc(d.t)}</span><span class="h">${d.cur ? 'Open' : esc(d.when)}</span></button>`);
-    foot = `<button class="frow" data-new="file">${icon('plus', 14)}<span class="ft">New file</span></button><button class="frow" data-new="open">${icon('download', 14)}<span class="ft">Import…</span></button>`;
-  } else if (flyKind === 'sources') {
+  if (flyKind === 'sources') {
     // Citing picks from the whole bibliography; otherwise this lists what this file cites.
     const nCited = s => page.querySelectorAll(`.cite[data-src="${s.id}"]`).length;
     rows = (citeMode ? SOURCES : SOURCES.filter(nCited)).map(s => { const n = nCited(s);
@@ -1847,7 +1747,7 @@ function fillFlyout() {
   const [ic, label] = FLY[flyKind];
   const counted = ['bookmarks', 'ideas', 'sources'].includes(flyKind);
   flyout.classList.toggle('hist', flyKind === 'history');
-  flyout.innerHTML = `<div class="fhead">${icon(ic, 15)}<span>${flyKind === 'sources' && citeMode ? 'Insert citation' : flyKind === 'projects' ? esc(curProject) : label}</span>${counted ? `<span class="count">${rows.length}</span>` : ''}</div>
+  flyout.innerHTML = `<div class="fhead">${icon(ic, 15)}<span>${flyKind === 'sources' && citeMode ? 'Insert citation' : label}</span>${counted ? `<span class="count">${rows.length}</span>` : ''}</div>
     <div class="flist">${rows.join('') || `<div class="fempty">${empty}</div>`}</div>${foot ? `<div class="ffoot">${foot}</div>` : ''}`;
 }
 function openFly(kind, btn, below) {
@@ -1868,7 +1768,6 @@ const goTo = (el, off = 24) => doc.scrollTo({ top: docY(el) - off, behavior: win
 document.querySelector('.rail').addEventListener('click', e => {
   const b = e.target.closest('[data-doc]'); if (!b) return;
   const k = b.dataset.doc;
-  if (V2_FLY.includes(k) && !isV2()) return;            // v1: History was a tooltip only
   if (FLY[k]) { flyKind === k && !citeMode ? closeFly() : (closeFly(), openFly(k, b)); return; }
   closeFly();
   if (k === 'comments') {
@@ -1891,7 +1790,7 @@ try {
 } catch (er) {}
 flyout.addEventListener('click', e => {
   const r = e.target.closest('.frow'); if (!r) return;
-  if (handleV2Row(r)) return;
+  if (handleFlyRow(r)) return;
   if (flyKind === 'outline') goTo(page.querySelectorAll('h1,h2,h3,h4')[+r.dataset.i]);
   else if (flyKind === 'bookmarks') doc.scrollTo({ top: anchorY(page.querySelectorAll('.bm-a')[+r.dataset.i]) - doc.clientHeight / 3, behavior: 'smooth' });
   else if (flyKind === 'ideas') { const id = r.dataset.link; selected = id; render(); goTo(anchorOf(id), doc.clientHeight / 3); }
@@ -2116,12 +2015,9 @@ page.addEventListener('input', () => {
 });
 
 /* =====================================================================
-   v2: navigation pass. Header with the file menu, find & replace, command palette,
-   projects, sources, version history, save as / export, focus mode, word goal.
-   Actions that would touch files only show a toast here.
+   Header with the file menu, find & replace, command palette, projects, sources, version history,
+   save as / export, focus mode, word goal.
    ===================================================================== */
-const isV2 = () => document.body.classList.contains('v2');
-const isV3 = () => document.body.classList.contains('v3');
 const toastEl = $('#toast'), modal = $('#modal');
 let toastT;
 // toast(msg) informs; toast(msg, fn) also offers Undo: it stays 6s, and Ctrl Z while it shows does the same as the button
@@ -2142,270 +2038,29 @@ document.addEventListener('keydown', e => {
   if (document.activeElement === page) return;   // typing in the page: Ctrl Z stays the text's own undo
   e.preventDefault(); runUndo();
 }, true);
-// Sharing: everyone on the file shows as a face stack in the comments footer; Invite opens a small share card above it
-// perm: owner / edit / comment / view; pending: invited but not joined yet
-// The desktop app has no sharing until live sync (step 8): no invites, room codes, faces or @mentions. Comments stay.
-const SOLO = DESK;
-if (SOLO) document.body.classList.add('solo');
-const SHARE = SOLO ? [{ k: 'you', perm: 'owner' }] : [{ k: 'you', perm: 'owner' }, { k: 'ana', perm: 'edit' }, { k: 'leo', perm: 'comment' }];
-const PERMS = { edit: ['Can edit', 'Change the text, comment and add notes'], comment: ['Can comment', 'Read and comment, not change the text'] };
-const escH = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const sharePerson = s => s.p ? s.p : s.k ? PEOPLE[s.k] : s.fid ? FRIEND_BY[s.fid] : { name: s.mail, ini: s.mail[0].toUpperCase(), color: 'var(--thread)' };
-// Steam version: friends come from the Steam friends list (Steamworks), sorted online first
-const FRIENDS = [
-  { id: 'mira', name: 'Mira Okafor', st: 'online', note: 'In Wraither', color: '#7EB2F0' },
-  { id: 'jonas', name: 'Jonas Berg', st: 'online', note: 'Online', color: '#E6D27C' },
-  { id: 'priya', name: 'Priya Nair', st: 'away', note: 'Away', color: '#F0A27E' },
-  { id: 'tom', name: 'Tom Reyes', st: 'offline', note: 'Last online 2 h ago', color: '#7DD3A8' },
-  { id: 'sun', name: 'Sun Park', st: 'offline', note: 'Last online 3 days ago', color: '#BFA3FF' }
-].map(f => ({ ...f, ini: f.name[0] }));
-const FRIEND_BY = Object.fromEntries(FRIENDS.map(f => [f.id, f]));
-let INVITE_MODE = 'steam', sfQ = '';
-const newRoomCode = () => { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 6; i++) s += A[Math.floor(Math.random() * A.length)]; return s.slice(0, 3) + '-' + s.slice(3); };
-let ROOM = newRoomCode();
-function drawFriends() {
-  const invited = new Set(SHARE.filter(s => s.fid).map(s => s.fid));
-  const list = FRIENDS.filter(f => !sfQ || f.name.toLowerCase().includes(sfQ));
-  const row = f => `<div class="sf${f.st === 'offline' ? ' off' : ''}"><span class="av" data-st="${f.st}" style="background:${f.color}">${f.ini}</span>
-    <span class="who"><b>${escH(f.name)}</b><span class="${f.note === 'In Wraither' ? 'inapp' : ''}">${f.note}</span></span>
-    ${invited.has(f.id) ? `<button class="sfinv done" disabled>${icon('check', 13)}Invited</button>` : `<button class="sfinv" data-fid="${f.id}">Invite</button>`}</div>`;
-  const on = list.filter(f => f.st !== 'offline'), off = list.filter(f => f.st === 'offline');
-  $('#sfl').innerHTML = !list.length ? `<div class="sfnone">No friends match “${escH(sfQ)}”</div>`
-    : (on.length ? `<div class="shsub">Online · ${on.length}</div>${on.map(row).join('')}` : '')
-    + (off.length ? `<div class="shsub">Offline · ${off.length}</div>${off.map(row).join('')}` : '');
-  drawRoom();
-}
-// the room code stays masked until revealed (safe while streaming); copying works without revealing; it re-masks when the card closes
-let roomShown = false;
-function drawRoom() {
-  const c = $('#rcode'), b = $('#rcShow');
-  b.hidden = SET?.maskCode === false;   // Settings › Sharing can turn masking off: then the code always shows and the eye goes away
-  if (b.hidden) { c.textContent = ROOM; c.classList.remove('masked'); return; }
-  c.textContent = roomShown ? ROOM : '•••-•••'; c.classList.toggle('masked', !roomShown);
-  b.innerHTML = icon(roomShown ? 'eyeoff' : 'eye', 14); b.setAttribute('aria-pressed', String(roomShown));
-  b.title = roomShown ? 'Hide' : 'Reveal'; b.setAttribute('aria-label', roomShown ? 'Hide room code' : 'Reveal room code');
-}
-function drawPeople() {
-  // the face stack shows the other people on the file (not you); three discs at most, the rest fold into "+N"
-  const others = SHARE.filter(s => s.k !== 'you'), shown = others.length > 3 ? 2 : 3;
-  $('#people').innerHTML = others.slice(0, shown).map(s => { const p = sharePerson(s); return `<span style="background:${p.color}" title="${escH(p.name)}">${escH(p.ini)}</span>`; }).join('')
-    + (others.length > shown ? `<span class="pmore" title="${others.slice(shown).map(s => escH(sharePerson(s).name)).join(', ')}">+${others.length - shown}</span>` : '');
-  $('#people').hidden = !others.length;
-  const rows = SHARE.map((s, i) => { const p = sharePerson(s), own = s.perm === 'owner';
-    return `<div class="shp${shMenuFor === s ? ' on' : ''}" data-si="${i}"><span class="av" style="background:${p.color}">${escH(p.ini)}</span>
-      <span class="nm">${escH(p.name)}${s.pending ? '<i class="pend">Invited</i>' : ''}</span>
-      ${own ? '<span class="rl">Owner</span>' : !canDo('owner') ? `<span class="rl">${PERMS[s.perm][0]}</span>` : `<button class="shrole" data-si="${i}" aria-haspopup="menu" aria-expanded="${shMenuFor === s}" title="Change what ${escH(p.name.split(' ')[0])} can do">${PERMS[s.perm][0]}${icon('chevron', 12)}</button>`}</div>`; }).join('');
-  $('#shlist').innerHTML = rows; $('#shlistS').innerHTML = rows;
-}
-/* ---------- per-person permissions: Can edit / Can comment, or remove from the file ---------- */
-var shMenuFor = null;   // var: drawPeople can run before this line
-const shmenu = document.createElement('div'); shmenu.className = 'menu shmenu'; shmenu.setAttribute('role', 'menu'); shmenu.hidden = true;
-function openShareMenu(s, x, y) {
-  const pop = sharepopS.hidden ? sharepopE : sharepopS, p = sharePerson(s), first = p.name.split(' ')[0];
-  shMenuFor = s; drawPeople();
-  shmenu.innerHTML = `<div class="ctxh">${escH(p.name)}${s.pending ? ' · invited' : ''}</div>
-    ${Object.entries(PERMS).map(([k, [l, d]]) => `<button class="mi perm" role="menuitemradio" aria-checked="${s.perm === k}" data-perm="${k}"><span class="pl"><b>${l}</b><span>${d}</span></span>${s.perm === k ? icon('check', 14) : ''}</button>`).join('')}
-    <div class="msep"></div>
-    <button class="mi danger" role="menuitem" data-shrm>${icon(s.pending ? 'x' : 'userminus', 14)}<span class="l">${s.pending ? 'Cancel invite' : `Remove ${escH(first)} from this file`}</span></button>`;
-  pop.append(shmenu); shmenu.hidden = false;
-  const pr = pop.getBoundingClientRect(), w = shmenu.offsetWidth, h = shmenu.offsetHeight;
-  shmenu.style.left = Math.max(8, Math.min(x - pr.left - w + 8, pr.width - w - 8)) + 'px';
-  shmenu.style.top = Math.max(8, y - pr.top - h - 6) + 'px';   // opens upward: the room code sits below
-  shmenu.querySelector('.mi')?.focus();
-}
-function closeShareMenu() { if (shmenu.hidden) return; shmenu.hidden = true; shMenuFor = null; drawPeople(); }
-function setPerm(s, perm) {
-  const old = s.perm; closeShareMenu(); if (old === perm) return;
-  s.perm = perm; drawPeople();
-  const nm = sharePerson(s).name.split(' ')[0];
-  toast(`${nm} ${perm === 'edit' ? 'can now edit' : 'can now comment'}`, () => { s.perm = old; drawPeople(); });
-}
-function removeShare(s) {
-  const i = SHARE.indexOf(s); if (i < 0) return; closeShareMenu();
-  SHARE.splice(i, 1); drawPeople(); if (!sharepopS.hidden) drawFriends();
-  const nm = sharePerson(s).name.split(' ')[0];
-  toast(s.pending ? `Invite to ${nm} cancelled` : `${nm} was removed from this file`, () => { SHARE.splice(Math.min(i, SHARE.length), 0, s); drawPeople(); if (!sharepopS.hidden) drawFriends(); });
-}
-['#shlist', '#shlistS'].forEach(sel => {
-  const el = $(sel);
-  el.addEventListener('click', e => {
-    const b = e.target.closest('.shrole'); if (!b) return;
-    const s = SHARE[+b.dataset.si]; if (shMenuFor === s) { closeShareMenu(); return; }
-    const r = b.getBoundingClientRect(); openShareMenu(s, r.right, r.top);
-  });
-  el.addEventListener('contextmenu', e => {
-    const row = e.target.closest('.shp[data-si]'); if (!row) return; const s = SHARE[+row.dataset.si];
-    e.preventDefault(); if (s.perm === 'owner' || !canDo('owner')) return; openShareMenu(s, e.clientX + 8, e.clientY);
-  });
-  el.addEventListener('scroll', closeShareMenu);
-});
-shmenu.addEventListener('click', e => {
-  const s = shMenuFor; if (!s) return;
-  const pb = e.target.closest('[data-perm]'); if (pb) { setPerm(s, pb.dataset.perm); return; }
-  if (e.target.closest('[data-shrm]')) removeShare(s);
-});
-shmenu.addEventListener('keydown', e => {
-  const items = [...shmenu.querySelectorAll('.mi')], i = items.indexOf(document.activeElement);
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); }
-  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeShareMenu(); }
-});
-document.addEventListener('mousedown', e => { if (!shmenu.hidden && !shmenu.contains(e.target) && !e.target.closest('.shrole')) closeShareMenu(); });
-const sharepopE = $('#sharepop'), sharepopS = $('#sharepopS'), shareBtn = $('#shareBtn');
-const sharepop = { get hidden() { return sharepopE.hidden && sharepopS.hidden; } };
-function toggleShare(open = sharepop.hidden) {
-  const pop = INVITE_MODE === 'steam' ? sharepopS : sharepopE;
-  sharepopE.hidden = sharepopS.hidden = true; pop.hidden = !open; shareBtn.setAttribute('aria-expanded', String(open));
-  shmenu.hidden = true; shMenuFor = null;
-  if (!open) return;
-  drawPeople();
-  if (pop === sharepopS) { sfQ = ''; roomShown = false; $('#sfq').value = ''; drawFriends(); $('#sfq').focus(); }
-  else { $('#shmail').value = ''; $('#shmail').focus(); }
-}
-shareBtn.addEventListener('click', () => toggleShare());
-$('#people').addEventListener('click', () => toggleShare());
-document.addEventListener('mousedown', e => { if (!sharepop.hidden && !e.target.closest('.sharepop,#shareBtn,#people')) toggleShare(false); });
-[sharepopE, sharepopS].forEach(p => p.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); toggleShare(false); shareBtn.focus(); } }));
-$('#sfq').addEventListener('input', e => { sfQ = e.target.value.trim().toLowerCase(); drawFriends(); });
-$('#sfl').addEventListener('click', e => {
-  const b = e.target.closest('.sfinv[data-fid]'); if (!b) return;
-  const f = FRIEND_BY[b.dataset.fid];
-  SHARE.push({ fid: f.id, perm: invitePerm(), pending: true }); drawPeople(); drawFriends();
-  toast(`Invite sent to ${f.name.split(' ')[0]} on Steam`);
-});
-$('#rcCopy').addEventListener('click', () => { try { navigator.clipboard.writeText(ROOM); } catch (err) {} toast('Room code copied'); });
-$('#rcNew').addEventListener('click', () => { ROOM = newRoomCode(); drawRoom(); toast('New room code · the old one no longer works'); });
-$('#rcShow').addEventListener('click', () => { roomShown = !roomShown; drawRoom(); });
-
-// Join with code: the other half of room codes. Opens the shared file as a new project + tab.
-function openJoin() {
-  closeFly(); toggleFileMenu(false); sharepopE.hidden = sharepopS.hidden = true;
-  modal.innerHTML = `<div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-label="Join with code">
-    <h3>Join with code</h3>
-    <p class="dsub">Enter the room code a friend shared with you. You'll be able to read and comment.</p>
-    <input class="codein" id="joinCode" placeholder="ABC-123" maxlength="7" autocomplete="off" spellcheck="false" aria-label="Room code">
-    <div class="cerr" id="joinErr" role="alert"></div>
-    <div class="dact"><button class="cancel" data-close>Cancel</button><button class="post" id="joinGo" disabled>Join</button></div>
-  </div></div>`;
-  $('#joinCode').focus();
-}
-const JOINED = { name: 'Field Notes', color: '#7EB2F0', edited: 'Shared by Mira', docs: [{ t: 'Field Notes', when: 'Shared by Mira' }] };
-function doJoin() {
-  const inp = $('#joinCode'), code = inp.value;
-  if (code.length < 7) return;
-  if (code === ROOM) { inp.classList.add('bad'); $('#joinErr').textContent = 'That’s the code for your own file.'; return; }
-  const go = $('#joinGo'); go.disabled = true; go.textContent = 'Joining…';
-  setTimeout(() => {
-    closeModal();
-    if (!PROJECTS.some(p => p.name === JOINED.name)) PROJECTS.unshift({ ...JOINED });
-    if (app.classList.contains('at-gallery')) renderGallery();
-    openProject(JOINED.name);
-    toast('Joined Mira’s room · Field Notes');
-  }, 700);
-}
-modal.addEventListener('input', e => {
-  if (e.target.id !== 'joinCode') return;
-  const raw = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-  e.target.value = raw.length > 3 ? raw.slice(0, 3) + '-' + raw.slice(3) : raw;
-  e.target.classList.remove('bad'); $('#joinErr').textContent = '';
-  $('#joinGo').disabled = raw.length < 6;
-});
-modal.addEventListener('keydown', e => { if (e.target.id === 'joinCode' && e.key === 'Enter') { e.preventDefault(); doJoin(); } });
-modal.addEventListener('click', e => { if (e.target.closest('#joinGo')) doJoin(); });
-$('#gJoin').addEventListener('click', openJoin);
 $('.gmain').addEventListener('scroll', e => e.target.classList.toggle('scrolled', e.target.scrollTop > 2), { passive: true });
 $('#bgrid').addEventListener('scroll', e => $('#board .bhead').classList.toggle('scrolled', e.target.scrollTop > 2), { passive: true });
 
-// The other end of a room code: the owner is asked before anyone gets in
-const JOINERS = {
-  friend: { name: 'Leo Tanaka', short: 'Leo', ini: 'L', color: '#4FD1C5', friend: true, note: 'Steam friend · Online' },
-  stranger: { name: 'leo_writes', short: 'leo_writes', ini: 'L', friend: false, note: 'Not on your Steam friends list' }
-};
-let jreqWho = null;
-function showJoinRequest(kind) {
-  // Settings › Sharing › "Steam friends only": someone not on your friends list never gets to ask
-  if (SET.joinFrom === 'Steam friends only' && !JOINERS[kind].friend) {
-    toast('Someone not on your Steam friends list tried your room code. Only friends can ask to join (Settings › Sharing).');
-    return;
-  }
-  const p = jreqWho = JOINERS[kind], el = $('#jreq');
-  el.className = 'jreq ' + (p.friend ? 'friend' : 'stranger');
-  el.innerHTML = `<div class="jtop">
-      <span class="av jav"${p.friend ? ` data-st="online" style="background:${p.color}"` : ''}>${p.friend ? p.ini : icon('person', 16)}</span>
-      <div class="jtx"><b>${escH(p.short)} wants to join you</b><span>${p.note}</span></div>
-    </div>
-    ${p.friend ? '' : '<div class="jwarn">They used your room code. Didn’t share it? <button data-j="newcode">Make a new code</button></div>'}
-    <div class="jact"><button class="cancel" data-j="no">Decline</button><button class="${p.friend ? 'post' : 'jbtn'}" data-j="yes">Let in</button></div>`;
-  el.hidden = false; el.style.animation = 'none'; el.offsetHeight; el.style.animation = '';
-  el.querySelector('[data-j="yes"]').focus({ preventScroll: true });
-}
-$('#jreq').addEventListener('click', e => {
-  const b = e.target.closest('[data-j]'); if (!b || !jreqWho) return;
-  const p = jreqWho; $('#jreq').hidden = true; jreqWho = null;
-  if (b.dataset.j === 'yes') {
-    if (!SHARE.some(s => s.p && s.p.name === p.name)) SHARE.push({ p: { name: p.name, ini: p.ini, color: p.friend ? p.color : 'var(--thread)' }, perm: 'comment' });
-    drawPeople(); toast(`${p.short} joined · they can read and comment`);
-  } else if (b.dataset.j === 'newcode') { ROOM = newRoomCode(); drawRoom(); toast('Declined · new room code made, the old one no longer works'); }
-  else toast(`Declined ${p.short}`);
-});
-$('#jreq').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); $('#jreq').querySelector('[data-j="no"]').click(); } });
-document.querySelectorAll('[data-jr]').forEach(b => b.addEventListener('click', () => showJoinRequest(b.dataset.jr)));
-// prototype switch: open this file as its owner, or as a guest who can edit or comment
-document.querySelectorAll('[data-acc]').forEach(b => b.addEventListener('click', () => setAccess(b.dataset.acc)));
-// prototype switch: go offline to see edits wait on this device, then back online to sync them
-document.querySelectorAll('[data-net]').forEach(b => b.addEventListener('click', () => setOnline(b.dataset.net === 'on')));
-// prototype switches: the owner going away (seen as a guest), and a guest's offline edits arriving (seen as the owner)
-document.querySelectorAll('[data-own]').forEach(b => b.addEventListener('click', () => setOwnerAway(b.dataset.own === 'away')));
-document.querySelector('[data-offrev]').addEventListener('click', () => showOfflineCard());
-// prototype switch: which invite card the footer opens
-document.querySelectorAll('[data-inv]').forEach(b => b.addEventListener('click', () => {
-  const wasOpen = !sharepop.hidden; INVITE_MODE = b.dataset.inv;
-  document.querySelectorAll('[data-inv]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-  if (wasOpen || !app.classList.contains('at-gallery')) toggleShare(true);
-}));
-$('#shform').addEventListener('submit', e => {
-  e.preventDefault(); const m = $('#shmail').value.trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)) { $('#shmail').focus(); toast('Enter an email address'); return; }
-  if (SHARE.some(s => s.mail === m)) { toast('Already invited'); return; }
-  SHARE.push({ mail: m, perm: invitePerm(), pending: true }); drawPeople(); $('#shmail').value = ''; toast('Invite sent to ' + m);
-});
-$('#shCopy').addEventListener('click', () => {
-  try { navigator.clipboard.writeText('https://wraither.app/f/' + docTitle().toLowerCase().replace(/\W+/g, '-')); } catch (err) {}
-  toast('Link copied');
-});
-
-// Window controls. In the desktop app they drive the real window (desktop.js); in a plain browser, maximize
-// fills the page and minimize / close only say what they'd do.
+// Window controls drive the real window (desktop.js)
 const D = window.DESKTOP?.native ? window.DESKTOP : null;
 // In focus mode the window is full screen, so its restore button leaves focus mode instead
-const toggleMax = () => D && app.classList.contains('focus') ? toggleFocus(false)
-  : D ? D.toggleMaximize() : document.querySelector('.shell').classList.toggle('max');
+const toggleMax = () => D && (app.classList.contains('focus') ? toggleFocus(false) : D.toggleMaximize());
 $('#winctl').addEventListener('click', e => {
-  const b = e.target.closest('[data-win]'); if (!b) return;
+  const b = e.target.closest('[data-win]'); if (!b || !D) return;
   if (b.dataset.win === 'max') toggleMax();
-  else if (D) b.dataset.win === 'min' ? D.minimize() : D.close();
-  else toast(b.dataset.win === 'min' ? 'Minimized to the taskbar' : 'Saved and closed');
+  else b.dataset.win === 'min' ? D.minimize() : D.close();
 });
 // Empty header space acts as the title bar: drag moves the window, double-click maximizes
-const TITLE_AREAS = '.chead,.bhead,.ghead,.ehead,.tabs,.wbar,.eacts,.rail,.rbrand,.gside,.nhead';
+const TITLE_AREAS = '.chead,.bhead,.ghead,.ehead,.tabs,.eacts,.rail,.rbrand,.gside,.nhead';
 $('#app').addEventListener('dblclick', e => { if (e.target.matches(TITLE_AREAS)) toggleMax(); });
 if (D) $('#app').addEventListener('mousedown', e => {
   if (e.button === 0 && e.detail === 1 && e.target.matches(TITLE_AREAS)) D.startDrag();
 });
-// prototype switch: window buttons inline in each screen's top row, or in a thin window bar above everything
-function setHeader(v) {
-  $('#app').classList.toggle('wb', v === 'bar');
-  document.querySelectorAll('[data-hdr]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.hdr === v)));
-  if (typeof render === 'function') render();
-}
-document.querySelectorAll('[data-hdr]').forEach(b => b.addEventListener('click', () => setHeader(b.dataset.hdr)));
-setHeader('inline');
-const projBtn = $('[data-doc="projects"]'), srcBtn = $('[data-doc="sources"]'), histBtn = $('[data-doc="history"]');
+const srcBtn = $('[data-doc="sources"]'), histBtn = $('[data-doc="history"]');
 const docTitle = () => $('#docTitle').textContent;
 
-/* --- rows in the v2 flyouts --- */
-function handleV2Row(r) {
-  if (r.dataset.proj) { const p = r.dataset.proj; openProj.has(p) ? openProj.delete(p) : openProj.add(p); fillFlyout(); return true; }
-  if (r.dataset.docname) { closeFly(); if (!r.classList.contains('on')) toast(`Would open “${r.dataset.docname}”`); return true; }
+/* --- rows in the flyouts --- */
+function handleFlyRow(r) {
   if (r.dataset.new) {
     const k = r.dataset.new; closeFly();
     if (k === 'file') fileAction('new');
@@ -2461,22 +2116,21 @@ crumbBtn.addEventListener('click', () => { const open = projMenu.hidden; setMenu
 [fileMenu, projMenu].forEach(m => m.addEventListener('click', e => { const b = e.target.closest('[data-file]'); if (!b) return; toggleFileMenu(false); fileAction(b.dataset.file); }));
 document.addEventListener('mousedown', e => { if ((!fileMenu.hidden || !projMenu.hidden) && !e.target.closest('#fileMenu,#fileBtn,#projMenu,#crumbBtn,.tab.on')) toggleFileMenu(false); });
 function fileAction(k) {
-  if (k === 'new') isV3() ? openNewProject() : toast(`New file created in ${curProject}`);
+  if (k === 'new') openNewProject();
   else if (k === 'open') openPalette('open');
   else if (k === 'sprint') openSprint();
   else if (k === 'rename') startRename();
   else if (k === 'duplicate') duplicateFile(curFileId());
-  else if (k === 'saveas') DESK ? saveAsFile(curFileId()) : openSaveAs(k);
-  else if (k === 'moveto') DESK ? moveToFile(curFileId()) : toast('Moves the file to another folder');
-  else if (k === 'export') isV2() ? showExport() : openSaveAs(k);
-  else if (k === 'move') toast('Pick the project to move this file to');
+  else if (k === 'saveas') saveAsFile(curFileId());
+  else if (k === 'moveto') moveToFile(curFileId());
+  else if (k === 'export') showExport();
   else if (k === 'gallery') showGallery();
   else if (k === 'print') printDoc();
   else if (k === 'history') { closeFly(); openFly('history', histBtn); }
   else if (k === 'savever') openSaveVersion();
   else if (k === 'compare') showCompare();
   else if (k === 'settings') openFileSettings();
-  else if (k === 'trash') isV4() ? galTrash([TABS.active === 'main' ? mainName() : TABS.active], true) : toast('Moved to Trash');
+  else if (k === 'trash') galTrash([TABS.active === 'main' ? mainName() : TABS.active], true);
 }
 /* --- projects gallery (start screen) --- */
 const gallery = $('#gallery');
@@ -2510,9 +2164,7 @@ const galleryItems = () => {
   return items.map((it, n) => [it, n]).sort(([a, n], [b, m]) => (ix.has(a.key) ? ix.get(a.key) : -1) - (ix.has(b.key) ? ix.get(b.key) : -1) || n - m).map(([it]) => it);
 };
 function allGalleryItems() {
-  const items = isV3()
-    ? singleProjects().map(p => ({ key: p.name, cover: GAL.names[p.name] || p.name, color: p.color, st: p.status ? p.status[1] : '', stName: p.status ? p.status[0] : '', meta: [p.words ? fmt(p.words) + ' words' : '', p.edited].filter(Boolean).join(' · ') }))
-    : PROJECTS.map(p => ({ key: p.name, cover: p.docs[0].t, color: p.color, meta: `${p.docs.length} ${p.docs.length === 1 ? 'file' : 'files'} · ${p.edited}`, extra: p.docs.map(d => d.t).join(' ') }));
+  const items = singleProjects().map(p => ({ key: p.name, cover: GAL.names[p.name] || p.name, color: p.color, st: p.status ? p.status[1] : '', stName: p.status ? p.status[0] : '', meta: [p.words ? fmt(p.words) + ' words' : '', p.edited].filter(Boolean).join(' · ') }))
   return items.filter(it => !GAL.gone.has(it.key));
 }
 function renderGallery() {
@@ -2549,11 +2201,8 @@ function renderGallery() {
         ${sec.fixed ? '' : `<button class="lbtn" data-secmenu aria-label="Section options" aria-expanded="false">${icon('dots', 14)}</button>`}</div>
       ${col ? '' : `<div class="ggrid">${lead ? newCard : ''}${mine.map(card).join('')}${hint}</div>`}</section>`;
   }).join('');
-  if (q.length >= 2 && isV3()) $('#ggrid').insertAdjacentHTML('beforeend', fileHitsHTML(galleryQ.trim()));
+  if (q.length >= 2) $('#ggrid').insertAdjacentHTML('beforeend', fileHitsHTML(galleryQ.trim()));
   drawSelBar();
-  if (isV3()) return;
-  const recent = PROJECTS.flatMap(p => p.docs.map(d => ({ ...d, p }))).filter(d => m(d.t + ' ' + d.p.name)).slice(0, 6);
-  $('#glist').innerHTML = recent.map(d => `<button class="grow" data-proj="${esc(d.p.name)}" data-tofile style="--p:${d.p.color}"><span class="t">${icon('essays', 15)}${esc(d.t)}</span><span class="p"><i></i>${esc(d.p.name)}</span><span class="w">${esc(d.cur ? 'Just now' : d.when)}</span></button>`).join('') || '<div class="pnone" style="padding-left:0">Nothing matches.</div>';
 }
 // Search inside files: the gallery search also looks through every project's text and lists the matching
 // lines under the cards ("In your files"). A line opens that file with Find already on that match.
@@ -2688,7 +2337,7 @@ function purgeTrash() {
   [...GAL.trash].forEach(k => { if (!GAL.trashAt[k]) GAL.trashAt[k] = Date.now(); });   // trashed before dates were kept: the 30 days start now
 }
 function showGallery() {
-  closeFly(); closeFind(); closeModal(); toggleFileMenu(false); hideDash(); hideBib(); hideStats(); hideExport();
+  closeFly(); closeFind(); closeModal(); toggleFileMenu(false); hideBib(); hideStats(); hideExport();
   GAL.view = 'home'; gallery.querySelectorAll('.gnav button').forEach(b => b.toggleAttribute('aria-current', b.getAttribute('aria-label') === 'Recent'));
   if (!board.hidden) { app.classList.remove('notes'); board.hidden = true; openNoteId = null; nopen.innerHTML = ''; }
   pauseFocus(); focusAway = false;   // leaving the file: its focus session is over
@@ -2722,7 +2371,6 @@ function fileWords(id, d) {
 }
 
 /* --- v4: tabs. Each open project (one file) is a tab; the page swaps its contents when you switch. --- */
-const isV4 = () => document.body.classList.contains('v4');
 const TABS = { list: [], active: null, cache: {} };   // list: {id, title, color}; cache keeps a closed tab's text
 if (BOOT && BOOT.files) Object.entries(BOOT.files).forEach(([id, html]) => {   // every other saved file waits in the cache until opened
   if (id === 'main') return;
@@ -2730,7 +2378,7 @@ if (BOOT && BOOT.files) Object.entries(BOOT.files).forEach(([id, html]) => {   /
   TABS.cache[id] = { id, title: m.title || id, color: m.color || '#BFA3FF', html };
 });
 const tabOf = id => TABS.list.find(t => t.id === id);
-const awayMain = () => isV4() && TABS.active !== 'main' && (tabOf('main') || TABS.cache.main);   // the page holds another file
+const awayMain = () => TABS.active !== 'main' && (tabOf('main') || TABS.cache.main);   // the page holds another file
 const mainName = () => awayMain() ? awayMain().title : docTitle();
 const mainWords = () => awayMain() ? awayMain().words : countWords();
 // A new file: its title and an empty first paragraph. (A file with no saved text opens like this too.)
@@ -2747,7 +2395,7 @@ function stashTab() {   // remember the active tab's text before the page change
 }
 function switchTab(id) {
   const t = tabOf(id); if (!t) return;
-  if (id !== TABS.active && typeof RV !== 'undefined' && RV) { toast('Finish reviewing Ana’s changes first'); return; }
+  if (id !== TABS.active && typeof RV !== 'undefined' && RV) { toast('Finish the review first'); return; }
   if (id !== TABS.active) {
     if (typeof histFlush === 'function') histFlush();   // last keystrokes belong to the file being left
     stashTab(); TABS.active = id;
@@ -2800,17 +2448,6 @@ function closeTab(id) {
   }
   renderTabs();
 }
-// who else is in each open file right now, keyed by tab id. Steam presence fills it once live sync is built; until
-// then the desktop app has nobody else in a file (the sample faces are for the plain-browser prototype only).
-const PRESENT = DESK ? {} : { main: [{ k: 'ana' }, { k: 'leo' }], 'Notes on Attention': [{ fid: 'mira' }], 'Field Notes': [{ fid: 'jonas' }, { fid: 'priya' }, { fid: 'mira' }] };
-function tabPresence(id) {
-  // two faces at most on a tab; a third person and beyond fold into "+N"
-  if (SET?.presence === false) return '';
-  const ps = (PRESENT[id] || []).map(sharePerson); if (!ps.length) return '';
-  const shown = ps.length > 2 ? 1 : 2, names = ps.map(p => p.name.split(' ')[0]);
-  const label = names.length === 1 ? `${names[0]} is here` : `${names.slice(0, -1).join(', ')} and ${names.at(-1)} are here`;
-  return `<span class="tpres" title="${escH(label)}" aria-label="${escH(label)}">${ps.slice(0, shown).map(p => `<span style="background:${p.color}">${escH(p.ini)}</span>`).join('')}${ps.length > shown ? `<span class="tpm">+${ps.length - shown}</span>` : ''}</span>`;
-}
 // a tab's dot: the file's status colour (its tag), as on its gallery card; grey without one
 const tabDot = t => fileStatus(t.id)?.[1] || 'var(--muted)';
 function renderTabs() {
@@ -2818,7 +2455,7 @@ function renderTabs() {
   el.innerHTML = TABS.list.map(t => {
     const on = t.id === TABS.active, title = on ? docTitle() : t.title;
     return `<div class="tab${on ? ' on' : ''}" role="tab" aria-selected="${on}" draggable="true" data-tab="${esc(t.id)}" style="--p:${tabDot(t)}" title="${esc(title)}">
-      <i></i><span class="tt">${esc(title)}</span>${tabPresence(t.id)}<span class="tch">${icon('chevron', 13)}</span>
+      <i></i><span class="tt">${esc(title)}</span><span class="tch">${icon('chevron', 13)}</span>
       <button class="tx" data-tclose aria-label="Close ${esc(title)}">${icon('x', 12)}</button></div>`;
   }).join('');
   requestAnimationFrame(() => { tabsOverflow(); const on = el.querySelector('.tab.on'); if (on) revealTab(on); });
@@ -2926,75 +2563,15 @@ function initTabs() {   // at start the main file is open
   TABS.list = [{ id: 'main', title: docTitle(), color: col(docTitle()) || 'var(--you)' }];
   TABS.active = 'main';
 }
-function leaveTabs() {   // going back to v3 / v2: the page must hold the main file again
-  if (!TABS.list.length) return;
-  if (!tabOf('main') && TABS.cache.main) TABS.list.unshift(TABS.cache.main);
-  if (TABS.active !== 'main') switchTab('main');
-}
 
-function openProject(name, toFile) {
-  if (isV4()) {
-    app.classList.remove('at-gallery'); gallery.hidden = true;
-    openTab(name); render(); setNav('home'); return;
-  }
-  if (isV3()) {
-    const cur = singleProjects().find(p => p.cur);
-    if (name !== cur.name) toast(`Prototype: “${name}” would open here. Showing “${cur.name}”.`);
-    app.classList.remove('at-gallery'); gallery.hidden = true;
-    render(); setNav('home'); return;
-  }
-  if (name !== 'Slow Craft') toast(`Prototype: “${name}” would open here. Showing Slow Craft.`);
-  curProject = 'Slow Craft';
-  $('#projName').textContent = curProject;
+function openProject(name) {
   app.classList.remove('at-gallery'); gallery.hidden = true;
-  render();
-  toFile ? setNav('home') : showDash();
+  openTab(name); render(); setNav('home');
 }
 
-/* --- project dashboard --- */
-const dash = $('#dash'), dwrap = $('#dwrap');
+/* --- file status and numbers --- */
 const STATUS = { idea: ['Idea', 'var(--muted)'], draft: ['Draft', 'var(--leo)'], revising: ['Revising', 'var(--you)'], done: ['Done', 'var(--green)'] };
-const DASH = { goal: 6000, week: 2580 };
 const fmt = n => n.toLocaleString('en-US');
-function renderDash() {
-  const p = projectOf(curProject);
-  const files = p.docs.map(d => ({ ...d, words: d.cur ? countWords() : d.words || 0 }));
-  const total = files.reduce((s, f) => s + f.words, 0);
-  dwrap.innerHTML = `
-    <header class="dhead" style="--p:${p.color}">
-      <div class="dkick"><i></i>Edited ${esc(p.edited)}</div>
-      <h1>${esc(p.name)}</h1>
-    </header>
-    <div class="dprog">
-      <div class="row"><span><b>${fmt(total)}</b> of ${fmt(DASH.goal)} words</span><span>+${fmt(DASH.week)} this week</span></div>
-      <div class="bar"><i style="width:${Math.min(100, total / DASH.goal * 100)}%"></i></div>
-    </div>
-    <div class="dfiles">
-      <div class="dsec">${files.length} ${files.length === 1 ? 'file' : 'files'}<button data-d="new">${icon('plus', 14)}New file</button></div>
-      ${files.map((f, i) => { const [sl, sc] = STATUS[f.status || 'draft'];
-        return `<button class="frw${f.cur ? ' cur' : ''}" data-df="${i}"><span class="tt"><span class="t">${esc(f.t)}</span>
-          <span class="m" style="--sc:${sc}"><i></i>${sl} · ${fmt(f.words)} words · ${esc(f.cur ? 'Now' : f.when)}</span></span>
-          <span class="o">${f.cur ? 'Open' : 'Open →'}</span></button>`; }).join('')}
-    </div>
-    <div class="dsec">Notes<button data-d="notes">View all</button></div>
-    <div class="dnotes">${notes.slice(0, 4).map(n => `<button class="mini" data-dn="${n.id}" style="--n:${noteColor(n)}">${esc(n.title || 'Untitled')}</button>`).join('')}</div>`;
-}
-function showDash() {
-  closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; hideBib(); hideStats(); hideExport();
-  if (!board.hidden) { app.classList.remove('notes'); board.hidden = true; openNoteId = null; nopen.innerHTML = ''; }
-  pauseFocus(); app.classList.add('at-dash'); dash.hidden = false;
-  renderDash(); setNav('dash'); dash.scrollTop = 0;
-}
-function hideDash() { if (dash.hidden) return; app.classList.remove('at-dash'); dash.hidden = true; }
-function openFile() { hideDash(); setNav('home'); render(); }
-dash.addEventListener('click', e => {
-  const f = e.target.closest('[data-df]');
-  if (f) { const d = projectOf(curProject).docs[+f.dataset.df]; d.cur ? openFile() : toast(`Would open “${d.t}”`); return; }
-  const n = e.target.closest('[data-dn]'); if (n) { openNote(n.dataset.dn, false); return; }
-  const a = e.target.closest('[data-d]'); if (!a) return;
-  if (a.dataset.d === 'new') fileAction('new');
-  else if (a.dataset.d === 'notes') { openedFromEssay = false; showBoard(); }
-});
 modal.addEventListener('click', e => { const b = e.target.closest('[data-addp]'); if (b) addPerson(b.dataset.addp, +b.dataset.ri); const n = e.target.closest('[data-namep]'); if (n) namePerson(n.dataset.namep); });
 function openNewProject() {
   modal.innerHTML = `<div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-label="New project">
@@ -3008,11 +2585,10 @@ modal.addEventListener('click', e => {
   const name = uniqueName($('#saName').value.trim() || 'Untitled project');
   closeModal();
   const color = ['#7EB2F0', '#7DD3A8', '#F0A27E', '#E6D27C', '#BFA3FF'][PROJECTS.length % 5];
-  PROJECTS.unshift({ name, color, edited: 'Just now', docs: [{ t: isV3() ? name : 'Untitled', when: 'Just now' }] });
+  PROJECTS.unshift({ name, color, edited: 'Just now', docs: [{ t: name, when: 'Just now' }] });
   touchFile(name);
-  if (isV4()) { app.classList.remove('at-gallery'); gallery.hidden = true; openTab(name, true); setNav('home');
-    const p = page.querySelector('.tnew'); if (p) { const r = document.createRange(); r.setStart(p, 0); r.collapse(true); page.focus(); getSelection().removeAllRanges(); getSelection().addRange(r); } }
-  else renderGallery();
+  app.classList.remove('at-gallery'); gallery.hidden = true; openTab(name, true); setNav('home');
+    const p = page.querySelector('.tnew'); if (p) { const r = document.createRange(); r.setStart(p, 0); r.collapse(true); page.focus(); getSelection().removeAllRanges(); getSelection().addRange(r); }
   toast(`Created “${name}”`);
 });
 gallery.addEventListener('click', e => {
@@ -3329,7 +2905,7 @@ document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || gallery.hidden) return;
   if (!gctx.hidden) closeGctx(); else if (GAL.selMode) setSelMode(false);
 });
-$('#logo').addEventListener('click', () => { if (isV2()) showGallery(); });
+$('#logo').addEventListener('click', () => showGallery());
 
 /* --- stats --- */
 // Figures about the text are measured live from the page; the writing history comes from logWriting (footer section).
@@ -3495,7 +3071,7 @@ $('#stwrap').addEventListener('click', e => {
   }
 });
 function showStats() {
-  closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; hideDash(); hideBib(); hideExport();
+  closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; hideBib(); hideExport();
   if (!board.hidden) { app.classList.remove('notes'); board.hidden = true; openNoteId = null; nopen.innerHTML = ''; }
   pauseFocus(); app.classList.add('at-stats'); stats.hidden = false;
   renderStats(); setNav('stats'); stats.querySelector('.stscroll').scrollTop = 0;
@@ -3773,7 +3349,7 @@ function exZoom() {
   exPlaceBars();   // the bars follow the new scale
 }
 function showExport() {
-  closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; hideDash(); hideBib(); hideStats(); hideCompare();
+  closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; hideBib(); hideStats(); hideCompare();
   if (!board.hidden) { app.classList.remove('notes'); board.hidden = true; openNoteId = null; nopen.innerHTML = ''; }
   pauseFocus(); app.classList.add('at-exp'); exv.hidden = false;
   EX.size = FILESET[fileKey()]?.size || SET.exSize || EX.size;   // File settings › Export page size, else Settings
@@ -3826,7 +3402,6 @@ async function doExport() {
   if (exBusy) return;
   const [fmt, , ext] = exFmt(), name = $('#exName').value.trim() || docTitle();
   const n = exCmMode() === 'In the margin' ? exCmts.length : 0;
-  if (!window.__TAURI__) { toast(`Exported “${name}${ext}”`); return; }   // the plain-browser preview has no files to write
   const inv = (c, a, o) => __TAURI__.core.invoke(c, a, o);
   const path = await inv('export_pick', { name, ext, label: EX_LABELS[fmt], dir: SET.exDir || null }).catch(e => { toast('Couldn’t open the Save dialog'); console.error(e); return null; });
   if (!path) return;
@@ -3855,11 +3430,10 @@ var SET = {   // var, not const: some renderers run at load before this line, an
   goal: 1500, daily: STATS.daily, idle: '2 min', streak: 100, sessionWords: true,
   noteColor: 'Take turns', noteSort: 'Newest first',
   name: 'You', marks: 'Corner marks', resolved: 'Collapse', peek: true,
-  presence: true, joinFrom: 'Anyone with the code', maskCode: true,
   style: 'Chicago author-date',
   folder: '~/Documents/Writing', versions: '90 days', backup: false, backupDir: '',
   exFmt: 'PDF', exSize: 'A4', exFont: 'Same as the editor', exFolder: '',
-  zoomPct: Math.round(TZ.z * 100) + '%', motion: true, sendKey: 'Ctrl Enter', invitePerm: 'Comment', syncAgo: true,
+  zoomPct: Math.round(TZ.z * 100) + '%', motion: true, sendKey: 'Ctrl Enter', syncAgo: true,
   impComments: 'Keep as comments', impTitle: true, sprMin: '25 min', sprFocus: true, sprLock: false
 };
 // Saved settings. Zoom and the sidebar's width are per screen (kept in this computer's local storage), never in the folder.
@@ -3888,7 +3462,6 @@ setInterval(() => runBackup(false), 36e5);
 const PATH_EMPTY = { exFolder: 'Where you last exported', backupDir: 'Not set' };
 // Settings › "Change…": the system folder picker
 async function pickPath(k) {
-  if (!window.__TAURI__) { toast('Opens the system folder picker'); return; }
   const inv = (c, a) => __TAURI__.core.invoke(c, a);
   const title = { folder: 'Move the projects folder to…', exFolder: 'Save exports to', backupDir: 'Back up to' }[k] || 'Choose a folder';
   const start = k === 'exFolder' ? SET.exFolder || SET.exDir : k === 'folder' ? null : null;
@@ -3988,11 +3561,6 @@ const SETTINGS = [
     ['resolved', 'Resolved comments', '', ['seg', ['Collapse', 'Hide']]],
     ['sendKey', 'Post comments and replies with', '', ['seg', ['Ctrl Enter', 'Enter']]],
     ['peek', 'Quick look on hover', 'While the comments panel is hidden, resting on commented text or a linked idea shows it in a small card.', ['toggle']]]],
-  ['share', 'Sharing', 'userplus', 'Files are shared through Steam. People join with your room code or an invite.', [
-    ['invitePerm', 'People you invite can', 'Where each invite starts. Change it for anyone from the file’s share panel.', ['seg', ['Edit', 'Comment']]],
-    ['presence', 'Show who’s in each file on its tab', 'Small faces after the tab’s name.', ['toggle']],
-    ['joinFrom', 'Who can ask to join with your code', 'You always decide who gets in.', ['seg', ['Anyone with the code', 'Steam friends only']]],
-    ['maskCode', 'Hide the room code until revealed', 'Keeps it off screen while you stream or share your screen.', ['toggle']]]],
   ['notes', 'Notes', 'sticky', '', [
     ['noteColor', 'Colour for new notes', '', ['select', ['Take turns', 'Lemon', 'Peach', 'Mint', 'Sky', 'Lilac']]],
     ['noteSort', 'Order on the wall', 'Drag a note to put it anywhere on the wall; that becomes your arrangement.', ['seg', ['Your arrangement', 'Newest first', 'Oldest first']]]]],
@@ -4014,7 +3582,6 @@ const SETTINGS = [
     ['impTitle', 'Name the file after its first heading', 'Off uses the file’s name instead.', ['toggle']]]],
   ['keys', 'Shortcuts', 'keyboard', 'Click a shortcut, then press the new keys. Esc keeps the old ones. Bold, italic, underline, undo, redo, copy and paste stay as they are.', KEYS.map(([l, k]) => ['key:' + l, l, '', ['key', k]])]
 ];
-if (SOLO) SETTINGS.splice(SETTINGS.findIndex(x => x[0] === 'share'), 1);
 let setFrom = null, setQ = '', recKey = null, recMsg = '';
 function setControl(k, c) {
   const v = SET[k], [type] = c;
@@ -4062,7 +3629,6 @@ function applySettings() {
   const a = SET.accent, th = SET.theme, lt = th === 'Light';
   document.documentElement.classList.toggle('light', lt);
   try { localStorage.setItem('we-theme', th.toLowerCase()); } catch (e) {}   // index.html reads it before the first paint
-  document.querySelectorAll('[data-theme-btn]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeBtn === th)));
   root.setProperty('--brand', a); root.setProperty('--brand-text', lt ? `color-mix(in srgb, ${a} 82%, black)` : `color-mix(in srgb, ${a} 55%, white)`);
   root.setProperty('--brand-wash', `color-mix(in srgb, ${a} ${lt ? 12 : 20}%, transparent)`); root.setProperty('--select', `color-mix(in srgb, ${a} ${lt ? 22 : 32}%, transparent)`);
   // Darker overrides a few dark tokens inline; Dark and Light come from the stylesheet (:root / :root.light)
@@ -4087,7 +3653,6 @@ function applySettings() {
   updateFocusDim();
   document.body.classList.toggle('no-motion', !SET.motion);
   const ago = $('#saveAgo'); if (ago) ago.style.display = SET.syncAgo ? '' : 'none';
-  if (typeof ACCESS !== 'undefined') drawShareSubs();
   drawFootnotes(true);   // the notes under the essay follow the text's width and size
   updateWords(); render();
 }
@@ -4101,8 +3666,6 @@ function settingChanged(k) {
   if (k === 'versions') { const n = pruneVersions(); if (n) toast(`Removed ${n} automatic ${n === 1 ? 'version' : 'versions'} older than ${SET.versions}`); }
   if (k === 'zoomPct') { const z = parseInt(SET.zoomPct) / 100; if (TZ.steps.includes(z) && z !== TZ.z) { TZ.z = z; try { localStorage.setItem('we-zoom', String(z)); } catch {} applySettings(); updateDocNav(); } }
   else if (k === 'rail' && (SET.rail === 'Extended') !== app.classList.contains('wide')) setRail(SET.rail === 'Extended');
-  else if (k === 'presence') renderTabs();
-  else if (k === 'maskCode') drawRoom();
   else if (k === 'noteSort') renderGrid();
   else if (k === 'style' && !bib.hidden) { renderBibTable(); renderBibPane(); }
   else if (k === 'exFmt') EX.fmt = EX_FMTS.find(f => f[1] === SET.exFmt)[0];
@@ -4121,10 +3684,6 @@ function closeSettings() { setv.hidden = true; recKey = null; if (setFrom && set
 $('#setBack').addEventListener('click', closeSettings);
 $('#setX').addEventListener('click', closeSettings);
 setv.addEventListener('mousedown', e => { if (e.target === setv && setv.classList.contains('float')) closeSettings(); });   // click the dimmed page to close
-// Prototype bar theme switch mirrors Settings › Appearance › Theme
-document.querySelectorAll('[data-theme-btn]').forEach(b => b.addEventListener('click', () => {
-  SET.theme = b.dataset.themeBtn; applySettings(); if (!setv.hidden) renderSettingsKeep();
-}));
 $('#setq').addEventListener('input', e => { setQ = e.target.value; renderSettings(); $('#setscroll').scrollTop = 0; });
 $('#setscroll').addEventListener('scroll', spySettings);
 $('#setnav').addEventListener('click', e => { const b = e.target.closest('[data-sgo]'); if (b) $('#setscroll').scrollTo({ top: secTop(b.dataset.sgo), behavior: 'smooth' }); });
@@ -4247,7 +3806,7 @@ function renderBibPane() {
     <div class="sacts"><button class="sbtn" data-sa="copy">${icon('copy', 13)}Copy</button><button class="sbtn" data-sa="show"${n ? '' : ' disabled'}>${icon('arrowright', 13)}${n ? `Show in text · ${n}` : 'Not cited in this file'}</button></div>`;
 }
 function showBib(id) {
-  closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; hideDash(); hideStats(); hideExport();
+  closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; hideStats(); hideExport();
   if (!board.hidden) { app.classList.remove('notes'); board.hidden = true; openNoteId = null; nopen.innerHTML = ''; }
   pauseFocus(); app.classList.add('at-bib'); bib.hidden = false;
   if (id) bibSel = id; else if (!bibSel) bibSel = SOURCES[0]?.id || null;
@@ -4375,47 +3934,20 @@ modal.addEventListener('click', async e => {
   }
 });
 
-function startRename() {
-  if (isV4()) { renameTab(TABS.active); return; }
-  const span = $('#docTitle'), inp = document.createElement('input');
-  inp.className = 'rename'; inp.value = span.textContent; inp.setAttribute('aria-label', 'File name');
-  fileBtn.hidden = true; fileBtn.after(inp); inp.focus(); inp.select();
-  const done = save => { if (!inp.isConnected) return; if (save && inp.value.trim()) span.textContent = inp.value.trim(); inp.remove(); fileBtn.hidden = false; };
-  inp.addEventListener('keydown', e => { if (e.key === 'Enter') done(true); if (e.key === 'Escape') { e.stopPropagation(); done(false); } });
-  inp.addEventListener('blur', () => done(true));
-}
+function startRename() { renameTab(TABS.active); }
 
-/* --- modals: save as / export, command palette --- */
+/* --- modals, command palette --- */
 function closeModal() { modal.innerHTML = ''; pal = null; }
-function openSaveAs(mode) {
-  const ex = mode === 'export';
-  const fmts = ex ? ['PDF', 'Word (.docx)', 'Markdown', 'Plain text', 'HTML'] : ['Wraither', 'Markdown', 'Word (.docx)', 'Plain text'];
-  modal.innerHTML = `<div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-label="${ex ? 'Export' : 'Save as'}">
-    <h3>${ex ? 'Export' : 'Save as'}</h3>
-    <label class="fld">Name<input id="saName" value="${esc(docTitle() + (ex ? '' : ' (copy)'))}"></label>
-    ${ex ? '' : `<div class="fld">Project<div class="pick">${PROJECTS.map((p, i) => `<button aria-pressed="${i === 0}">${esc(p.name)}</button>`).join('')}</div></div>`}
-    <div class="fld">Format<div class="pick">${fmts.map((f, i) => `<button aria-pressed="${i === 0}">${f}</button>`).join('')}</div></div>
-    ${ex ? '<div class="dopts"><label class="chk"><input type="checkbox"> Include comments</label><label class="chk"><input type="checkbox" checked> Include bibliography</label></div>' : ''}
-    <div class="dact"><button class="cancel" data-close>Cancel</button><button class="post" data-ok="${mode}">${ex ? 'Export' : 'Save'}</button></div>
-  </div></div>`;
-  const n = $('#saName'); n.focus(); n.select();
-}
 modal.addEventListener('click', e => {
   if (e.target.matches('.scrim') || e.target.closest('[data-close]')) { closeModal(); return; }
-  const pk = e.target.closest('.pick button');
+  const pk = e.target.closest('.pick button');   // one choice in a row of buttons (Add a source: start blank as…)
   if (pk) { pk.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === pk))); return; }
-  const ok = e.target.closest('[data-ok]');
-  if (ok) {
-    const fmt = modal.querySelectorAll('.pick')[ok.dataset.ok === 'export' ? 0 : 1].querySelector('[aria-pressed="true"]').textContent;
-    const name = $('#saName').value.trim() || docTitle();
-    closeModal(); toast(ok.dataset.ok === 'export' ? `Exported “${name}” as ${fmt}` : `Saved “${name}” as ${fmt}`);
-  }
   const row = e.target.closest('.pr'); if (row && pal) runPal(palFlat()[+row.dataset.i]);
 });
-modal.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'saName' || e.target.id === 'srcId' || e.target.id === 'apName' || e.target.id === 'npName')) modal.querySelector('[data-ok],[data-create],[data-addsrc],[data-addp],[data-namep]')?.click(); });
+modal.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'saName' || e.target.id === 'srcId' || e.target.id === 'apName' || e.target.id === 'npName')) modal.querySelector('[data-create],[data-addsrc],[data-addp],[data-namep]')?.click(); });
 
 const COMMANDS = [
-  { k: 'new', l: 'New file', ic: 'plus', get h() { return keyOf('New project'); } }, { k: 'open', l: 'Open…', ic: 'folderopen', get h() { return keyOf('Open a project'); } }, { k: 'join', l: 'Join with code…', ic: 'join', h: '' },
+  { k: 'new', l: 'New project', ic: 'plus', get h() { return keyOf('New project'); } }, { k: 'open', l: 'Open…', ic: 'folderopen', get h() { return keyOf('Open a project'); } },
   { k: 'import', l: 'Import a file…', ic: 'upload', h: '' }, { k: 'sprint', l: 'Start a writing sprint', ic: 'clock', get h() { return keyOf('Writing sprint'); } },
   { k: 'saveas', l: 'Save as…', ic: 'save', get h() { return keyOf('Save as'); } }, { k: 'export', l: 'Export…', ic: 'download', get h() { return keyOf('Export'); } },
   { k: 'print', l: 'Print', ic: 'printer', get h() { return keyOf('Print'); } }, { k: 'find', l: 'Find and replace', ic: 'find', get h() { return keyOf('Find and replace'); } },
@@ -4429,19 +3961,14 @@ const COMMANDS = [
   { k: 'prefs', l: 'Settings', ic: 'settings', get h() { return keyOf('Settings'); } }, { k: 'keys', l: 'Keyboard shortcuts', ic: 'keyboard', get h() { return keyOf('Keyboard shortcuts'); } },
   { k: 'zin', l: 'Bigger text', ic: 'plus', get h() { return keyOf('Bigger text'); } }, { k: 'zout', l: 'Smaller text', ic: 'heading', get h() { return keyOf('Smaller text'); } }
 ];
-if (SOLO) COMMANDS.splice(COMMANDS.findIndex(c => c.k === 'join'), 1);
 let pal = null;
 function palGroups() {
   const q = pal.q.trim().toLowerCase(), m = s => !q || s.toLowerCase().includes(q);
-  const v3 = isV3(), p0 = projectOf(curProject);   // v2: the editor works inside one project; v3: projects are the files
   const inTab = n => { const t = TABS.list.find(x => (x.id === 'main' ? mainName() : x.id) === n); return t && (t.id === TABS.active ? 'Open now' : 'In a tab'); };
-  const docs = (v3 ? singleProjects().map(p => isV4() ? { doc: true, l: p.name, h: inTab(p.name) || p.edited, ic: 'essays' } : { doc: true, l: p.name, h: p.cur ? '' : p.edited, ic: 'essays', cur: p.cur })
-    : p0.docs.map(d => ({ doc: true, l: d.t, h: d.when, ic: 'essays', cur: d.cur }))).filter(d => m(d.l));
+  const docs = singleProjects().map(p => ({ doc: true, l: p.name, h: inTab(p.name) || p.edited, ic: 'essays' })).filter(d => m(d.l));
   const heads = [...page.querySelectorAll('h1,h2,h3,h4')].map(h => ({ head: h, l: h.textContent.trim(), h: 'Heading', ic: 'heading' })).filter(x => q && m(x.l));
-  const cmds = v3 ? COMMANDS.filter(c => c.k !== 'dash').map(c => c.k === 'new' ? { ...c, l: 'New project' } : c) : COMMANDS;
-  if (pal.mode === 'open') return [['', [{ k: 'new', l: v3 ? 'New project' : 'New file', ic: 'plus', get h() { return keyOf('New project'); } }, DESK ? { k: 'import', l: 'Open a file on this computer…', ic: 'folderopen', h: '.wrth .docx .odt .md .txt .html' } : { k: 'import', l: 'Import a file…', ic: 'upload', h: '.md .txt .docx .odt .html' }].filter(c => m(c.l))], [v3 ? 'Projects' : curProject, docs], ['Shared with you', [{ k: 'join', l: 'Join with code…', ic: 'join', h: '' }].filter(c => !SOLO && (m(c.l) || m('room code')))]];
-  const [all, recent] = v3 ? ['Projects', 'Recent projects'] : ['Files', 'Recent files'];
-  return q ? [['Commands', cmds.filter(c => m(c.l))], [all, docs], ['In this file', heads]] : [['Commands', cmds], [recent, docs.slice(0, 3)]];
+  if (pal.mode === 'open') return [['', [{ k: 'new', l: 'New project', ic: 'plus', get h() { return keyOf('New project'); } }, { k: 'import', l: 'Open a file on this computer…', ic: 'folderopen', h: '.wrth .docx .odt .md .txt .html' }].filter(c => m(c.l))], ['Projects', docs]];
+  return q ? [['Commands', COMMANDS.filter(c => m(c.l))], ['Projects', docs], ['In this file', heads]] : [['Commands', COMMANDS], ['Recent projects', docs.slice(0, 3)]];
 }
 const palFlat = () => palGroups().flatMap(g => g[1]);
 function drawPal() {
@@ -4451,7 +3978,7 @@ function drawPal() {
   pal.idx = Math.max(0, Math.min(pal.idx, n - 1));
   $('#plist').innerHTML = groups.map(([g, items]) => (g ? `<div class="pgrp">${g}</div>` : '') + items.map(it => {
     const j = i++;
-    return `<button class="pr${j === pal.idx ? ' on' : ''}" data-i="${j}">${icon(it.ic, 15)}<span class="l">${esc(it.l)}</span><span class="h">${it.cur ? 'Open now' : esc(it.h || '')}</span></button>`;
+    return `<button class="pr${j === pal.idx ? ' on' : ''}" data-i="${j}">${icon(it.ic, 15)}<span class="l">${esc(it.l)}</span><span class="h">${esc(it.h || '')}</span></button>`;
   }).join('')).join('') || '<div class="pnone">Nothing matches.</div>';
   $('#plist .pr.on')?.scrollIntoView({ block: 'nearest' });
 }
@@ -4460,7 +3987,7 @@ function openPalette(mode) {
   const s0 = getSelection(); palRange = s0.rangeCount && page.contains(s0.anchorNode) && gallery.hidden ? s0.getRangeAt(0).cloneRange() : null;
   closeFly(); toggleFileMenu(false);
   pal = { mode, q: '', idx: 0 };
-  const what = isV3() ? 'project' : 'file';
+  const what = 'project';
   modal.innerHTML = `<div class="scrim"><div class="palette" role="dialog" aria-modal="true" aria-label="${mode === 'open' ? 'Open' : 'Command palette'}">
     <div class="pin">${icon(mode === 'open' ? 'folderopen' : 'search', 16)}<input id="pq2" autocomplete="off" placeholder="${mode === 'open' ? `Open a ${what}…` : `Search ${what}s, headings or commands…`}"><kbd>Esc</kbd></div>
     <div class="plist" id="plist"></div>
@@ -4477,11 +4004,11 @@ modal.addEventListener('keydown', e => {
 function runPal(it) {
   if (!it) return;
   closeModal();
-  if (it.doc) { if (isV4()) { openProject(it.l); return; } toast(it.cur ? 'Already open' : `Would open “${it.l}”`); return; }
+  if (it.doc) { openProject(it.l); return; }
   if (it.head) { goTo(it.head); return; }
   const k = it.k;
   if (['fn', 'sbreak', 'cite'].includes(k) && !canDo('edit')) { toast('You can comment on this file, not change the text'); return; }
-  if (['dash', 'new', 'open', 'saveas', 'export', 'print', 'rename', 'history', 'gallery', 'savever', 'compare'].includes(k)) fileAction(k);
+  if (['new', 'open', 'saveas', 'export', 'print', 'rename', 'history', 'gallery', 'savever', 'compare'].includes(k)) fileAction(k);
   else if (k === 'find') openFind();
   else if (k === 'cite') openCite();
   else if (k === 'focus') toggleFocus();
@@ -4502,10 +4029,8 @@ function runPal(it) {
     k === 'fn' ? addFootnote() : insertBreak();
   }
   else if (k === 'zin' || k === 'zout') setZoom(k === 'zin' ? 1 : -1);
-  else if (k === 'join') openJoin();
 }
 $('#cmdkBtn').addEventListener('click', () => openPalette('cmd'));
-$('#cmdkBar').addEventListener('click', () => openPalette('cmd'));
 
 /* --- find & replace (uses the CSS Custom Highlight API) --- */
 const findbar = $('#findbar'), fq = $('#fq'), fr = $('#fr'), fcount = $('#fcount');
@@ -4694,17 +4219,16 @@ document.addEventListener('mousemove', e => {
   else { const c = $('.comments'); if (x < c.getBoundingClientRect().left - 32 && !c.contains(document.activeElement) && !busy) setEdge(null); }
 });
 
-/* --- v2 shortcuts --- */
+/* --- shortcuts --- */
 document.addEventListener('keydown', e => {
-  if (!isV2()) return;
   const k = e.key.toLowerCase(), c = e.ctrlKey || e.metaKey;
   // the keys for each come from Settings › Shortcuts (hitKey); Ctrl S stays as it is
   if (hitKey(e, 'Command palette')) { e.preventDefault(); openPalette('cmd'); }
   else if (hitKey(e, 'Open a project')) { e.preventDefault(); openPalette('open'); }
   else if (hitKey(e, 'Find and replace')) { e.preventDefault(); openFind(); }
-  else if (hitKey(e, 'Save as')) { e.preventDefault(); DESK ? saveAsFile(curFileId()) : openSaveAs('saveas'); }
+  else if (hitKey(e, 'Save as')) { e.preventDefault(); saveAsFile(curFileId()); }
   else if (c && !e.shiftKey && !e.altKey && k === 's') { e.preventDefault(); toast('Saved · it also saves on its own as you type'); }
-  else if (hitKey(e, 'Export')) { e.preventDefault(); isV2() ? showExport() : openSaveAs('export'); }
+  else if (hitKey(e, 'Export')) { e.preventDefault(); showExport(); }
   else if (hitKey(e, 'Print')) { e.preventDefault(); fileAction('print'); }
   else if (hitKey(e, 'Focus mode')) { e.preventDefault(); toggleFocus(); }
   else if (hitKey(e, 'New project')) { e.preventDefault(); if (setv.hidden) openNewProject(); }
@@ -4714,8 +4238,8 @@ document.addEventListener('keydown', e => {
   else if (hitKey(e, 'Smaller text')) { e.preventDefault(); setZoom(-1); }
   else if (hitKey(e, 'Text size back to 100%')) { e.preventDefault(); setZoom(0); }
   // tabs: close the file in front, step through them
-  else if (isV4() && hitKey(e, 'Close tab')) { e.preventDefault(); if (editorInFront() && TABS.active) closeTab(TABS.active); }
-  else if (isV4() && (hitKey(e, 'Next tab') || hitKey(e, 'Previous tab'))) {
+  else if (hitKey(e, 'Close tab')) { e.preventDefault(); if (editorInFront() && TABS.active) closeTab(TABS.active); }
+  else if (hitKey(e, 'Next tab') || hitKey(e, 'Previous tab')) {
     e.preventDefault(); if (!editorInFront() || TABS.list.length < 2) return;
     const back = hitKey(e, 'Previous tab'), i = TABS.list.findIndex(t => t.id === TABS.active), n = TABS.list.length;
     switchTab(TABS.list[(i + (back ? n - 1 : 1)) % n].id);
@@ -4852,7 +4376,6 @@ ctx.addEventListener('mouseover', e => {
 ctx.addEventListener('mouseleave', () => closeSubSoon(500));
 function closeCtx() { if (!ctx.hidden) { ctx.hidden = true; ctxT = null; } flyout.querySelectorAll('.ctxon').forEach(r => r.classList.remove('ctxon')); }
 page.addEventListener('contextmenu', async e => {
-  if (!isV2()) return;                                  // v1 keeps the browser's own menu
   e.preventDefault();
   const el = e.target, s = window.getSelection();
   const inSel = s.rangeCount && !s.isCollapsed && s.toString().trim() && s.getRangeAt(0).intersectsNode(el.nodeType === 3 ? el.parentNode : el);
@@ -4978,7 +4501,7 @@ window.addEventListener('blur', closeCtx);
 const VERS = {}, VLAST = {};   // VLAST: the text each file had at its last version (or when it was opened)
 let verSeq = bootCount('verSeq', 1), vIdle = null;
 if (BOOT && BOOT.versions) Object.assign(VERS, BOOT.versions);   // saved version history, per file
-const curFileId = () => (isV4() && TABS.active) || 'main';
+const curFileId = () => TABS.active || 'main';
 const fileNameOf = id => id === 'main' ? mainName() : id;
 const fidOf = name => name === mainName() ? 'main' : name;
 const liveHTML = id => id === curFileId() ? page.innerHTML : fileHTMLOf(fileNameOf(id));
@@ -5245,7 +4768,7 @@ function goChange(i, smooth = true) {
   if (row) { row.classList.add('cur'); row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash'); row.scrollIntoView({ block: 'center', behavior: smooth && !matchMedia('(prefers-reduced-motion:reduce)').matches ? 'smooth' : 'auto' }); }
 }
 function showCompare(o = {}) {
-  closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; hideDash(); hideBib(); hideStats(); hideExport();
+  closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; hideBib(); hideStats(); hideExport();
   if (!board.hidden) { app.classList.remove('notes'); board.hidden = true; openNoteId = null; nopen.innerHTML = ''; }
   const id = curFileId(), list = versionsOf(id), last = list[list.length - 1];
   // no saved versions yet: start from another file rather than the same text on both sides
@@ -5633,7 +5156,6 @@ async function pickOpen() {
 }
 // "Show in folder": File Explorer with the file selected (a file not saved yet: the projects folder)
 async function revealFile(id) {
-  if (!DESK) { toast('Opens the project’s folder on disk'); return; }
   await window.PERSIST?.save();
   const p = window.PERSIST?.pathOf(id);
   __TAURI__.core.invoke(p ? 'wrth_reveal' : 'store_reveal', p ? { path: p } : undefined).catch(() => toast('Couldn’t open the folder'));
@@ -5660,7 +5182,7 @@ async function saveAsFile(id) {
 // gallery stays; from the editor it opens in a tab. Never over a file that's there: wrth_copy would replace it.
 async function duplicateFile(id, galKey) {
   const P = window.PERSIST, inv = (c, a) => __TAURI__.core.invoke(c, a);
-  if (!DESK || !P) { toast('Duplicate works in the app'); return; }
+  if (!P) return;
   await P.entry(id); await P.save();
   // named after what you call it now: a rename (the gallery's name), else the file's name on disk, not its first key
   const from = P.pathOf(id), dir = P.dirOf(from), sep = from.includes('\\') ? '\\' : '/', key = fileNameOf(id);
@@ -5878,7 +5400,7 @@ function sprintLockAsk() {
   if (!SPR.on || SPR.paused || !SPR.lock) return;
   window.DESKTOP?.focus();   // take focus back from the program that tried to come forward
   if (lockAsk) return;
-  lockAsk = true; closeCtx?.(); closeMention?.();
+  lockAsk = true; closeCtx?.();
   const left = Math.max(0, SPR.dur - sprElapsed()), m = Math.floor(left / 60000), s = Math.ceil(left / 1000) % 60;
   modal.innerHTML = `<div class="scrim"><div class="dialog sprlock" role="alertdialog" aria-modal="true" aria-label="Sprint lock is on">
     <div class="lkico">${icon('lock', 18)}</div>
@@ -5899,112 +5421,15 @@ function sprintLockAsk() {
 window.addEventListener('blur', () => setTimeout(() => { if (!document.hasFocus()) sprintLockAsk(); }, 0));
 document.addEventListener('visibilitychange', () => { if (document.hidden) sprintLockAsk(); });
 
-/* --- reviewing a guest's offline changes (owner side) --- */
-// What a guest changed on their own copy while you were away comes to you first: nothing lands in the file until you
-// accept it, and a version is saved before the review starts, so all of it can be taken back from Version history.
-// Comments don't need review; they arrive straight away, marked "while you were away".
+/* --- reviewing changes: the bar that walks through them, Accept / Reject (used by merging a copy, below) --- */
+// Nothing lands in the file until you accept it, and a version is saved before the review starts, so all of it can be
+// taken back from Version history.
 var RV = null;
-const RV_WHO = 'ana';
-// Ana's edits to “The Case for Writing Slowly” (any whose text is no longer there is skipped)
-const RV_EDITS = [
-  { k: 'rep', find: 'almost always', to: 'usually' },
-  { k: 'add', after: 'a quiet record of how the essay changed along the way.', text: ' It should feel like a desk, not a dashboard.' },
-  { k: 'del', find: ' Those announce themselves.' },
-  { k: 'para', afterPara: 'There is a kind of generosity in this.', text: 'Most of the time the reader can’t name what was cut. They only notice that nothing is in the way.' },
-  { k: 'rep', find: 'Those are the places to slow down again.', to: 'That is where I slow down again.' }
-];
-const RV_NOTE = { id: 'off1', find: 'every paragraph is pulling in the same direction', body: 'Love this line. Could it close the section instead?' };
-function findText(phrase) {
-  const w = document.createTreeWalker(page, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest('[contenteditable="false"],ins.rv,del.rv') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
-  let t; while ((t = w.nextNode())) { const i = t.data.indexOf(phrase); if (i >= 0) { const r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + phrase.length); return r; } }
-  return null;
-}
 const rvClip = s => { s = s.trim(); return s.length > 42 ? s.slice(0, 40).trimEnd() + '…' : s; };
-const rvFound = () => RV_EDITS.filter(ed => findText(ed.find || ed.after || ed.afterPara)).length;
 function rvMark(tag, id, text) { const e = document.createElement(tag); e.className = 'rv'; e.dataset.rv = id; if (tag === 'del') e.contentEditable = 'false'; if (text != null) e.textContent = text; return e; }
-function rvApply() {   // put Ana's edits into the page as suggestions: green insertions, struck-out deletions
-  const items = [];
-  RV_EDITS.forEach(ed => {
-    const id = String(items.length + 1);
-    if (ed.k === 'rep' || ed.k === 'del') {
-      const r = findText(ed.find); if (!r) return;
-      const d = rvMark('del', id); r.surroundContents(d);
-      if (ed.k === 'rep') d.after(rvMark('ins', id, ed.to));
-      items.push({ id, label: ed.k === 'rep' ? `Changed “${rvClip(ed.find)}” to “${rvClip(ed.to)}”` : `Deleted “${rvClip(ed.find)}”` });
-    } else if (ed.k === 'add') {
-      const r = findText(ed.after); if (!r) return; r.collapse(false); r.insertNode(rvMark('ins', id, ed.text));
-      items.push({ id, label: `Added “${rvClip(ed.text)}”` });
-    } else {
-      const r = findText(ed.afterPara), p0 = r?.startContainer.parentElement.closest('p,blockquote,li'); if (!p0) return;
-      const p = document.createElement('p'); p.className = 'rvp'; p.dataset.rvp = id; p.append(rvMark('ins', id, ed.text)); p0.after(p);
-      items.push({ id, label: `Added a paragraph: “${rvClip(ed.text)}”` });
-    }
-  });
-  return items;
-}
-function rvAddNote() {   // her comment is already on the file
-  if (comments.some(c => c.id === RV_NOTE.id)) return;
-  const r = findText(RV_NOTE.find); if (!r) return;
-  const s = document.createElement('span'); s.className = 'cm'; s.dataset.id = RV_NOTE.id; r.surroundContents(s);
-  comments.push({ id: RV_NOTE.id, author: RV_WHO, time: 'Yesterday', body: RV_NOTE.body, replies: [], offline: true, original: RV_NOTE.find });
-  render();
-}
-function rvToEditor() {
-  if (!gallery.hidden) { app.classList.remove('at-gallery'); gallery.hidden = true; }
-  hideStats(); hideBib(); hideExport(); if (!setv.hidden) closeSettings(); setNav('home');
-  if (TABS.active !== 'main') openTab(mainName());
-}
-function showOfflineCard() {
-  if (ACCESS !== 'owner') { toast('This is the owner’s side · switch “Your access” to Owner first'); return; }
-  if (RV) { toast('You’re already reviewing Ana’s changes'); return; }
-  rvToEditor();
-  const n = rvFound(); if (!n) { toast('Ana’s offline edits no longer match this file’s text · Reset the prototype to see them'); return; }
-  rvAddNote();
-  const p = PEOPLE[RV_WHO], el = $('#rvcard'), note = comments.some(c => c.id === RV_NOTE.id && !c.resolved);
-  el.innerHTML = `<div class="jtop">
-      <span class="av jav" data-st="online" style="background:${p.color}">${p.ini}</span>
-      <div class="jtx"><b>${p.name} made ${n} ${n === 1 ? 'change' : 'changes'} while you were away</b><span>Yesterday, on her own copy</span></div>
-    </div>
-    <p class="rvtx">Nothing changes in the file until you accept it, and a version is saved first.${note ? ' Her comment is already on the file.' : ''}</p>
-    <div class="jact"><button class="cancel" data-rc="later">Later</button><button class="cancel" data-rc="all">Accept all</button><button class="post" data-rc="review">Review</button></div>`;
-  $('#rvPill').hidden = true;
-  el.hidden = false; el.style.animation = 'none'; el.offsetHeight; el.style.animation = '';
-  el.querySelector('[data-rc="review"]').focus({ preventScroll: true });
-}
-$('#rvcard').addEventListener('click', e => {
-  const b = e.target.closest('[data-rc]'); if (!b) return;
-  $('#rvcard').hidden = true;
-  if (b.dataset.rc === 'later') {   // waits in the footer until you're ready
-    const p = PEOPLE[RV_WHO], n = rvFound();
-    $('#rvPill').innerHTML = `<span class="a" style="background:${p.color}">${p.ini}</span>${n} ${n === 1 ? 'change' : 'changes'} to review`;
-    $('#rvPill').hidden = false;
-  } else startReview(b.dataset.rc === 'all');
-});
-$('#rvcard').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); $('#rvcard').querySelector('[data-rc="later"]').click(); } });
-$('#rvPill').addEventListener('click', () => showOfflineCard());
-function startReview(all) {
-  rvToEditor(); histFlush();
-  const before = page.innerHTML;
-  saveVersion(TABS.active, `Before ${PEOPLE[RV_WHO].name}’s changes`, before, true);
-  const items = rvApply();
-  if (!items.length) { toast('Nothing left to review'); return; }
-  RV = { items, cur: 0, res: {}, before, who: RV_WHO };
-  histReset();   // the review's own Accept and Reject replace undo until it's done
-  app.classList.add('reviewing'); page.contentEditable = 'false'; selmenu.hidden = true;
-  if (all) { items.forEach(it => rvResolve(it.id, true, true)); rvFinish(true); return; }
-  drawRv(true);
-}
 function rvResolve(id, ok, quiet) {
-  if (RV.plan) { RV.res[id] = ok; RV.onResolve(id, ok); if (!quiet) { rvStep(1); drawRv(true); } return; }
-  page.querySelectorAll(`[data-rv="${id}"]`).forEach(e => { (e.tagName === 'INS') === ok ? e.replaceWith(...e.childNodes) : e.remove(); });
-  const p = page.querySelector(`[data-rvp="${id}"]`);
-  if (p) { if (ok) { p.classList.remove('rvp'); if (!p.classList.length) p.removeAttribute('class'); p.removeAttribute('data-rvp'); } else p.remove(); }
-  // a whole paragraph of yours their copy doesn't have (or changed): goes when accepted, stays when rejected
-  page.querySelectorAll(`[data-rvgone="${id}"]`).forEach(b => { if (ok) b.remove(); else b.removeAttribute('data-rvgone'); });
-  page.normalize();
-  RV.res[id] = ok;
-  RV.onResolve?.(id, ok);
-  if (!quiet) { rvStep(1); drawRv(true); onEdit(); }
+  RV.res[id] = ok; RV.onResolve(id, ok);
+  if (!quiet) { rvStep(1); drawRv(true); }
 }
 const rvLeft = () => RV.items.filter(i => !(i.id in RV.res));
 function rvStep(d) {   // move to the next (or previous) change still waiting
@@ -6044,12 +5469,10 @@ page.addEventListener('click', e => {   // click a suggestion in the text to jum
   const i = RV.items.findIndex(x => x.id === m.dataset.rv); if (i >= 0) { RV.cur = i; drawRv(); }
 });
 function rvFinish(all) {
-  const acc = Object.values(RV.res).filter(Boolean).length, rej = RV.items.length - acc, before = RV.before, who = PEOPLE[RV.who].name, done = RV.onDone;
+  const acc = Object.values(RV.res).filter(Boolean).length, rej = RV.items.length - acc, done = RV.onDone;
   RV = null; app.classList.remove('reviewing'); $('#rvbar').hidden = true;
   applyAccess(); histReset(); onEdit(); updateDocNav();
-  if (done) { done(acc, rej); return; }   // a merged copy says what happened itself
-  const back = () => { page.innerHTML = before; histReset(); render(); onEdit(); updateDocNav(); toast(`The file is back as it was before ${who}’s changes`); };
-  toast(all ? `Accepted all ${acc} of ${who}’s changes · the version from before is in History` : `Review done · ${acc} accepted, ${rej} rejected`, back);
+  done(acc, rej);   // the merge says what happened itself
 }
 /* --- a copy that came back: merging it into your file --- */
 // You send someone a .wrth file; they comment (and maybe edit) and send it back. Opening their copy merges it into
@@ -6278,54 +5701,6 @@ const sprintMenu = () => SPR.result && !SPR.on
   ? `<div class="ctxh">${fmt(SPR.result.words)} words in ${SPR.result.min} min · ${SPR.result.pace} a minute</div>${mi('sagain', 'clock', `Another ${SPR.result.planned}-minute sprint`)}${mi('sdismiss', 'x', 'Dismiss')}`
   : `<div class="ctxh">Writing sprint</div>${mi('spause', SPR.paused ? 'reopen' : 'clock', SPR.paused ? 'Resume' : 'Pause')}${mi('send', 'check', 'End sprint now')}`;
 
-/* ---------- @mentions in comments ---------- */
-// Type @ in a comment to pick someone on this file; they're told (through Steam in the real app).
-function mentionables() {   // function declarations: comments render before this part of the script has run
-  if (window.__TAURI__) return [];   // the desktop app: nobody to tell until live sync (same test as SOLO, which may not exist yet)
-  const ps = Object.values(PEOPLE).filter(p => p.name !== 'You').map(p => ({ name: p.name, color: p.color, ini: p.ini }));
-  let share = []; try { share = SHARE; } catch {}
-  share.forEach(s => { if (s.p && s.p.name && !ps.some(x => x.name === s.p.name.split(' ')[0]) && s.p.name !== 'You') ps.push({ name: s.p.name.split(' ')[0], color: s.p.color, ini: s.p.ini }); });
-  return ps;
-}
-function mentionHTML(s) {
-  let h = esc(s);
-  mentionables().forEach(p => { h = h.replace(new RegExp(`(^|[\\s(])@${p.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g'), (m, pre) => `${pre}<span class="mention" style="--m:${p.color}">@${esc(p.name)}</span>`); });
-  return h;
-}
-const mpop = document.createElement('div'); mpop.className = 'menu mpop'; mpop.hidden = true; mpop.setAttribute('role', 'listbox'); document.body.append(mpop);
-let mstate = null;   // { ta, at, q, idx, list }
-function updateMention(ta) {
-  const pos = ta.selectionStart, before = ta.value.slice(0, pos), m = before.match(/(^|[\s(])@([\p{L}]*)$/u);
-  if (!m) { closeMention(); return; }
-  const q = m[2].toLowerCase(), list = mentionables().filter(p => p.name.toLowerCase().startsWith(q));
-  if (!list.length) { closeMention(); return; }
-  mstate = { ta, at: pos - m[2].length - 1, q, idx: Math.min(mstate?.idx || 0, list.length - 1), list };
-  mpop.innerHTML = `<div class="mlabel">On this file</div>${list.map((p, i) => `<button class="mi${i === mstate.idx ? ' on' : ''}" data-mi="${i}"><span class="mav" style="background:${p.color}">${esc(p.ini || p.name[0])}</span><span class="l">${esc(p.name)}</span></button>`).join('')}`;
-  const r = ta.getBoundingClientRect(); mpop.hidden = false;
-  mpop.style.left = Math.min(r.left, innerWidth - mpop.offsetWidth - 8) + 'px'; mpop.style.top = Math.max(8, r.bottom + 6 + mpop.offsetHeight > innerHeight - 8 ? r.top - mpop.offsetHeight - 6 : r.bottom + 6) + 'px';
-}
-function closeMention() { mpop.hidden = true; mstate = null; }
-function pickMention(i) {
-  const st = mstate; if (!st) return; const p = st.list[i], ta = st.ta, end = ta.selectionStart;
-  ta.value = ta.value.slice(0, st.at) + '@' + p.name + ' ' + ta.value.slice(end);
-  const c = st.at + p.name.length + 2; ta.setSelectionRange(c, c); ta.focus(); closeMention();
-  ta.dispatchEvent(new Event('input', { bubbles: true }));
-}
-document.addEventListener('input', e => { if (e.target.id === 'ctext' || e.target.classList?.contains('cedit') || e.target.classList?.contains('rtext')) updateMention(e.target); });
-document.addEventListener('keydown', e => {
-  if (!mstate || e.target !== mstate.ta) return;
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); mstate.idx = (mstate.idx + (e.key === 'ArrowDown' ? 1 : -1) + mstate.list.length) % mstate.list.length; updateMention(mstate.ta); }
-  else if ((e.key === 'Enter' && !e.ctrlKey && !e.metaKey) || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); pickMention(mstate.idx); }
-  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMention(); }
-}, true);
-mpop.addEventListener('mousedown', e => { e.preventDefault(); const b = e.target.closest('[data-mi]'); if (b) pickMention(+b.dataset.mi); });
-document.addEventListener('mousedown', e => { if (mstate && !mpop.contains(e.target) && e.target !== mstate.ta) closeMention(); });
-document.addEventListener('scroll', () => { if (mstate) closeMention(); }, true);
-function notifyMentions(body) {
-  const who = mentionables().filter(p => new RegExp(`(^|[\\s(])@${p.name}\\b`).test(body)).map(p => p.name);
-  if (who.length) setTimeout(() => toast(`${who.length > 1 ? who.slice(0, -1).join(', ') + ' and ' + who.at(-1) : who[0]} will get a notification`), 60);
-}
-
 /* ---------- File settings: what this one file does differently from Settings ---------- */
 function openFileSettings() {
   closeFly(); toggleFileMenu(false);
@@ -6379,34 +5754,26 @@ async function exportPDF(path) {
 }
 $('#exPrint').addEventListener('click', printDoc);
 
-/* ---------- shortcuts and prototype controls ---------- */
+/* ---------- comment shortcuts, start-up ---------- */
 document.addEventListener('keydown', e => {
   if (hitKey(e, 'Comment on selection')) { e.preventDefault(); openComposer(); }
   if (hitKey(e, 'Resolve comment') && selected) { e.preventDefault(); const c = comments.find(x => x.id === selected); if (c && mayRemove(c)) { c.resolved = true; selected = null; render(); } }
   if (e.key === 'Escape' && openMenu) { openMenu = null; render(); }
 });
-// The old comment-mark switch: v1 (snapshot), v2 (projects with files + dashboard), v3 (one file per project).
-// v3 keeps the v2 class and adds v3, so it inherits everything v2 added.
-function setVer(v) {
-  if (v !== 4) leaveTabs(); else initTabs();
-  document.body.classList.toggle('v2', v >= 2);
-  document.body.classList.toggle('v3', v >= 3);   // v4 builds on v3 (one file per project) and adds tabs
-  document.body.classList.toggle('v4', v === 4);
-  closeFly(); closeFind(); closeModal(); toggleFileMenu(false); hideDash(); hideBib(); hideStats();
-  if (v === 4) renderTabs();
+// start in the gallery, with the tabs holding the main file
+function startApp() {
+  initTabs();
+  closeFly(); closeFind(); closeModal(); toggleFileMenu(false); hideBib(); hideStats();
+  renderTabs();
   const gq = $('#gq'), ph = 'Search projects and files';
   gq.placeholder = ph; gq.setAttribute('aria-label', ph);
-  if (v === 1) { app.classList.remove('focus', 'at-gallery'); gallery.hidden = true; setNav('home'); render(); }
-  else { render(); showGallery(); }          // v2 and v3 open on the projects gallery
+  render(); showGallery();
 }
-$('#reset').addEventListener('click', () => location.reload());
-// v1–v3 were retired on 2026-12-01; the tabbed version is the only one. The body classes stay so older rules keep resolving.
-const startVer = 4;
 
 window.addEventListener('resize', () => { layout(); drawSbarMarks(); });
 narrow.addEventListener('change', () => { layout(); drawSbarMarks(); });
 page.addEventListener('input', () => { clearTimeout(page._sbT); page._sbT = setTimeout(drawSbarMarks, 300); });
 updateWords();
-setVer(startVer);
+startApp();
 applySettings();   // the saved text zoom and reading settings apply from the first file, not only after switching tabs
 if (document.fonts) document.fonts.ready.then(() => { layout(); drawSbarMarks(); });

@@ -761,6 +761,7 @@ selmenu.addEventListener('click', e => {
   const k = e.target.closest('[data-sel]')?.dataset.sel; if (!k) return;
   if (k === 'comment') openComposer();
   else if (k === 'idea') openPicker();
+  else if (k === 'tonote') { sendToNote(); return; }
   else if (k === 'cite') { openCite(); return; }
   else if (k === 'bold' || k === 'italic') document.execCommand(k);
   else if (k === 'link') { openLinkBox(); return; }
@@ -783,6 +784,26 @@ function openPicker() {
   picker = { id, text: anchorText(span), q: '', idx: 0, focus: true };
   selected = null;
   render();
+}
+// a new note's colour: the one Settings › Notes picks, or the next in turn
+function newNoteColor() { const keys = Object.keys(NOTE_COLORS), pick = (SET.noteColor || '').toLowerCase(); return NOTE_COLORS[pick] ? pick : keys[notes.length % keys.length]; }
+// Send to a new note: the selected words become a new note's text (blank lines between paragraphs). The text on the
+// page stays as it is; the note waits on the Notes wall, and the toast's Open shows it.
+function sendToNote() {
+  const sel = window.getSelection(), r = sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : savedRange;
+  if (!r || !page.contains(r.commonAncestorContainer)) return;
+  const box = document.createElement('div'); box.append(r.cloneContents());
+  box.querySelectorAll('.mk,sup.fn,.cite,del.rv,[contenteditable="false"]').forEach(e => e.remove());   // markers, footnote numbers, citation chips
+  const blocks = box.querySelectorAll('p,h1,h2,h3,h4,li,blockquote');
+  const text = (blocks.length ? [...blocks].filter(b => !b.querySelector('p,li')).map(b => b.textContent) : [box.textContent])
+    .map(t => t.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n\n');
+  if (!text) { toast('Select some words first'); return; }
+  const id = 'n' + nextNote++;
+  notes.unshift({ id, title: '', body: text, color: newNoteColor(), when: 'Just now' });
+  selmenu.hidden = true; sel.removeAllRanges();
+  if (!board.hidden) renderGrid();
+  updateDocNav();
+  toast('Sent to a new note', () => openNote(id, true), 'Open');
 }
 function cancelPicker() { const a = picker && anchorOf(picker.id); if (a) unwrap(a); picker = null; render(); }
 function choosePick(o) {
@@ -1562,9 +1583,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && openNoteId
 $('#boardBack').addEventListener('click', closeBoard);
 $('#nsearch').addEventListener('input', e => { boardQ = e.target.value; renderGrid(); });
 $('#newNote').addEventListener('click', () => {
-  const keys = Object.keys(NOTE_COLORS), id = 'n' + nextNote++;
-  const pick = SET.noteColor.toLowerCase();
-  notes.unshift({ id, title: '', body: '', color: NOTE_COLORS[pick] ? pick : keys[notes.length % keys.length], when: 'Just now' });
+  const id = 'n' + nextNote++;
+  notes.unshift({ id, title: '', body: '', color: newNoteColor(), when: 'Just now' });
   openNoteId = id; openedFromEssay = false; renderGrid(); renderOpen();
   nopen.querySelector('.ntitle')?.focus();
 });
@@ -4323,7 +4343,7 @@ function ctxItems(t) {
     const q = t.text.length > 18 ? t.text.slice(0, 18).trim() + '…' : t.text;
     return `<div class="ctxfmt">${[['bold', 'Bold'], ['italic', 'Italic'], ['link', 'Link'], ['highlight', 'Highlight'], ['heading', 'Heading']].map(([k, l]) => `<button data-c="f-${k}" aria-label="${l}" title="${l}">${icon(k, 16)}</button>`).join('')}</div>${SEP}
       ${mi('cut', '', 'Cut', 'Ctrl X')}${mi('copy', '', 'Copy', 'Ctrl C')}${mi('paste', '', 'Paste', 'Ctrl V')}${SEP}
-      ${mi('comment', 'message', 'Comment', keyOf('Comment on selection'))}${mi('idea', 'sticky', 'Link idea')}${mi('cite', 'book', 'Cite')}${SEP}
+      ${mi('comment', 'message', 'Comment', keyOf('Comment on selection'))}${mi('idea', 'sticky', 'Link idea')}${mi('tonote', 'send', 'Send to a new note')}${mi('cite', 'book', 'Cite')}${SEP}
       <button class="mi" role="menuitem" data-c="find">${icon('find', 14)}<span class="q">Find “${esc(q)}”</span><kbd>Ctrl F</kbd></button>${synItem(t)}`;
   }
   const bm = t.line && bmOnLine(t.line.y);
@@ -4449,6 +4469,7 @@ ctx.addEventListener('click', e => {
   }
   else if (k === 'comment') { restore(); openComposer(); }
   else if (k === 'idea') { restore(); openPicker(); }
+  else if (k === 'tonote') { restore(); sendToNote(); }
   else if (k === 'cite') { restore(); openCite(); }
   else if (k === 'find') { restore(); openFind(); }
   else if (k === 'bm') { if (t.line) { const ex = bmOnLine(t.line.y); ex ? removeBookmark(ex) : addBookmark(t.line.pt); } }

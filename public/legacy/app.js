@@ -2465,7 +2465,7 @@ function fileAction(k) {
   else if (k === 'open') openPalette('open');
   else if (k === 'sprint') openSprint();
   else if (k === 'rename') startRename();
-  else if (k === 'duplicate') toast(`Duplicated as “${docTitle()} (copy)”`);
+  else if (k === 'duplicate') duplicateFile(curFileId());
   else if (k === 'saveas') DESK ? saveAsFile(curFileId()) : openSaveAs(k);
   else if (k === 'moveto') DESK ? moveToFile(curFileId()) : toast('Moves the file to another folder');
   else if (k === 'export') isV2() ? showExport() : openSaveAs(k);
@@ -3296,7 +3296,7 @@ gctx.addEventListener('click', e => {
   else if (k.startsWith('mv:')) galMove(keys, k.slice(3));
   else if (k === 'mvnew') { newSection(keys); }
   else if (k === 'rename') { renameProject(keys[0]); return; }
-  else if (k === 'dup') toast(`Duplicated as “${GAL.names[keys[0]] || keys[0]} (copy)”`);
+  else if (k === 'dup') { duplicateFile(fidOf(keys[0]), keys[0]); return; }
   else if (k === 'reveal') revealFile(fidOf(keys[0]));
   else if (k === 'select') { GAL.selMode = true; GAL.sel.add(keys[0]); }
   else if (k === 'clear') { GAL.selMode = false; GAL.sel.clear(); }
@@ -3528,11 +3528,36 @@ const EX_REALCM = ['docx', 'odt'];
 const exCmMode = () => EX.cmts === 'In the margin' && !EX_REALCM.includes(EX.fmt) ? 'As notes' : EX.cmts;
 let exCmts = [];
 
-function exContent() {
+// Part of the file: the bars in Export's preview choose the first and last block that go out (EX.range, indices into
+// the text's blocks). Null, or the whole text, exports everything.
+function exBlockCount() { return [...page.children].filter(n => !n.matches('.meta')).length; }
+function exRange(n = exBlockCount()) {
+  const r = EX.range; if (!r || !n) return null;
+  const from = Math.max(0, Math.min(r.from, n - 1)), to = Math.max(from, Math.min(r.to, n - 1));
+  return from === 0 && to === n - 1 ? null : { from, to };
+}
+// the blocks left out, for the preview only: plain text, dimmed, so you can see what's cut and drag the bars back over it
+function exOutside(R) {
+  const src = page.cloneNode(true);
+  src.querySelectorAll('.meta, .mk').forEach(n => n.remove());
+  const all = [...src.children]; all.forEach((b, i) => { b.dataset.bi = i; b.classList.add('xdim'); });
+  src.querySelectorAll('sup.fn').forEach(n => n.remove());
+  src.querySelectorAll('hr.sbreak').forEach(n => { const p = Object.assign(document.createElement('p'), { className: 'xbreak xdim', textContent: '*  *  *' }); p.dataset.bi = n.dataset.bi; all[all.indexOf(n)] = p; n.replaceWith(p); });
+  src.querySelectorAll('.cite').forEach(n => n.replaceWith(` (${n.dataset.label})`));
+  src.querySelectorAll('span').forEach(n => n.replaceWith(...n.childNodes));
+  const keep = b => b.textContent.trim() && (EX.title || !b.matches('h1,.sub'));
+  return { before: all.filter((b, i) => i < R.from && keep(b)), after: all.filter((b, i) => i > R.to && keep(b)) };
+}
+function exContent(keepIdx) {
   // the document as it'll be written out: comments and idea marks become plain text (or numbered notes), citation chips become text
   const src = page.cloneNode(true), notes = [], refs = [], mode = exCmMode();
   exCmts = [];
   src.querySelectorAll('.meta, .mk').forEach(n => n.remove());
+  // only the part chosen in the preview; its notes, comments and sources are the only ones that go with it
+  [...src.children].forEach((b, i) => { b.dataset.bi = i; });
+  const R = exRange(src.children.length);
+  if (R) [...src.children].forEach((b, i) => { if (i < R.from || i > R.to) b.remove(); });
+  const cited = [...new Set([...src.querySelectorAll('.cite')].map(c => c.dataset.src))].map(id => SOURCES.find(s => s.id === id)).filter(Boolean);
   // footnotes always export; comments join the same numbered notes (in reading order) "As notes",
   // or stay on their passage as real comments "In the margin" (resolved ones are left out either way)
   src.querySelectorAll('sup.fn, .cm').forEach(n => {
@@ -3542,12 +3567,12 @@ function exContent() {
     if (mode === 'As notes') { notes.push(c); const r = Object.assign(document.createElement('sup'), { textContent: notes.length }); refs.push(r); n.after(r); }
     else if (mode === 'In the margin') { exCmts.push(c); n.className = 'xcm'; n.removeAttribute('style'); n.dataset.n = exCmts.length; }
   });
-  src.querySelectorAll('hr.sbreak').forEach(n => n.replaceWith(Object.assign(document.createElement('p'), { className: 'xbreak', textContent: '*  *  *' })));
+  src.querySelectorAll('hr.sbreak').forEach(n => { const p = Object.assign(document.createElement('p'), { className: 'xbreak', textContent: '*  *  *' }); p.dataset.bi = n.dataset.bi; n.replaceWith(p); });
   src.querySelectorAll('.cite').forEach(n => n.replaceWith(Object.assign(document.createElement('span'), { className: 'xcite', textContent: ` (${n.dataset.label})` })));
   src.querySelectorAll('span:not(.xcite):not(.xcm)').forEach(n => n.replaceWith(...n.childNodes));
-  if (!EX.title) src.querySelectorAll('h1,.sub').forEach(n => n.remove());
+  if (!EX.title) [...src.children].forEach(n => { if (n.matches('h1,.sub')) n.remove(); });
   const blocks = [...src.children].filter(n => n.textContent.trim());
-  const cited = [...new Set([...page.querySelectorAll('.cite')].map(c => c.dataset.src))].map(id => SOURCES.find(s => s.id === id)).filter(Boolean);
+  if (!keepIdx) blocks.forEach(b => b.removeAttribute('data-bi'));   // the preview's markers stay out of the files
   if (notes.length) {
     // Word and OpenDocument make these real footnotes (formats.js): each reference carries its note's text, and the
     // Notes section is marked so they can leave it out. The other formats keep the numbered Notes section.
@@ -3594,17 +3619,22 @@ function renderExport() {
     : cm === 'As notes' ? `Numbered after the text, with who wrote them.${real ? '' : ` ${name} can’t hold real comments.`}` : 'Resolved comments are always left out.';
   h += `<div class="exsec"><h3>Include</h3>${tg('title', 'Title and subtitle')}
     <div class="exrow"><span>Comments</span><div class="segc" role="group">${['Leave out', 'As notes', ...(real ? ['In the margin'] : [])].map(o => `<button data-ex="cmts" data-v="${o}" aria-pressed="${cm === o}">${o}</button>`).join('')}</div></div>
-    <p class="exhint excm">${cmHint}</p>${tg('bib', 'Bibliography')}</div>`;
+    <p class="exhint excm">${cmHint}</p>${tg('bib', 'Bibliography')}
+    <p class="exhint">To export only part of the file, drag the bars at its start and end in the preview.</p></div>`;
   const keep = $('#exOpts').scrollTop; $('#exOpts').innerHTML = h; $('#exOpts').scrollTop = keep;
   exPreview();
 }
 function exPreview() {
-  const [, , , kind] = exFmt(), host = $('#exPages'), blocks = exContent();
+  const [, , , kind] = exFmt(), host = $('#exPages'), blocks = exContent(true);
+  const R = exRange(), out = R ? exOutside(R) : { before: [], after: [] };
   host.style.zoom = 1; host.innerHTML = '';
-  if (kind === 'src') {
-    host.innerHTML = `<div class="xsrc">${exSource(blocks)}</div>`;
-    $('#exMeta').textContent = `${countWords().toLocaleString()} words`;
-    exZoom(); return;
+  $('#exWhole').hidden = !R;
+  if (kind === 'src') {   // each block on its own, so the bars can stop between them
+    const one = (b, dim) => `<div class="xsb${dim ? ' xdim' : ''}"${b.dataset.bi != null ? ` data-bi="${b.dataset.bi}"` : ''}>${exSource([b])}</div>`;
+    host.innerHTML = `<div class="xsrc">${out.before.map(b => one(b, true)).join('')}${blocks.map(b => one(b)).join('')}${out.after.map(b => one(b, true)).join('')}</div>`;
+    const words = blocks.reduce((n, b) => n + (b.textContent.match(/[\p{L}\p{N}’'-]+/gu) || []).length, 0);
+    $('#exMeta').textContent = `${words.toLocaleString()} words${R ? ' · part of the file' : ''}`;
+    exZoom(); exBars(); return;
   }
   const paper = EX_PAPER.find(p => p[0] === EX.paper), head = EX_HEAD.find(x => x[0] === EX.head)[1];
   // reader and web ignore page size and colour choices the format can't keep
@@ -3616,8 +3646,8 @@ function exPreview() {
   const nums = kind === 'paged' && EX.nums, foot = nums ? 28 : 0;
   // real comments: the page gets a markup margin on its right, the way Word and LibreOffice show them
   const MW = kind === 'paged' && exCmts.length ? 230 : 0;
-  const newPage = () => {
-    const pg = document.createElement('div'); pg.className = 'xpg' + (kind === 'reader' ? ' reader' : kind === 'web' ? ' web' : '') + (MW ? ' withcm' : '');
+  const newPage = (cut) => {
+    const pg = document.createElement('div'); pg.className = 'xpg' + (kind === 'reader' ? ' reader' : kind === 'web' ? ' web' : '') + (MW && !cut ? ' withcm' : '') + (cut ? ' xout' : '');
     Object.entries(vars).forEach(([k, v]) => pg.style.setProperty(k, v));
     pg.style.width = W + MW + 'px'; pg.style.height = H ? H + 'px' : 'auto';
     if (MW) pg.style.setProperty('--xpw', W + 'px');
@@ -3626,18 +3656,24 @@ function exPreview() {
     else Object.assign(pc.style, { position: 'static', padding: `${M}px ${M + 40}px` });
     pg.append(pc); host.append(pg); return pc;
   };
-  let pc = newPage();
-  if (H) {
-    // fill a page block by block; a block that doesn't fit starts the next page (a heading never sits alone at a page's foot)
-    blocks.forEach((b, i) => {
+  // fill pages block by block; a block that doesn't fit starts the next page (a heading never sits alone at a page's
+  // foot). What's left out gets pages of its own, dimmed, so the part that goes out starts on a page of its own,
+  // exactly as it will be in the file.
+  const flow = (list, cut) => {
+    if (!list.length) return;
+    let pc = newPage(cut);
+    if (!H) { list.forEach(b => pc.append(b)); return; }
+    list.forEach(b => {
       pc.append(b);
       if (pc.scrollHeight > pc.clientHeight + 1 && pc.children.length > 1) {
         const prev = pc.children[pc.children.length - 2], move = /^H[1-4]$/.test(prev.tagName) ? [prev, b] : [b];
-        pc = newPage(); pc.append(...move);
+        pc = newPage(cut); pc.append(...move);
       }
     });
-  } else blocks.forEach(b => pc.append(b));
-  const pages = [...host.children];
+  };
+  if (H) { flow(out.before, true); flow(blocks); flow(out.after, true); }
+  else flow([...out.before, ...blocks, ...out.after]);   // one long page: the cut parts are only dimmed
+  const pages = [...host.querySelectorAll(':scope > .xpg:not(.xout)')];
   if (nums) pages.forEach((p, i) => p.insertAdjacentHTML('beforeend', `<div class="xpn" style="bottom:${Math.round(M / 2)}px;left:0;width:${W}px">${i + 1}</div>`));
   // one balloon per comment, level with its passage; balloons stack downward rather than overlap
   if (MW) pages.forEach(pg => {
@@ -3654,20 +3690,92 @@ function exPreview() {
     });
   });
   const cmN = MW ? ` · ${exCmts.length} ${exCmts.length === 1 ? 'comment' : 'comments'}` : '';
-  $('#exMeta').textContent = kind === 'web' ? 'One page' : kind === 'reader' ? `About ${pages.length} screens` : `${pages.length} ${pages.length === 1 ? 'page' : 'pages'} · ${EX.size}${cmN}`;
-  exZoom();
+  $('#exMeta').textContent = (kind === 'web' ? 'One page' : kind === 'reader' ? `About ${pages.length} screens` : `${pages.length} ${pages.length === 1 ? 'page' : 'pages'} · ${EX.size}${cmN}`) + (R ? ' · part of the file' : '');
+  exZoom(); exBars();
 }
+// The two bars: one above the first block that goes out, one under the last (its notes and sources included). Drag
+// one over the text to cut from the start or the end; each stops between blocks. Letting go lays the pages out again.
+function exBars() {
+  const host = $('#exPages'); host.querySelectorAll('.xcut').forEach(b => b.remove());
+  const all = [...host.querySelectorAll('[data-bi]')]; if (all.length < 2) return;
+  ['top', 'end'].forEach(side => {
+    const b = document.createElement('div'); b.className = 'xcut ' + side; b.dataset.cut = side;
+    b.innerHTML = `<span class="xgrip"></span><span class="xcl">${side === 'top' ? 'Drag down to start later' : 'Drag up to end sooner'}</span>`;
+    b.title = side === 'top' ? 'Where the export starts' : 'Where the export ends';
+    host.append(b);
+  });
+  exPlaceBars();
+}
+// block edges in the host's own units (the preview is scaled with zoom)
+function exEdge(el, side) {
+  const host = $('#exPages'), z = parseFloat(host.style.zoom) || 1, hr = host.getBoundingClientRect(), r = el.getBoundingClientRect();
+  const page = el.closest('.xpg, .xsrc') || el, pr = page.getBoundingClientRect();
+  return { y: ((side === 'top' ? r.top : r.bottom) - hr.top) / z, left: (pr.left - hr.left) / z, width: pr.width / z };
+}
+function exPlaceBars(from, to) {
+  const host = $('#exPages'), all = [...host.querySelectorAll('[data-bi]')];
+  let first, end;
+  if (from == null) {   // as laid out: the first block that goes out, and the last thing (its notes and sources too)
+    const out = [...host.querySelectorAll('.xpc > *, .xsrc > .xsb')].filter(b => !b.classList.contains('xdim'));
+    first = out.find(b => b.dataset.bi != null); end = out.at(-1);
+  } else {   // while dragging: the blocks the bars are on
+    first = all.find(b => +b.dataset.bi === from); end = all.findLast(b => +b.dataset.bi === to);
+  }
+  const put = (bar, el, side) => { if (!bar || !el) return; const e = exEdge(el, side); Object.assign(bar.style, { top: (side === 'top' ? e.y - 9 : e.y + 1) + 'px', left: e.left + 'px', width: e.width + 'px' }); };
+  put(host.querySelector('.xcut.top'), first, 'top'); put(host.querySelector('.xcut.end'), end, 'bottom');
+}
+let exDrag = null;
+$('#exPages').addEventListener('pointerdown', e => {
+  const bar = e.target.closest('.xcut'); if (!bar || e.button !== 0) return;
+  e.preventDefault(); bar.setPointerCapture(e.pointerId);
+  const host = $('#exPages'), all = [...host.querySelectorAll('[data-bi]')], inn = all.filter(b => !b.classList.contains('xdim'));
+  exDrag = { bar, side: bar.dataset.cut, all, n: exBlockCount(), from: +inn[0].dataset.bi, to: +inn.at(-1).dataset.bi, y: e.clientY };
+  bar.classList.add('on'); document.body.classList.add('xcutting');
+});
+$('#exPages').addEventListener('pointermove', e => {
+  const d = exDrag; if (!d) return;
+  d.y = e.clientY; exDragTo();
+  // near the top or bottom of the preview: scroll
+  const pv = $('#exPv'), r = pv.getBoundingClientRect(); clearInterval(d.scroll);
+  const edge = e.clientY < r.top + 40 ? -1 : e.clientY > r.bottom - 40 ? 1 : 0;
+  if (edge) d.scroll = setInterval(() => { pv.scrollTop += edge * 16; exDragTo(); }, 16);
+});
+function exDragTo() {
+  const d = exDrag, y = d.y;
+  // the block under the pointer, and which edge of it is nearer
+  let at = null;
+  for (const b of d.all) { const r = b.getBoundingClientRect(); if (y < r.bottom || b === d.all.at(-1)) { at = { b, i: +b.dataset.bi, below: y > (r.top + r.bottom) / 2 }; break; } }
+  if (!at) return;
+  if (d.side === 'top') d.from = Math.min(at.i + (at.below ? 1 : 0), d.to);
+  else d.to = Math.max(at.i - (at.below ? 0 : 1), d.from);
+  d.all.forEach(b => b.classList.toggle('xdim', +b.dataset.bi < d.from || +b.dataset.bi > d.to));
+  exPlaceBars(d.from, d.to);
+}
+function exDragEnd() {
+  const d = exDrag; if (!d) return; exDrag = null;
+  clearInterval(d.scroll); document.body.classList.remove('xcutting');
+  const pv = $('#exPv'), was = d.bar.getBoundingClientRect().top;
+  EX.range = d.from === 0 && d.to >= d.n - 1 ? null : { from: d.from, to: d.to };
+  exPreview();
+  // keep the bar you dragged where it was on screen
+  const bar = $('#exPages').querySelector(`.xcut.${d.side}`); if (bar) pv.scrollTop += bar.getBoundingClientRect().top - was;
+}
+$('#exPages').addEventListener('pointerup', exDragEnd);
+$('#exPages').addEventListener('pointercancel', exDragEnd);
+$('#exWhole').addEventListener('click', () => { EX.range = null; exPreview(); });
 function exZoom() {
   const host = $('#exPages'), first = host.firstElementChild; if (!first) return;
   // Fit: a whole page in view, like a print preview (the web page only fits its width)
   const pv = $('#exPv'), w = (pv.clientWidth - 48) / first.offsetWidth, h = (pv.clientHeight - 72) / first.offsetHeight;
   host.style.zoom = EX.zoom === 'fit' ? Math.min(1, first.classList.contains('web') || first.classList.contains('xsrc') ? w : Math.min(w, h)).toFixed(3) : 1;
+  exPlaceBars();   // the bars follow the new scale
 }
 function showExport() {
   closeFly(); closeFind(); toggleFileMenu(false); selmenu.hidden = true; hideDash(); hideBib(); hideStats(); hideCompare();
   if (!board.hidden) { app.classList.remove('notes'); board.hidden = true; openNoteId = null; nopen.innerHTML = ''; }
   pauseFocus(); app.classList.add('at-exp'); exv.hidden = false;
   EX.size = FILESET[fileKey()]?.size || SET.exSize || EX.size;   // File settings › Export page size, else Settings
+  EX.range = null;   // the whole file, until you drag the bars
   $('#exName').value = docTitle(); setNav('export'); renderExport(); $('#exPv').scrollTop = 0;
 }
 function hideExport() { hideCompare(); if (exv.hidden) return; app.classList.remove('at-exp'); exv.hidden = true; }
@@ -4180,28 +4288,89 @@ $('#baside').addEventListener('click', e => {
     bibSel = (SOURCES[i] || SOURCES[i - 1] || {}).id || null; renderBibTable(); renderBibPane(); updateDocNav(); toast('Removed from bibliography');
   }
 });
-// Add source: paste an ISBN, DOI or URL (the real app would look it up), or start blank with a type.
+// Looking a source up online: a DOI at Crossref, an ISBN at Open Library (then Google Books). Only the DOI or ISBN
+// you typed is sent, and only when you add it. The answer becomes the source's fields; you can still edit them all.
+const DOI_RE = /^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)?(10\.\d{4,}\/\S+)$/i;
+const isbnOf = v => { const d = v.replace(/[\s-]/g, '').toUpperCase(); return /^(\d{9}[\dX]|\d{13})$/.test(d) ? d : ''; };
+// "Jorge Luis Borges" → "Borges, Jorge Luis" (names already written "Last, First" stay)
+const lastFirst = n => { n = String(n || '').trim(); if (!n || n.includes(',')) return n; const p = n.split(/\s+/); return p.length < 2 ? n : `${p.pop()}, ${p.join(' ')}`; };
+async function fetchJSON(url, ms = 9000) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+  try { const r = await fetch(url, { signal: c.signal, headers: { Accept: 'application/json' } }); if (!r.ok) throw new Error(r.status === 404 ? 'not found' : 'HTTP ' + r.status); return await r.json(); }
+  finally { clearTimeout(t); }
+}
+async function lookupDOI(doi) {
+  const m = (await fetchJSON(`https://api.crossref.org/works/${encodeURIComponent(doi)}`)).message || {};
+  const kind = m.type || '', type = /^(book|monograph|edited-book|reference-book)$/.test(kind) ? 'book' : kind === 'dissertation' ? 'thesis' : 'article';
+  const pick = a => (Array.isArray(a) ? a[0] : a) || '';
+  const date = (m.issued || m.published || m['published-print'] || m['published-online'] || {})['date-parts'];
+  const s = { type, doi, title: [pick(m.title), pick(m.subtitle)].filter(Boolean).join(': '),
+    authors: (m.author || []).map(a => a.family ? (a.given ? `${a.family}, ${a.given}` : a.family) : a.name || '').filter(Boolean),
+    year: date && date[0] && date[0][0] ? String(date[0][0]) : '', url: m.URL || '', lang: m.language || '' };
+  if (type === 'article') Object.assign(s, { pub: pick(m['container-title']), volume: m.volume || '', issue: m.issue || '', pages: m.page || '' });
+  else if (type === 'book') Object.assign(s, { publisher: m.publisher || '', place: m['publisher-location'] || '', isbn: pick(m.ISBN) });
+  else Object.assign(s, { university: pick(m.institution)?.name || m.publisher || '' });
+  if (!s.title) throw new Error('not found');
+  return s;
+}
+async function lookupISBN(isbn) {
+  try {
+    const d = (await fetchJSON(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`))[`ISBN:${isbn}`];
+    if (d && d.title) return { type: 'book', isbn, title: [d.title, d.subtitle].filter(Boolean).join(': '), authors: (d.authors || []).map(a => lastFirst(a.name)),
+      year: ((d.publish_date || '').match(/\d{4}/) || [''])[0], publisher: (d.publishers || [])[0]?.name || '', place: (d.publish_places || [])[0]?.name || '',
+      pages: d.number_of_pages ? String(d.number_of_pages) : '' };
+  } catch (e) { /* Google Books next */ }
+  const v = (((await fetchJSON(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`)).items || [])[0] || {}).volumeInfo;
+  if (!v || !v.title) throw new Error('not found');
+  return { type: 'book', isbn, title: [v.title, v.subtitle].filter(Boolean).join(': '), authors: (v.authors || []).map(lastFirst),
+    year: ((v.publishedDate || '').match(/\d{4}/) || [''])[0], publisher: v.publisher || '', pages: v.pageCount ? String(v.pageCount) : '', lang: v.language || '' };
+}
+// what an ISBN, DOI or address is, and what can be looked up from it
+function srcKind(v) {
+  v = v.trim(); const dm = v.match(DOI_RE), isbn = isbnOf(v);
+  if (dm) return { type: 'article', doi: dm[1], look: () => lookupDOI(dm[1]) };
+  if (isbn) return { type: 'book', isbn, look: () => lookupISBN(isbn) };
+  if (/^https?:\/\//i.test(v)) return { type: 'web', url: v };
+  return null;
+}
+// Add source: paste an ISBN or DOI (looked up and filled in) or a web address, or start blank with a type.
 function openAddSource() {
   modal.innerHTML = `<div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-label="Add source">
     <h3>Add source</h3>
     <label class="fld">ISBN, DOI or URL<input id="srcId" placeholder="978-…, 10.…/… or https://…" autocomplete="off"></label>
+    <p class="srcmsg" id="srcMsg" hidden></p>
     <div class="fld">Or start blank as<div class="pick" id="srcPick">${Object.entries(SRC_TYPES).map(([k, [l]], i) => `<button data-t="${k}" aria-pressed="${i === 0}">${l}</button>`).join('')}</div></div>
     <div class="dact"><button class="cancel" data-close>Cancel</button><button class="post" data-addsrc>Add</button></div></div></div>`;
   $('#srcId').focus();
+  $('#srcId').addEventListener('input', () => { const m = $('#srcMsg'); m.hidden = true; delete modal.querySelector('[data-addsrc]').dataset.anyway; modal.querySelector('[data-addsrc]').textContent = 'Add'; });
 }
 $('#addSrc').addEventListener('click', openAddSource);
-modal.addEventListener('click', e => {
-  if (!e.target.closest('[data-addsrc]')) return;
-  const idv = $('#srcId').value.trim();
-  let type = $('#srcPick [aria-pressed="true"]').dataset.t, extra = {};
-  if (/^https?:\/\//i.test(idv)) { type = 'web'; extra.url = idv; }
-  else if (/^10\.\S+\/\S+/.test(idv)) { type = 'article'; extra.doi = idv; }
-  else if (/^[\d-]{10,17}x?$/i.test(idv)) { type = 'book'; extra.isbn = idv; }
-  const s = { id: 's' + nextSrc++, type, authors: [], title: '', added: 'Today', ...extra }; s.au = shortAu(s);
+function addSource(fields) {
+  const s = { id: 's' + nextSrc++, authors: [], title: '', added: 'Today', ...fields }; s.au = shortAu(s);
   SOURCES.unshift(s); closeModal(); bibSel = s.id; bibQ = ''; $('#bq').value = '';
   renderBibTable(); renderBibPane();
-  if (idv) toast(`Added ${idv} · fill in the rest of the details`);   // looking it up online comes with the online features
-  $('#sinfo .stitle')?.focus();
+  if (!s.title) $('#sinfo .stitle')?.focus();
+  return s;
+}
+modal.addEventListener('click', async e => {
+  const btn = e.target.closest('[data-addsrc]'); if (!btn || btn.disabled) return;
+  const idv = $('#srcId').value.trim(), k = idv ? srcKind(idv) : null, msg = $('#srcMsg');
+  const blank = $('#srcPick [aria-pressed="true"]').dataset.t;
+  if (!k) {
+    if (idv) { msg.hidden = false; msg.textContent = 'That isn’t an ISBN, a DOI or a web address.'; return; }
+    addSource({ type: blank }); return;
+  }
+  const { look, ...known } = k;
+  if (!look || btn.dataset.anyway) { addSource(known); return; }
+  btn.disabled = true; btn.textContent = 'Looking up…'; msg.hidden = true;
+  try { const found = await look(); if (!modal.contains(btn)) return; addSource(found); }
+  catch (err) {
+    if (!modal.contains(btn)) return;
+    btn.disabled = false; btn.dataset.anyway = '1'; btn.textContent = 'Add anyway';
+    msg.hidden = false;
+    msg.textContent = /not found/.test(String(err)) ? `Couldn’t find ${k.doi ? 'that DOI' : 'that ISBN'}. Check it, or add it and fill in the details.`
+      : 'Couldn’t reach the catalogue (no connection?). Add it and fill in the details, or try again later.';
+  }
 });
 
 function startRename() {
@@ -5484,6 +5653,36 @@ async function saveAsFile(id) {
   if (nid && nid === TABS.active) { $('#docTitle').textContent = P.stemOf(to); renderTabs(); }
   toast(`Saved a copy as “${P.stemOf(to)}”`);
 }
+// Duplicate: a copy of the file beside it ("Name (copy)", then "Name (copy 2)"…), with its text, comments, notes, history
+// and settings, as a new project. From the gallery it goes right after the original, in the same section, and the
+// gallery stays; from the editor it opens in a tab. Never over a file that's there: wrth_copy would replace it.
+async function duplicateFile(id, galKey) {
+  const P = window.PERSIST, inv = (c, a) => __TAURI__.core.invoke(c, a);
+  if (!DESK || !P) { toast('Duplicate works in the app'); return; }
+  await P.entry(id); await P.save();
+  const from = P.pathOf(id), dir = P.dirOf(from), sep = from.includes('\\') ? '\\' : '/', title = fileNameOf(id);
+  let name, to;
+  for (let n = 1; ; n++) {
+    name = `${title} (copy${n > 1 ? ' ' + n : ''})`; to = dir + sep + name + '.wrth';
+    const lc = to.toLowerCase();
+    if (Object.keys(P.LIB).some(k => P.pathOf(k).toLowerCase() === lc)) continue;
+    if (await inv('wrth_exists', { path: to }).catch(() => true)) continue;
+    break;
+  }
+  try { await inv('wrth_copy', { from, to, uuid: crypto.randomUUID(), title: name }); }
+  catch (e) { toast(`Couldn’t duplicate: ${String(e).slice(0, 100)}`); return; }
+  await openWrthPath(to);
+  const nid = Object.keys(P.LIB).find(k => P.pathOf(k).toLowerCase() === to.toLowerCase());
+  if (!nid) return;
+  if (galKey != null) {   // beside the original in the gallery, in its section (Pinned stays the original's)
+    const key = fileNameOf(nid), sec = GAL.of[galKey];
+    if (sec && sec !== 'pinned') GAL.of[key] = sec; else delete GAL.of[key];
+    const order = galleryItems().map(it => it.key).filter(k => k !== key), at = order.indexOf(galKey);
+    order.splice(at < 0 ? 0 : at + 1, 0, key); GAL.order = order;
+    showGallery();
+  }
+  toast(`Duplicated as “${fileNameOf(nid)}”`);
+}
 // Move to…: the same file in another folder (or under another name)
 async function moveToFile(id) {
   const P = window.PERSIST, inv = (c, a) => __TAURI__.core.invoke(c, a); if (!P) return;
@@ -6154,6 +6353,7 @@ function preparePrint() {
   // print a copy of the pages straight under <body>, so nothing around them can clip or scale them
   $('#printRoot')?.remove();
   const root = document.createElement('div'), copy = $('#exPages').cloneNode(true);
+  copy.querySelectorAll('.xout, .xcut').forEach(n => n.remove());   // only the part that goes out, without the bars
   root.id = 'printRoot'; copy.removeAttribute('id'); copy.style.zoom = 1; root.append(copy); document.body.append(root);
   document.body.classList.add('printing');
   return { w, h, done: () => { document.body.classList.remove('printing'); root.remove(); } };

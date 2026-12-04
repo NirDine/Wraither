@@ -752,6 +752,9 @@ body.v2 .sbar{top:64px}
 .fld{display:grid;gap:7px;font-size:11px;font-weight:500;color:var(--muted)}
 .fld input{height:34px;padding:0 10px;background:var(--deep);border:1px solid var(--border);border-radius:8px;color:var(--text);font:400 13px var(--ui);outline:none}
 .fld input:focus{border-color:color-mix(in srgb,var(--brand-text) 50%,var(--border))}
+/* Add source: why a lookup didn't fill anything in */
+.srcmsg{margin:-6px 0 0;font-size:12px;line-height:1.45;color:var(--amber)}
+.dialog .post:disabled{opacity:.7;cursor:progress}
 .pick{display:flex;flex-wrap:wrap;gap:6px}
 .pick button{height:30px;padding:0 11px;border-radius:8px;border:1px solid var(--border);font-size:12px;font-weight:400;color:var(--soft)}
 .pick button:hover{color:var(--bright)}
@@ -1241,6 +1244,21 @@ select.sinp option{background:var(--raised)}
 .exv{grid-column:2 / -1;display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--editor)}
 .exv .bhead{border-bottom:1px solid var(--line)}
 .exmeta{font-size:12px;color:var(--muted);margin-left:-4px}
+/* Part of the file: the bars in the preview, what's cut (dimmed), and the way back to the whole file */
+.exwhole{font-size:12px;color:var(--brand-text);padding:3px 8px;border-radius:6px}
+.exwhole:hover{background:var(--brand-wash)}
+.expages{position:relative}
+.xpg.xout{opacity:.38}
+.xpc>.xdim,.xsrc>.xdim{opacity:.32}
+.xpg.xout .xpc>.xdim{opacity:1}
+.xsrc .xsb+.xsb{margin-top:1.75em}
+.xcut{position:absolute;height:16px;z-index:3;cursor:ns-resize;touch-action:none;display:flex;align-items:center;justify-content:center}
+.xcut::before{content:'';position:absolute;left:0;right:0;top:7px;height:2px;border-radius:1px;background:var(--brand);opacity:.55;transition:opacity .12s}
+.xcut .xgrip{position:relative;width:44px;height:10px;border-radius:5px;background:var(--brand);box-shadow:0 2px 8px -2px rgba(0,0,0,.5)}
+.xcut .xcl{position:absolute;left:calc(50% + 32px);font:500 11.5px var(--ui);color:var(--brand-text);background:var(--panel);padding:2px 7px;border-radius:5px;white-space:nowrap;opacity:0;transition:opacity .12s;pointer-events:none}
+.xcut:hover::before,.xcut.on::before{opacity:1}
+.xcut:hover .xcl,.xcut.on .xcl{opacity:1}
+body.xcutting,body.xcutting *{cursor:ns-resize!important;user-select:none}
 /* zoom floats in the preview's top-right corner, beside the choices panel */
 .expw{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column}
 .expw .expv{flex:1}

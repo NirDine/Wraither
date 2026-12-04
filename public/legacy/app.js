@@ -5660,7 +5660,9 @@ async function duplicateFile(id, galKey) {
   const P = window.PERSIST, inv = (c, a) => __TAURI__.core.invoke(c, a);
   if (!DESK || !P) { toast('Duplicate works in the app'); return; }
   await P.entry(id); await P.save();
-  const from = P.pathOf(id), dir = P.dirOf(from), sep = from.includes('\\') ? '\\' : '/', title = fileNameOf(id);
+  // named after what you call it now: a rename (the gallery's name), else the file's name on disk, not its first key
+  const from = P.pathOf(id), dir = P.dirOf(from), sep = from.includes('\\') ? '\\' : '/', key = fileNameOf(id);
+  const title = (GAL.names[key] || P.stemOf(from) || key).trim();
   let name, to;
   for (let n = 1; ; n++) {
     name = `${title} (copy${n > 1 ? ' ' + n : ''})`; to = dir + sep + name + '.wrth';

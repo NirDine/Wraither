@@ -206,8 +206,8 @@ function applyAccess() {
 }
 // what someone who can't edit gets on right-click in the text
 function readOnlyCtx(t) {
-  const find = mi('find', 'find', 'Find', 'Ctrl F');
-  if (t.kind === 'sel') return `${mi('copy', 'copy', 'Copy', 'Ctrl C')}${canDo('comment') ? mi('comment', 'message', 'Comment', 'Ctrl Alt M') : ''}${SEP}${find}`;
+  const find = mi('find', 'find', 'Find', keyOf('Find and replace'));
+  if (t.kind === 'sel') return `${mi('copy', 'copy', 'Copy', 'Ctrl C')}${canDo('comment') ? mi('comment', 'message', 'Comment', keyOf('Comment on selection')) : ''}${SEP}${find}`;
   if (t.kind === 'comment') return `<div class="ctxh">Comment</div>${mi('cmopen', 'message', 'Open comment')}${mi('copy', 'copy', 'Copy text', 'Ctrl C')}`;
   if (t.kind === 'idea') { const L = links.find(l => l.id === t.el.dataset.id), n = L && noteOf(L.note); return `<div class="ctxh">${esc(n ? n.title || 'Untitled note' : 'Linked idea')}</div>${mi('ideaopen', 'sticky', 'Open note')}${mi('copy', 'copy', 'Copy text', 'Ctrl C')}`; }
   if (t.kind === 'cite') return `${mi('srcopen', 'research', 'Open in Bibliography')}${mi('srccopy', 'copy', 'Copy citation')}`;
@@ -510,7 +510,7 @@ function cmtMenu(t) {
   const own = canDo('owner') ? SEP + '<div class="mlabel">Belongs to</div>' + fileAuthors().map(k => { const p = PEOPLE[k], on = isMe(x.author) ? isMe(k) : x.author === k;
     return `<button class="mi" role="menuitem" data-c="who:${escA(k)}"><span class="mdot" style="background:${p.color}"></span><span class="l">${esc(p.name)}</span>${on ? icon('check', 14) : ''}</button>`; }).join('') + mi('cwhoadd', 'userplus', 'Add a person…') + (isMe(x.author) ? '' : mi('cwhoname', 'pencil', `Rename ${esc(PEOPLE[x.author].name)}…`)) : '';
   if (t.ri >= 0) return `<div class="ctxh">Reply from ${esc(who)}</div>${mayEdit(x) ? mi('cedit', 'pencil', 'Edit reply') : ''}${copy}${own}${mayRemove(x) ? SEP + mi('rdel', 'trash', 'Delete reply', '', 'danger') : ''}`;
-  return `<div class="ctxh">Comment from ${esc(who)}</div>${canDo('comment') ? mi('crep', 'message', 'Reply') : ''}${mayEdit(c) ? mi('cedit', 'pencil', 'Edit comment') : ''}${copy}${mi('cgo', 'arrowur', 'Go to the passage')}${own}${mayRemove(c) ? SEP + mi('cres', 'check', 'Resolve', 'Ctrl Alt R') + SEP + mi('cdel', 'trash', 'Delete comment', '', 'danger') : ''}`;
+  return `<div class="ctxh">Comment from ${esc(who)}</div>${canDo('comment') ? mi('crep', 'message', 'Reply') : ''}${mayEdit(c) ? mi('cedit', 'pencil', 'Edit comment') : ''}${copy}${mi('cgo', 'arrowur', 'Go to the passage')}${own}${mayRemove(c) ? SEP + mi('cres', 'check', 'Resolve', keyOf('Resolve comment')) + SEP + mi('cdel', 'trash', 'Delete comment', '', 'danger') : ''}`;
 }
 function cmtAction(k, t) {
   const c = comments.find(x => x.id === t.id); if (!c) return;
@@ -1136,7 +1136,7 @@ fnEl.addEventListener('click', e => {
 page.addEventListener('click', e => { const m = e.target.closest('sup.fn'); if (m) { e.preventDefault(); editFootnote(m.dataset.fid); } });
 new MutationObserver(() => drawFootnotes()).observe(page, { childList: true, subtree: true });
 document.addEventListener('keydown', e => {
-  if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f' && document.activeElement === page) { e.preventDefault(); addFootnote(); }
+  if (hitKey(e, 'Insert footnote') && document.activeElement === page) { e.preventDefault(); addFootnote(); }
 });
 
 /* ---------- writing helpers: focus dimming, typewriter scrolling, smart typing, paste, selection count ---------- */
@@ -1696,7 +1696,7 @@ const toggleRail = () => setRail(!app.classList.contains('wide'));
 $('#railTog').addEventListener('click', toggleRail);
 $('#gTog').addEventListener('click', toggleRail);
 document.addEventListener('keydown', e => {
-  if (!((e.ctrlKey || e.metaKey) && e.key === '\\')) return;
+  if (!hitKey(e, 'Expand or collapse the sidebar')) return;
   e.preventDefault(); toggleRail();
 });
 let railWide = false;
@@ -2026,9 +2026,9 @@ document.getElementById('bmLayer').addEventListener('click', e => {
   if (b === bmGhost) { if (bmGhost._pt) addBookmark(bmGhost._pt); hideGhost(); }
   else { const a = page.querySelector(`.bm-a[data-bm="${b.dataset.bm}"]`); if (a) removeBookmark(a); }
 });
-// Ctrl+Alt+B toggles a bookmark on the caret's line
+// Ctrl Alt B (Settings › Shortcuts) toggles a bookmark on the caret's line
 document.addEventListener('keydown', e => {
-  if (!(e.ctrlKey && e.altKey && e.key.toLowerCase() === 'b')) return;
+  if (!hitKey(e, 'Bookmark this line')) return;
   const s = window.getSelection(); if (!s.rangeCount || !page.contains(s.focusNode)) return;
   e.preventDefault();
   const rc = s.getRangeAt(0).getClientRects()[0]; if (!rc) return;
@@ -3802,14 +3802,47 @@ const ZOOMS = ['80%', '90%', '100%', '110%', '125%', '150%', '175%', '200%'];
 const FONTS = { Literata: "var(--serif)", Georgia: "Georgia,'Times New Roman',serif", Poppins: "var(--ui)", Mono: "ui-monospace,Consolas,'Courier New',monospace" };
 const WIDTHS = { Narrow: 620, Medium: 728, Wide: 860 }, SPACING = { Compact: 1.55, Relaxed: 1.75, Airy: 1.95 };
 const ACCENTS = ['#6C47FF', '#3E7BFA', '#1FA97A', '#E0833A', '#D9486B', '#8A8F98'];
-const KEYS = [['Command palette', 'Ctrl K'], ['Open a project', 'Ctrl O'], ['New project', 'Ctrl N'], ['Find and replace', 'Ctrl F'], ['Focus mode', 'Ctrl Shift F'], ['Comment on selection', 'Ctrl Alt M'], ['Writing sprint', 'Ctrl Alt S'],['Export', 'Ctrl E'], ['Close tab', 'Ctrl W'], ['Next tab', 'Ctrl Tab'], ['Previous tab', 'Ctrl Shift Tab'], ['Expand or collapse the sidebar', 'Ctrl \\'], ['Settings', 'Ctrl ,'], ['Keyboard shortcuts', 'Ctrl /'], ['Bigger text', 'Ctrl +'], ['Smaller text', 'Ctrl −'], ['Text size back to 100%', 'Ctrl 0']];
+// Keyboard shortcuts: [name, default keys]. Settings › Shortcuts changes them (SET.keys keeps only the ones you
+// changed), and every handler asks hitKey(e, name), so the keys shown are always the keys that work: in Settings,
+// the Ctrl / sheet, menus, the command palette and tooltips (paintKeys).
+const KEYS = [['Command palette', 'Ctrl K'], ['Open a project', 'Ctrl O'], ['New project', 'Ctrl N'], ['Save as', 'Ctrl Shift S'], ['Export', 'Ctrl E'], ['Print', 'Ctrl P'],
+  ['Close tab', 'Ctrl W'], ['Next tab', 'Ctrl Tab'], ['Previous tab', 'Ctrl Shift Tab'],
+  ['Find and replace', 'Ctrl F'], ['Insert footnote', 'Ctrl Alt F'], ['Bookmark this line', 'Ctrl Alt B'], ['Writing sprint', 'Ctrl Alt S'],
+  ['Comment on selection', 'Ctrl Alt M'], ['Resolve comment', 'Ctrl Alt R'],
+  ['Focus mode', 'Ctrl Shift F'], ['Expand or collapse the sidebar', 'Ctrl \\'], ['Settings', 'Ctrl ,'], ['Keyboard shortcuts', 'Ctrl /'],
+  ['Bigger text', 'Ctrl +'], ['Smaller text', 'Ctrl −'], ['Text size back to 100%', 'Ctrl 0']];
+// other keys that also do it while the default is in use (the same key on other layouts, the number pad, AltGr)
+const KEY_ALT = { 'Bigger text': ['Ctrl ='], 'Smaller text': ['Ctrl -'], 'Next tab': ['Ctrl PageDown'], 'Previous tab': ['Ctrl PageUp'], 'Expand or collapse the sidebar': ['Ctrl Alt \\'] };
+// the editor's own keys, which can't be changed
+const KEYS_FIXED = { 'Ctrl B': 'Bold', 'Ctrl I': 'Italic', 'Ctrl U': 'Underline', 'Ctrl Z': 'Undo', 'Ctrl Y': 'Redo', 'Ctrl Shift Z': 'Redo', 'Ctrl C': 'Copy', 'Ctrl V': 'Paste', 'Ctrl X': 'Cut', 'Ctrl A': 'Select all', 'Ctrl S': 'Save' };
+const keyDef = name => (KEYS.find(r => r[0] === name) || [])[1] || '';
+const keyOf = name => SET?.keys?.[name] || keyDef(name);
+// a key press written the way shortcuts are ("Ctrl Shift F"). Letters come from the physical key when Alt or AltGr
+// turned them into something else; Shift isn't part of a symbol it was needed to type (/ on a Spanish keyboard).
+function comboOf(e) {
+  let k = e.key;
+  if (/^Key[A-Z]$/.test(e.code) && !/^[a-z]$/i.test(k)) k = e.code[3];
+  k = k === ' ' ? 'Space' : k.length === 1 ? k.toUpperCase() : k;
+  const sym = k.length === 1 && !/[\p{L}\p{N}]/u.test(k);
+  return [(e.ctrlKey || e.metaKey) && 'Ctrl', e.altKey && 'Alt', e.shiftKey && !sym && 'Shift', k].filter(Boolean).join(' ');
+}
+function hitKey(e, name) {
+  const c = comboOf(e), b = keyOf(name);
+  return c === b || (b === keyDef(name) && (KEY_ALT[name] || []).includes(c));
+}
+// shortcut text in the page: <kbd data-key="Export"> shows the keys; data-keytip="Export|Export…" makes the title "Export… · Ctrl E"
+function paintKeys(root = document) {
+  root.querySelectorAll('kbd[data-key]').forEach(k => { k.textContent = keyOf(k.dataset.key); });
+  root.querySelectorAll('[data-keytip]').forEach(el => { const [name, base] = el.dataset.keytip.split('|'); el.title = `${base} · ${keyOf(name)}`; });
+}
+paintKeys();
 // [id, title, icon, intro, rows]; a row is [key, label, hint, control]
 const SETTINGS = [
   ['writing', 'Writing', 'pencil', 'How the page looks while you write.', [
     ['preview'],
     ['font', 'Font', 'The typeface of your text. The interface keeps its own.', ['select', Object.keys(FONTS)]],
     ['size', 'Text size', '', ['step', 14, 24, 1, 'px']],
-    ['zoomPct', 'Zoom on this screen', 'Only you see it, and lines keep their length. Ctrl + and Ctrl − change it while you write.', ['select', ZOOMS]],
+    ['zoomPct', 'Zoom on this screen', 'Only you see it, and lines keep their length. The Bigger text and Smaller text shortcuts change it while you write.', ['select', ZOOMS]],
     ['width', 'Line width', 'How wide the writing column gets.', ['seg', Object.keys(WIDTHS)]],
     ['spacing', 'Line spacing', '', ['seg', Object.keys(SPACING)]],
     ['trail', 'Heading trail', 'Shows where you are (H1 › H2 › H3 › H4) when you scroll past a heading.', ['toggle']],
@@ -3820,7 +3853,7 @@ const SETTINGS = [
   ['look', 'Appearance', 'palette', '', [
     ['theme', 'Theme', '', ['seg', ['Light', 'Dark', 'Darker']]],
     ['accent', 'Accent colour', 'Used for selection, the caret, links and your own comments.', ['swatch']],
-    ['rail', 'Sidebar', 'Extended shows a label beside every icon. Same in the gallery and the editor. Ctrl \\ switches it anywhere.', ['seg', ['Collapsed', 'Extended']]],
+    ['rail', 'Sidebar', 'Extended shows a label beside every icon. Same in the gallery and the editor. Its shortcut switches it anywhere.', ['seg', ['Collapsed', 'Extended']]],
     ['motion', 'Animations', 'Panels sliding, spinners and fades. Off makes everything appear at once.', ['toggle']]]],
   ['lang', 'Language', 'spellcheck', '', [
     ['lang', 'Spelling language', 'Each file can override this in File settings.', ['select', SPELL_LANGS]],
@@ -3869,10 +3902,10 @@ const SETTINGS = [
   ['import', 'Importing', 'upload', 'Markdown, plain text, Word, OpenDocument and web pages. Drop files on the gallery or use Open….', [
     ['impComments', 'Comments in Word and OpenDocument files', 'Kept as comments, with their replies, on the passage they were about.', ['seg', ['Keep as comments', 'Leave out']]],
     ['impTitle', 'Name the file after its first heading', 'Off uses the file’s name instead.', ['toggle']]]],
-  ['keys', 'Shortcuts', 'keyboard', 'Click a shortcut, then press the new keys.', KEYS.map(([l, k]) => ['key:' + l, l, '', ['key', k]])]
+  ['keys', 'Shortcuts', 'keyboard', 'Click a shortcut, then press the new keys. Esc keeps the old ones. Bold, italic, underline, undo, redo, copy and paste stay as they are.', KEYS.map(([l, k]) => ['key:' + l, l, '', ['key', k]])]
 ];
 if (SOLO) SETTINGS.splice(SETTINGS.findIndex(x => x[0] === 'share'), 1);
-let setFrom = null, setQ = '', recKey = null;
+let setFrom = null, setQ = '', recKey = null, recMsg = '';
 function setControl(k, c) {
   const v = SET[k], [type] = c;
   if (type === 'toggle') return `<button class="tgl" role="switch" aria-checked="${!!v}" data-sk="${k}" aria-label="Toggle"></button>`;
@@ -3883,7 +3916,10 @@ function setControl(k, c) {
   if (type === 'text') return `<input class="sinp" value="${esc(v)}" data-sk="${k}" style="width:180px">`;
   if (type === 'swatch') return `<div class="swatches">${ACCENTS.map(a => `<button style="--c:${a}" data-sk="${k}" data-sv="${a}" aria-pressed="${v === a}" aria-label="${a}"></button>`).join('')}</div>`;
   if (type === 'path') return `<span class="spath" title="${esc(v || '')}">${esc(v || PATH_EMPTY[k] || '')}</span><button class="sbtn" data-spath="${k}">${k === 'folder' ? 'Move…' : 'Change…'}</button>`;
-  if (type === 'key') return `<button class="kbtn" data-skey="${esc(k)}"><kbd class="${recKey === k ? 'rec' : ''}">${recKey === k ? 'Press keys…' : esc(c[1])}</kbd></button>`;
+  if (type === 'key') {
+    const name = k.slice(4), cur = keyOf(name), rec = recKey === k;
+    return `${rec && recMsg ? `<span class="kmsg">${esc(recMsg)}</span>` : ''}${!rec && cur !== c[1] ? `<button class="kreset" data-kreset="${esc(name)}" title="Back to ${esc(c[1])}" aria-label="Back to ${esc(c[1])}">${icon('reopen', 13)}</button>` : ''}<button class="kbtn" data-skey="${esc(k)}"><kbd class="${rec ? 'rec' : ''}">${rec ? 'Press keys…' : esc(cur)}</kbd></button>`;
+  }
   return '';
 }
 function renderSettings() {
@@ -3987,25 +4023,36 @@ setv.addEventListener('click', e => {
   const sv = e.target.closest('[data-sv]'); if (sv) { SET[sv.dataset.sk] = sv.dataset.sv; applySettings(); settingChanged(sv.dataset.sk); renderSettingsKeep(); return; }
   const sd = e.target.closest('[data-sd]'); if (sd) { const k = sd.dataset.sk; SET[k] = Math.max(14, Math.min(24, SET[k] + +sd.dataset.sd)); applySettings(); renderSettingsKeep(); return; }
   const sp = e.target.closest('[data-spath]'); if (sp) { pickPath(sp.dataset.spath); return; }
-  const kb = e.target.closest('[data-skey]'); if (kb) { recKey = recKey === kb.dataset.skey ? null : kb.dataset.skey; renderSettingsKeep(); }
+  const kr = e.target.closest('[data-kreset]'); if (kr) { setKey(kr.dataset.kreset, keyDef(kr.dataset.kreset)); renderSettingsKeep(); return; }
+  const kb = e.target.closest('[data-skey]'); if (kb) { recKey = recKey === kb.dataset.skey ? null : kb.dataset.skey; recMsg = ''; renderSettingsKeep(); }
 });
 setv.addEventListener('change', e => {
   const k = e.target.dataset.sk; if (!k) return;
   SET[k] = e.target.type === 'number' ? Math.max(+e.target.min, Math.min(+e.target.max, +e.target.value || +e.target.min)) : e.target.value;
   applySettings(); settingChanged(k); renderSettingsKeep();
 });
+// a shortcut's new keys: kept in SET.keys (saved with the settings) unless they're the default again; shown everywhere
+function setKey(name, combo) {
+  const ks = { ...(SET.keys || {}) };
+  if (combo === keyDef(name)) delete ks[name]; else ks[name] = combo;
+  SET.keys = ks; paintKeys();
+}
 function renderSettingsKeep() { const sc = $('#setscroll'), y = sc.scrollTop; renderSettings(); sc.scrollTop = y; spySettings(); }
 document.addEventListener('keydown', e => {
-  if (e.ctrlKey && e.key === ',') { e.preventDefault(); setv.hidden ? showSettings() : closeSettings(); return; }
+  if (!recKey && hitKey(e, 'Settings')) { e.preventDefault(); setv.hidden ? showSettings() : closeSettings(); return; }
   if (setv.hidden) return;
   if (recKey) {   // recording a new shortcut
     e.preventDefault(); e.stopPropagation();
-    if (e.key === 'Escape') { recKey = null; renderSettingsKeep(); return; }
+    if (e.key === 'Escape') { recKey = null; recMsg = ''; renderSettingsKeep(); return; }
     if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
-    const combo = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.key.length === 1 ? e.key.toUpperCase() : e.key].filter(Boolean).join(' ');
-    const row = KEYS.find(([l]) => 'key:' + l === recKey); if (row) row[1] = combo;
-    const s = SETTINGS.find(x => x[0] === 'keys'); s[4] = KEYS.map(([l, k]) => ['key:' + l, l, '', ['key', k]]);
-    recKey = null; renderSettingsKeep(); toast(`${row[0]} is now ${combo}`); return;
+    const combo = comboOf(e), name = recKey.slice(4);
+    // a shortcut needs Ctrl or Alt (or an F key), so typing still types; and each keys do one thing
+    const taken = KEYS.find(([l]) => l !== name && (keyOf(l) === combo || (keyOf(l) === keyDef(l) && (KEY_ALT[l] || []).includes(combo))));
+    if (!/(Ctrl|Alt)/.test(combo) && !/^(Shift )?F\d{1,2}$/.test(combo)) recMsg = 'Add Ctrl or Alt';
+    else if (KEYS_FIXED[combo]) recMsg = `${combo} is ${KEYS_FIXED[combo]}`;
+    else if (taken) recMsg = `${combo} is ${taken[0]}`;
+    else { setKey(name, combo); recKey = null; recMsg = ''; }
+    renderSettingsKeep(); return;
   }
   if (e.key === 'Escape' && !e.target.closest?.('input,select')) { e.preventDefault(); e.stopPropagation(); closeSettings(); }
 }, true);
@@ -4197,19 +4244,19 @@ modal.addEventListener('click', e => {
 modal.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'saName' || e.target.id === 'srcId' || e.target.id === 'apName' || e.target.id === 'npName')) modal.querySelector('[data-ok],[data-create],[data-addsrc],[data-addp],[data-namep]')?.click(); });
 
 const COMMANDS = [
-  { k: 'new', l: 'New file', ic: 'plus', h: 'Ctrl N' }, { k: 'open', l: 'Open…', ic: 'folderopen', h: 'Ctrl O' }, { k: 'join', l: 'Join with code…', ic: 'join', h: '' },
-  { k: 'import', l: 'Import a file…', ic: 'upload', h: '' }, { k: 'sprint', l: 'Start a writing sprint', ic: 'clock', h: '' },
-  { k: 'saveas', l: 'Save as…', ic: 'save', h: 'Ctrl Shift S' }, { k: 'export', l: 'Export…', ic: 'download', h: 'Ctrl E' },
-  { k: 'print', l: 'Print', ic: 'printer', h: 'Ctrl P' }, { k: 'find', l: 'Find and replace', ic: 'find', h: 'Ctrl F' },
-  { k: 'cite', l: 'Insert citation', ic: 'book', h: '' }, { k: 'focus', l: 'Focus mode', ic: 'focus', h: 'Ctrl Shift F' },
+  { k: 'new', l: 'New file', ic: 'plus', get h() { return keyOf('New project'); } }, { k: 'open', l: 'Open…', ic: 'folderopen', get h() { return keyOf('Open a project'); } }, { k: 'join', l: 'Join with code…', ic: 'join', h: '' },
+  { k: 'import', l: 'Import a file…', ic: 'upload', h: '' }, { k: 'sprint', l: 'Start a writing sprint', ic: 'clock', get h() { return keyOf('Writing sprint'); } },
+  { k: 'saveas', l: 'Save as…', ic: 'save', get h() { return keyOf('Save as'); } }, { k: 'export', l: 'Export…', ic: 'download', get h() { return keyOf('Export'); } },
+  { k: 'print', l: 'Print', ic: 'printer', get h() { return keyOf('Print'); } }, { k: 'find', l: 'Find and replace', ic: 'find', get h() { return keyOf('Find and replace'); } },
+  { k: 'cite', l: 'Insert citation', ic: 'book', h: '' }, { k: 'focus', l: 'Focus mode', ic: 'focus', get h() { return keyOf('Focus mode'); } },
   { k: 'history', l: 'Version history', ic: 'history', h: '' }, { k: 'savever', l: 'Save a version…', ic: 'plus', h: '' }, { k: 'compare', l: 'Compare versions or files', ic: 'columns', h: '' },{ k: 'comments', l: 'Show or hide comments', ic: 'message', h: '' },
   { k: 'notes', l: 'Go to Notes', ic: 'sticky', h: '' }, { k: 'goal', l: 'Set word goal', ic: 'target', h: '' },
   { k: 'rename', l: 'Rename file', ic: 'pencil', h: '' }, { k: 'gallery', l: 'All projects', ic: 'folder', h: '' },
   { k: 'bib', l: 'Open Bibliography', ic: 'research', h: '' }, { k: 'stats', l: 'Open Stats', ic: 'stats', h: '' },
-  { k: 'fn', l: 'Insert footnote', ic: 'plus', h: 'Ctrl Alt F' }, { k: 'sbreak', l: 'Insert section break', ic: 'dots', h: '' },
-  { k: 'fileset', l: 'File settings…', ic: 'settings', h: '' }, { k: 'rail', l: 'Expand or collapse the sidebar', ic: 'panel', h: 'Ctrl \\' },
-  { k: 'prefs', l: 'Settings', ic: 'settings', h: 'Ctrl ,' }, { k: 'keys', l: 'Keyboard shortcuts', ic: 'keyboard', h: 'Ctrl /' },
-  { k: 'zin', l: 'Bigger text', ic: 'plus', h: 'Ctrl +' }, { k: 'zout', l: 'Smaller text', ic: 'heading', h: 'Ctrl −' }
+  { k: 'fn', l: 'Insert footnote', ic: 'plus', get h() { return keyOf('Insert footnote'); } }, { k: 'sbreak', l: 'Insert section break', ic: 'dots', h: '' },
+  { k: 'fileset', l: 'File settings…', ic: 'settings', h: '' }, { k: 'rail', l: 'Expand or collapse the sidebar', ic: 'panel', get h() { return keyOf('Expand or collapse the sidebar'); } },
+  { k: 'prefs', l: 'Settings', ic: 'settings', get h() { return keyOf('Settings'); } }, { k: 'keys', l: 'Keyboard shortcuts', ic: 'keyboard', get h() { return keyOf('Keyboard shortcuts'); } },
+  { k: 'zin', l: 'Bigger text', ic: 'plus', get h() { return keyOf('Bigger text'); } }, { k: 'zout', l: 'Smaller text', ic: 'heading', get h() { return keyOf('Smaller text'); } }
 ];
 if (SOLO) COMMANDS.splice(COMMANDS.findIndex(c => c.k === 'join'), 1);
 let pal = null;
@@ -4221,7 +4268,7 @@ function palGroups() {
     : p0.docs.map(d => ({ doc: true, l: d.t, h: d.when, ic: 'essays', cur: d.cur }))).filter(d => m(d.l));
   const heads = [...page.querySelectorAll('h1,h2,h3,h4')].map(h => ({ head: h, l: h.textContent.trim(), h: 'Heading', ic: 'heading' })).filter(x => q && m(x.l));
   const cmds = v3 ? COMMANDS.filter(c => c.k !== 'dash').map(c => c.k === 'new' ? { ...c, l: 'New project' } : c) : COMMANDS;
-  if (pal.mode === 'open') return [['', [{ k: 'new', l: v3 ? 'New project' : 'New file', ic: 'plus', h: 'Ctrl N' }, DESK ? { k: 'import', l: 'Open a file on this computer…', ic: 'folderopen', h: '.wrth .docx .odt .md .txt .html' } : { k: 'import', l: 'Import a file…', ic: 'upload', h: '.md .txt .docx .odt .html' }].filter(c => m(c.l))], [v3 ? 'Projects' : curProject, docs], ['Shared with you', [{ k: 'join', l: 'Join with code…', ic: 'join', h: '' }].filter(c => !SOLO && (m(c.l) || m('room code')))]];
+  if (pal.mode === 'open') return [['', [{ k: 'new', l: v3 ? 'New project' : 'New file', ic: 'plus', get h() { return keyOf('New project'); } }, DESK ? { k: 'import', l: 'Open a file on this computer…', ic: 'folderopen', h: '.wrth .docx .odt .md .txt .html' } : { k: 'import', l: 'Import a file…', ic: 'upload', h: '.md .txt .docx .odt .html' }].filter(c => m(c.l))], [v3 ? 'Projects' : curProject, docs], ['Shared with you', [{ k: 'join', l: 'Join with code…', ic: 'join', h: '' }].filter(c => !SOLO && (m(c.l) || m('room code')))]];
   const [all, recent] = v3 ? ['Projects', 'Recent projects'] : ['Files', 'Recent files'];
   return q ? [['Commands', cmds.filter(c => m(c.l))], [all, docs], ['In this file', heads]] : [['Commands', cmds], [recent, docs.slice(0, 3)]];
 }
@@ -4480,25 +4527,26 @@ document.addEventListener('mousemove', e => {
 document.addEventListener('keydown', e => {
   if (!isV2()) return;
   const k = e.key.toLowerCase(), c = e.ctrlKey || e.metaKey;
-  if (c && !e.shiftKey && !e.altKey && k === 'k') { e.preventDefault(); openPalette('cmd'); }
-  else if (c && !e.shiftKey && !e.altKey && k === 'o') { e.preventDefault(); openPalette('open'); }
-  else if (c && !e.shiftKey && !e.altKey && k === 'f') { e.preventDefault(); openFind(); }
-  else if (c && e.shiftKey && k === 's') { e.preventDefault(); DESK ? saveAsFile(curFileId()) : openSaveAs('saveas'); }
+  // the keys for each come from Settings › Shortcuts (hitKey); Ctrl S stays as it is
+  if (hitKey(e, 'Command palette')) { e.preventDefault(); openPalette('cmd'); }
+  else if (hitKey(e, 'Open a project')) { e.preventDefault(); openPalette('open'); }
+  else if (hitKey(e, 'Find and replace')) { e.preventDefault(); openFind(); }
+  else if (hitKey(e, 'Save as')) { e.preventDefault(); DESK ? saveAsFile(curFileId()) : openSaveAs('saveas'); }
   else if (c && !e.shiftKey && !e.altKey && k === 's') { e.preventDefault(); toast('Saved · it also saves on its own as you type'); }
-  else if (c && !e.shiftKey && !e.altKey && k === 'e') { e.preventDefault(); isV2() ? showExport() : openSaveAs('export'); }
-  else if (c && !e.shiftKey && !e.altKey && k === 'p') { e.preventDefault(); fileAction('print'); }
-  else if (c && e.shiftKey && k === 'f') { e.preventDefault(); toggleFocus(); }
-  else if (c && !e.shiftKey && !e.altKey && k === 'n') { e.preventDefault(); if (setv.hidden) openNewProject(); }
-  else if (c && !e.altKey && (e.key === '/' || e.code === 'Slash')) { e.preventDefault(); modal.querySelector('.keys') ? closeModal() : openKeys(); }
-  // text zoom: Ctrl + / Ctrl − / Ctrl 0 (never the browser's page zoom)
-  else if (c && !e.altKey && (e.key === '=' || e.key === '+' || e.code === 'NumpadAdd')) { e.preventDefault(); setZoom(1); }
-  else if (c && !e.altKey && (e.key === '-' || e.code === 'NumpadSubtract')) { e.preventDefault(); setZoom(-1); }
-  else if (c && !e.altKey && !e.shiftKey && (e.key === '0' || e.code === 'Numpad0')) { e.preventDefault(); setZoom(0); }
-  // tabs: Ctrl W closes the file in front, Ctrl Tab / Ctrl Shift Tab (or Ctrl PageDown / PageUp) step through them
-  else if (isV4() && c && !e.shiftKey && !e.altKey && k === 'w') { e.preventDefault(); if (editorInFront() && TABS.active) closeTab(TABS.active); }
-  else if (isV4() && c && (e.key === 'Tab' || e.key === 'PageDown' || e.key === 'PageUp')) {
+  else if (hitKey(e, 'Export')) { e.preventDefault(); isV2() ? showExport() : openSaveAs('export'); }
+  else if (hitKey(e, 'Print')) { e.preventDefault(); fileAction('print'); }
+  else if (hitKey(e, 'Focus mode')) { e.preventDefault(); toggleFocus(); }
+  else if (hitKey(e, 'New project')) { e.preventDefault(); if (setv.hidden) openNewProject(); }
+  else if (hitKey(e, 'Keyboard shortcuts')) { e.preventDefault(); modal.querySelector('.keys') ? closeModal() : openKeys(); }
+  // text zoom (never the browser's page zoom)
+  else if (hitKey(e, 'Bigger text')) { e.preventDefault(); setZoom(1); }
+  else if (hitKey(e, 'Smaller text')) { e.preventDefault(); setZoom(-1); }
+  else if (hitKey(e, 'Text size back to 100%')) { e.preventDefault(); setZoom(0); }
+  // tabs: close the file in front, step through them
+  else if (isV4() && hitKey(e, 'Close tab')) { e.preventDefault(); if (editorInFront() && TABS.active) closeTab(TABS.active); }
+  else if (isV4() && (hitKey(e, 'Next tab') || hitKey(e, 'Previous tab'))) {
     e.preventDefault(); if (!editorInFront() || TABS.list.length < 2) return;
-    const back = e.key === 'PageUp' || (e.key === 'Tab' && e.shiftKey), i = TABS.list.findIndex(t => t.id === TABS.active), n = TABS.list.length;
+    const back = hitKey(e, 'Previous tab'), i = TABS.list.findIndex(t => t.id === TABS.active), n = TABS.list.length;
     switchTab(TABS.list[(i + (back ? n - 1 : 1)) % n].id);
   }
   // Escape backs out one step at a time: menus and dialogs first, then the full view you're in, then focus mode
@@ -4530,17 +4578,17 @@ $('#zoomChip').addEventListener('click', () => setZoom(0));
 // Keyboard shortcuts sheet (Ctrl /): reads the current bindings, so a shortcut changed in Settings shows here too
 function openKeys() {
   closeFly(); toggleFileMenu(false); pal = null;
-  const kb = (l, d) => (KEYS.find(r => r[0] === l) || [, d])[1];
+  const kb = l => keyOf(l);
   const row = (l, k) => `<div class="krow"><span>${esc(l)}</span>${k.startsWith('`') ? `<code>${esc(k.slice(1))}</code>` : `<kbd>${esc(k)}</kbd>`}</div>`;
   const grp = (t, rows) => `<div class="kgrp"><h4>${t}</h4>${rows.map(r => row(...r)).join('')}</div>`;
   const md = SET.mdkeys !== false;
   modal.innerHTML = `<div class="scrim"><div class="dialog keys" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
     <div class="khead"><h3>Keyboard shortcuts</h3><kbd>Esc</kbd></div>
     <div class="kcols">
-      <div>${grp('Files and tabs', [['Search everything', kb('Command palette', 'Ctrl K')], ['Open a project', kb('Open a project', 'Ctrl O')], ['New project', kb('New project', 'Ctrl N')], ['Export', kb('Export', 'Ctrl E')], ['Close tab', kb('Close tab', 'Ctrl W')], ['Next / previous tab', kb('Next tab', 'Ctrl Tab') + ' / ' + kb('Previous tab', 'Ctrl Shift Tab')]])}
-        ${grp('View', [['Focus mode', kb('Focus mode', 'Ctrl Shift F')], ['Bigger / smaller text', 'Ctrl + / Ctrl −'], ['Text size back to 100%', 'Ctrl 0'], ['Sidebar', kb('Expand or collapse the sidebar', 'Ctrl \\')], ['Settings', kb('Settings', 'Ctrl ,')], ['Back out one step', 'Esc']])}</div>
-      <div>${grp('Writing', [['Bold / italic / underline', 'Ctrl B / I / U'], ['Undo / redo', 'Ctrl Z / Ctrl Y'], ['Find and replace', kb('Find and replace', 'Ctrl F')], ['Footnote', 'Ctrl Alt F'], ['Bookmark this line', 'Ctrl Alt B'], ['Move section up / down', 'Alt Shift ↑ / ↓']])}
-        ${grp('Comments', [['Comment on selection', kb('Comment on selection', 'Ctrl Alt M')], ['Resolve comment', 'Ctrl Alt R']])}
+      <div>${grp('Files and tabs', [['Search everything', kb('Command palette')], ['Open a project', kb('Open a project')], ['New project', kb('New project')], ['Save as', kb('Save as')], ['Export', kb('Export')], ['Print', kb('Print')], ['Close tab', kb('Close tab')], ['Next / previous tab', kb('Next tab') + ' / ' + kb('Previous tab')]])}
+        ${grp('View', [['Focus mode', kb('Focus mode')], ['Bigger / smaller text', kb('Bigger text') + ' / ' + kb('Smaller text')], ['Text size back to 100%', kb('Text size back to 100%')], ['Sidebar', kb('Expand or collapse the sidebar')], ['Settings', kb('Settings')], ['Keyboard shortcuts', kb('Keyboard shortcuts')], ['Back out one step', 'Esc']])}</div>
+      <div>${grp('Writing', [['Bold / italic / underline', 'Ctrl B / I / U'], ['Undo / redo', 'Ctrl Z / Ctrl Y'], ['Find and replace', kb('Find and replace')], ['Footnote', kb('Insert footnote')], ['Bookmark this line', kb('Bookmark this line')], ['Writing sprint', kb('Writing sprint')], ['Move section up / down', 'Alt Shift ↑ / ↓']])}
+        ${grp('Comments', [['Comment on selection', kb('Comment on selection')], ['Resolve comment', kb('Resolve comment')]])}
         ${md ? grp('As you type', [['Heading / subheading / minor', '`#, ## or ### then space'], ['Quote', '`> then space'], ['List / numbered list', '`- or 1. then space'], ['Bold / italic', '`**word** or *word*'], ['Section break', '`--- then Enter']]) : ''}</div>
     </div>
     <p class="kfoot">Change any of these in Settings › Shortcuts.</p></div></div>`;
@@ -4579,18 +4627,18 @@ function ctxItems(t) {
     return `<div class="ctxh">${esc(s ? citeLabel(s) : 'Citation')}</div>${mi('srcopen', 'research', 'Open in Bibliography')}${mi('srcswap', 'book', 'Change source…')}${mi('srccopy', 'copy', 'Copy citation')}${SEP}${mi('srcdel', 'trash', 'Remove citation', '', 'danger')}`; }
   if (t.kind === 'idea') { const L = links.find(l => l.id === t.el.dataset.id), n = L && noteOf(L.note);
     return `<div class="ctxh">${esc(n ? n.title || 'Untitled note' : 'Linked idea')}</div>${mi('ideaopen', 'sticky', 'Open note')}${mi('copy', 'copy', 'Copy text', 'Ctrl C')}${SEP}${mi('ideadel', 'x', 'Remove link', '', 'danger')}`; }
-  if (t.kind === 'comment') return `<div class="ctxh">Comment</div>${mi('cmopen', 'message', 'Open comment')}${mi('cmresolve', 'check', 'Resolve', 'Ctrl Alt R')}${mi('copy', 'copy', 'Copy text', 'Ctrl C')}`;
+  if (t.kind === 'comment') return `<div class="ctxh">Comment</div>${mi('cmopen', 'message', 'Open comment')}${mi('cmresolve', 'check', 'Resolve', keyOf('Resolve comment'))}${mi('copy', 'copy', 'Copy text', 'Ctrl C')}`;
   if (t.kind === 'sel') {
     const q = t.text.length > 18 ? t.text.slice(0, 18).trim() + '…' : t.text;
     return `<div class="ctxfmt">${[['bold', 'Bold'], ['italic', 'Italic'], ['link', 'Link'], ['highlight', 'Highlight'], ['heading', 'Heading']].map(([k, l]) => `<button data-c="f-${k}" aria-label="${l}" title="${l}">${icon(k, 16)}</button>`).join('')}</div>${SEP}
       ${mi('cut', '', 'Cut', 'Ctrl X')}${mi('copy', '', 'Copy', 'Ctrl C')}${mi('paste', '', 'Paste', 'Ctrl V')}${SEP}
-      ${mi('comment', 'message', 'Comment', 'Ctrl Alt M')}${mi('idea', 'sticky', 'Link idea')}${mi('cite', 'book', 'Cite')}${SEP}
+      ${mi('comment', 'message', 'Comment', keyOf('Comment on selection'))}${mi('idea', 'sticky', 'Link idea')}${mi('cite', 'book', 'Cite')}${SEP}
       <button class="mi" role="menuitem" data-c="find">${icon('find', 14)}<span class="q">Find “${esc(q)}”</span><kbd>Ctrl F</kbd></button>${synItem(t)}`;
   }
   const bm = t.line && bmOnLine(t.line.y);
   return `${mi('paste', '', 'Paste', 'Ctrl V')}${SEP}
-    ${mi('bm', 'bookmark', bm ? 'Remove bookmark' : 'Bookmark this line', 'Ctrl Alt B')}${mi('cite', 'book', 'Insert citation')}${mi('h2', 'heading', 'Turn into heading')}${SEP}
-    ${mi('para', '', 'Select paragraph')}${mi('find', 'find', 'Find', 'Ctrl F')}${synItem(t)}`;
+    ${mi('bm', 'bookmark', bm ? 'Remove bookmark' : 'Bookmark this line', keyOf('Bookmark this line'))}${mi('cite', 'book', 'Insert citation')}${mi('h2', 'heading', 'Turn into heading')}${SEP}
+    ${mi('para', '', 'Select paragraph')}${mi('find', 'find', 'Find', keyOf('Find and replace'))}${synItem(t)}`;
 }
 // "Synonyms ›": the thesaurus' meanings for the word under the pointer, each with its words; one replaces the word
 const POS = { adj: 'Adjective', noun: 'Noun', verb: 'Verb', adv: 'Adverb', nom: 'Nom', adjectif: 'Adjectif', verbe: 'Verbe', adverbe: 'Adverbe' };
@@ -5610,9 +5658,9 @@ function clearSprintResult() { clearTimeout(SPR.fade); if (!SPR.result) return; 
 $('#sprintPill').addEventListener('click', e => openCtx(e, { kind: 'sprint' }));
 $('#sprGo').addEventListener('click', () => openSprint());
 document.addEventListener('keydown', e => {
-  if (!(e.ctrlKey || e.metaKey) || !e.altKey || e.shiftKey || e.key.toLowerCase() !== 's' || !setv.hidden) return;
+  if (!hitKey(e, 'Writing sprint') || !setv.hidden) return;
   e.preventDefault();   // starts a sprint; during one, pauses or resumes it
-  if (!SPR.on) openSprint(); else { pauseSprint(); toast(SPR.paused ? 'Sprint paused · Ctrl Alt S to resume' : 'Sprint resumed'); }
+  if (!SPR.on) openSprint(); else { pauseSprint(); toast(SPR.paused ? `Sprint paused · ${keyOf('Writing sprint')} to resume` : 'Sprint resumed'); }
 });
 // Sprint lock (Settings › Goals & stats): the window stays on top during a running sprint. The desktop app sets the
 // window always-on-top and takes focus back when another program tries to come forward; here, leaving the
@@ -6129,8 +6177,8 @@ $('#exPrint').addEventListener('click', printDoc);
 
 /* ---------- shortcuts and prototype controls ---------- */
 document.addEventListener('keydown', e => {
-  if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 'm') { e.preventDefault(); openComposer(); }
-  if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 'r' && selected) { e.preventDefault(); const c = comments.find(x => x.id === selected); if (c && mayRemove(c)) { c.resolved = true; selected = null; render(); } }
+  if (hitKey(e, 'Comment on selection')) { e.preventDefault(); openComposer(); }
+  if (hitKey(e, 'Resolve comment') && selected) { e.preventDefault(); const c = comments.find(x => x.id === selected); if (c && mayRemove(c)) { c.resolved = true; selected = null; render(); } }
   if (e.key === 'Escape' && openMenu) { openMenu = null; render(); }
 });
 // The old comment-mark switch: v1 (snapshot), v2 (projects with files + dashboard), v3 (one file per project).

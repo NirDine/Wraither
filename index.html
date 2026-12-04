@@ -87,7 +87,7 @@
         <button class="nb" data-doc="history" data-icon="history" data-size="20" aria-label="History" aria-expanded="false"><span class="tip"><span>History</span></span></button>
       </div>
       <div class="flex"></div>
-      <button class="nb rtog" id="railTog" data-icon="panel" data-size="20" aria-label="Expand sidebar" aria-expanded="false"><span class="tip"><span>Expand sidebar</span></span><kbd>Ctrl \</kbd></button>
+      <button class="nb rtog" id="railTog" data-icon="panel" data-size="20" aria-label="Expand sidebar" aria-expanded="false"><span class="tip"><span>Expand sidebar</span></span><kbd data-key="Expand or collapse the sidebar">Ctrl \</kbd></button>
       <button class="nb" data-icon="settings" aria-label="Settings"><span class="tip"><span>Settings</span></span></button>
     </nav>
 
@@ -96,8 +96,8 @@
         <button class="crumb v3hide" id="crumbBtn" aria-haspopup="menu" aria-expanded="false"><span id="projName">Slow Craft</span><span data-icon="chevron" data-size="13"></span></button>
         <!-- project menu: things that act on the project -->
         <div class="menu filemenu" id="projMenu" role="menu" hidden>
-          <button class="mi" role="menuitem" data-file="new"><span data-icon="plus" data-size="14"></span><span class="l">New file</span><kbd>Ctrl N</kbd></button>
-          <button class="mi" role="menuitem" data-file="open"><span data-icon="folderopen" data-size="14"></span><span class="l">Open…</span><kbd>Ctrl O</kbd></button>
+          <button class="mi" role="menuitem" data-file="new"><span data-icon="plus" data-size="14"></span><span class="l">New file</span><kbd data-key="New project">Ctrl N</kbd></button>
+          <button class="mi" role="menuitem" data-file="open"><span data-icon="folderopen" data-size="14"></span><span class="l">Open…</span><kbd data-key="Open a project">Ctrl O</kbd></button>
           <div class="msep"></div>
           <button class="mi" role="menuitem" data-file="gallery"><span data-icon="folder" data-size="14"></span><span class="l">All projects</span></button>
         </div>
@@ -105,21 +105,21 @@
         <div class="tabs v4only" id="tabs" role="tablist" aria-label="Open files"></div>
         <button class="tlist v4only" id="tabList" aria-label="All open files" title="All open files" aria-haspopup="menu" aria-expanded="false" hidden></button>
         <div class="menu" id="tlistm" role="menu" hidden></div>
-        <button class="tadd v4only" id="tabAdd" data-icon="plus" data-size="15" aria-label="Open another project" title="Open another project · Ctrl O"></button>
+        <button class="tadd v4only" id="tabAdd" data-icon="plus" data-size="15" aria-label="Open another project" title="Open another project · Ctrl O" data-keytip="Open a project|Open another project"></button>
         <div class="menu" id="tctx" role="menu" hidden></div>
         <button class="dtitle v4hide" id="fileBtn" aria-haspopup="menu" aria-expanded="false"><span id="docTitle">The Case for Writing Slowly</span><span data-icon="chevron" data-size="14"></span></button>
         <!-- file menu: things that act on this file only -->
         <div class="menu filemenu" id="fileMenu" role="menu" hidden>
           <button class="mi" role="menuitem" data-file="rename"><span data-icon="pencil" data-size="14"></span><span class="l">Rename</span></button>
           <button class="mi" role="menuitem" data-file="duplicate"><span data-icon="copy" data-size="14"></span><span class="l">Duplicate</span></button>
-          <button class="mi" role="menuitem" data-file="saveas"><span data-icon="save" data-size="14"></span><span class="l">Save as…</span><kbd>Ctrl Shift S</kbd></button>
+          <button class="mi" role="menuitem" data-file="saveas"><span data-icon="save" data-size="14"></span><span class="l">Save as…</span><kbd data-key="Save as">Ctrl Shift S</kbd></button>
           <button class="mi" role="menuitem" data-file="moveto"><span data-icon="folderopen" data-size="14"></span><span class="l">Move to…</span></button>
           <button class="mi v3hide" role="menuitem" data-file="move"><span data-icon="folder" data-size="14"></span><span class="l">Move to project…</span></button>
           <div class="msep"></div>
-          <button class="mi" role="menuitem" data-file="export"><span data-icon="download" data-size="14"></span><span class="l">Export…</span><kbd>Ctrl E</kbd></button>
-          <button class="mi" role="menuitem" data-file="print"><span data-icon="printer" data-size="14"></span><span class="l">Print</span><kbd>Ctrl P</kbd></button>
+          <button class="mi" role="menuitem" data-file="export"><span data-icon="download" data-size="14"></span><span class="l">Export…</span><kbd data-key="Export">Ctrl E</kbd></button>
+          <button class="mi" role="menuitem" data-file="print"><span data-icon="printer" data-size="14"></span><span class="l">Print</span><kbd data-key="Print">Ctrl P</kbd></button>
           <div class="msep"></div>
-          <button class="mi" role="menuitem" data-file="sprint"><span data-icon="clock" data-size="14"></span><span class="l">Start a writing sprint…</span><kbd>Ctrl Alt S</kbd></button>
+          <button class="mi" role="menuitem" data-file="sprint"><span data-icon="clock" data-size="14"></span><span class="l">Start a writing sprint…</span><kbd data-key="Writing sprint">Ctrl Alt S</kbd></button>
           <div class="msep"></div>
           <button class="mi" role="menuitem" data-file="history"><span data-icon="history" data-size="14"></span><span class="l">Version history</span></button>
           <button class="mi" role="menuitem" data-file="savever"><span data-icon="plus" data-size="14"></span><span class="l">Save a version…</span></button>
@@ -132,10 +132,10 @@
           <button class="ib" data-edit="undo" data-icon="undo" data-size="16" aria-label="Undo" title="Undo · Ctrl Z"></button>
           <button class="ib" data-edit="redo" data-icon="redo" data-size="16" aria-label="Redo" title="Redo · Ctrl Y"></button>
           <span class="esep"></span>
-          <button class="ib" id="findBtn" data-icon="find" data-size="16" aria-label="Find and replace" title="Find and replace · Ctrl F"></button>
-          <button class="ib" id="focusBtn" data-icon="focus" data-size="16" aria-label="Focus mode" aria-pressed="false" title="Focus mode · Ctrl Shift F"></button>
+          <button class="ib" id="findBtn" data-icon="find" data-size="16" aria-label="Find and replace" title="Find and replace · Ctrl F" data-keytip="Find and replace|Find and replace"></button>
+          <button class="ib" id="focusBtn" data-icon="focus" data-size="16" aria-label="Focus mode" aria-pressed="false" title="Focus mode · Ctrl Shift F" data-keytip="Focus mode|Focus mode"></button>
         </div>
-        <button class="cmdk" id="cmdkBtn"><span data-icon="search" data-size="14"></span>Search<kbd>Ctrl K</kbd></button>
+        <button class="cmdk" id="cmdkBtn"><span data-icon="search" data-size="14"></span>Search<kbd data-key="Command palette">Ctrl K</kbd></button>
       </header>
       <div class="doc" id="doc">
         <article class="page" id="page" contenteditable="true" spellcheck="true" lang="en-US">
@@ -214,7 +214,7 @@
         <button class="tb" data-cmd="hiliteColor" data-icon="highlight" data-size="18" aria-label="Highlight" title="Highlight"></button>
         <button class="tb" data-ins="clear" data-icon="clearfmt" data-size="18" aria-label="Clear formatting" title="Clear formatting"></button>
         <span class="tsep"></span>
-        <button class="tb" data-ins="footnote" data-icon="footnote" data-size="18" aria-label="Footnote" title="Footnote · Ctrl Alt F"></button>
+        <button class="tb" data-ins="footnote" data-icon="footnote" data-size="18" aria-label="Footnote" title="Footnote · Ctrl Alt F" data-keytip="Insert footnote|Footnote"></button>
         <button class="tb" data-ins="break" data-icon="asterisk" data-size="18" aria-label="Section break" title="Section break (* * *)"></button>
       </div>
       <div class="menu blockmenu" id="blockMenu" role="menu" hidden>
@@ -235,7 +235,7 @@
         <div class="stats">
           <button class="rvpill" id="rvPill" hidden title="Changes Ana made while you were away · click to review"></button>
           <span class="accpill" id="accPill" hidden></span>
-          <button class="sprgo" id="sprGo" data-icon="clock" data-size="15" aria-label="Start a writing sprint" title="Start a writing sprint · Ctrl Alt S"></button>
+          <button class="sprgo" id="sprGo" data-icon="clock" data-size="15" aria-label="Start a writing sprint" title="Start a writing sprint · Ctrl Alt S" data-keytip="Writing sprint|Start a writing sprint"></button>
           <button class="sprint" id="sprintPill" hidden></button>
           <span class="wc"><span id="words">0 words</span><span class="plus" id="session">+0</span></span>
           <span class="goal v2only" title="Word goal · change it in File settings"><span class="gbar"><i id="gfill"></i><i id="gnew"></i></span><span id="goalOf">of 1,500</span></span>
@@ -338,7 +338,7 @@
           <div class="exscroll" id="exOpts"></div>
           <div class="exfoot">
             <label class="exname"><input id="exName" spellcheck="false" aria-label="File name"><span id="exExt">.pdf</span></label>
-            <div class="exgos"><button class="exgo ghost" id="exPrint" title="Print (Ctrl P)"><span data-icon="printer" data-size="15"></span>Print</button><button class="exgo" id="exGo"><span data-icon="download" data-size="15"></span>Export</button></div>
+            <div class="exgos"><button class="exgo ghost" id="exPrint" title="Print · Ctrl P" data-keytip="Print|Print"><span data-icon="printer" data-size="15"></span>Print</button><button class="exgo" id="exGo"><span data-icon="download" data-size="15"></span>Export</button></div>
           </div>
         </aside>
       </div>
@@ -401,7 +401,7 @@
           <button aria-label="Trash"><span data-icon="trash" data-size="22"></span><span class="gl">Trash</span><span class="tip"><span>Trash</span></span></button>
         </nav>
         <div class="flex"></div>
-        <button class="gset gtog" id="gTog" aria-label="Collapse sidebar" aria-expanded="true"><span data-icon="panel" data-size="20"></span><span class="gl">Collapse sidebar</span><kbd>Ctrl \</kbd><span class="tip"><span>Collapse sidebar</span></span></button>
+        <button class="gset gtog" id="gTog" aria-label="Collapse sidebar" aria-expanded="true"><span data-icon="panel" data-size="20"></span><span class="gl">Collapse sidebar</span><kbd data-key="Expand or collapse the sidebar">Ctrl \</kbd><span class="tip"><span>Collapse sidebar</span></span></button>
         <button class="gset" aria-label="Settings"><span data-icon="settings" data-size="22"></span><span class="gl">Settings</span><span class="tip"><span>Settings</span></span></button>
       </aside>
       <div class="gmain">
@@ -429,7 +429,7 @@
     <div class="focushint" id="focushint">Focus mode · <kbd>Esc</kbd> to exit</div>
     <div class="menu ctx" id="ctx" role="menu" hidden></div>
     <div class="cpeek" id="cpeek" aria-hidden="true" hidden></div>
-    <div class="wbar" id="wbar"><button class="cmdk" id="cmdkBar"><span data-icon="search" data-size="14"></span>Search<kbd>Ctrl K</kbd></button></div>
+    <div class="wbar" id="wbar"><button class="cmdk" id="cmdkBar"><span data-icon="search" data-size="14"></span>Search<kbd data-key="Command palette">Ctrl K</kbd></button></div>
     <div class="winctl" id="winctl" role="group" aria-label="Window">
       <button class="wmin" data-win="min" aria-label="Minimize" title="Minimize"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5.5h10" stroke="currentColor"/></svg></button>
       <button class="wmax" data-win="max" aria-label="Maximize" title="Maximize"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><rect x=".5" y=".5" width="9" height="9" rx="1" stroke="currentColor"/></svg></button>

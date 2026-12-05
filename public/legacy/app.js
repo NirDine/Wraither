@@ -4359,14 +4359,29 @@ document.addEventListener('keydown', e => {
   }
 });
 // Text zoom: d = +1 / -1 steps, 0 resets. Only changes how big the text looks on this screen.
-function setZoom(d) {
+function setZoom(d, quiet) {
   const st = TZ.steps, i = st.indexOf(TZ.z);
   const z = d === 0 ? 1 : st[Math.max(0, Math.min(st.length - 1, i + d))];
-  if (z === TZ.z) { if (d) toast(d > 0 ? 'Text is as big as it goes (200%)' : 'Text is as small as it goes (80%)'); return; }
+  if (z === TZ.z) { if (d && !quiet) toast(d > 0 ? 'Text is as big as it goes (200%)' : 'Text is as small as it goes (80%)'); return; }
   TZ.z = z; SET.zoomPct = Math.round(z * 100) + '%'; try { localStorage.setItem('we-zoom', String(z)); } catch {}
   applySettings(); render(); updateDocNav(); if (!setv.hidden) renderSettingsKeep();
 }
 $('#zoomChip').addEventListener('click', () => setZoom(0));
+// Ctrl + wheel over the text zooms it a step per notch (a touchpad pinch adds up its small steps); the text under the
+// pointer stays put. Anywhere else Ctrl + wheel does nothing, so the window itself never zooms.
+let wheelZ = 0;
+window.addEventListener('wheel', e => {
+  if (!e.ctrlKey) return;
+  e.preventDefault();
+  if (!doc.contains(e.target) || !gallery.hidden) return;
+  wheelZ += e.deltaMode ? e.deltaY * 40 : e.deltaY;
+  if (Math.abs(wheelZ) < 50) return;
+  const d = wheelZ < 0 ? 1 : -1; wheelZ = 0;
+  const r = doc.getBoundingClientRect(), y = e.clientY - r.top, at = (doc.scrollTop + y) / (doc.scrollHeight || 1);
+  setZoom(d, true);
+  if (SET.pages) paginate();
+  doc.scrollTop = at * doc.scrollHeight - y;
+}, { passive: false });
 // Keyboard shortcuts sheet (Ctrl /): reads the current bindings, so a shortcut changed in Settings shows here too
 function openKeys() {
   closeFly(); toggleFileMenu(false); pal = null;

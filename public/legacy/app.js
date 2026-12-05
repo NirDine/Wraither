@@ -421,7 +421,7 @@ function decorateAnchors() {
   });
   [composer, picker].forEach(p => { const a = p && anchorOf(p.id); if (a) a.classList.add('pending'); });
 }
-window.ED_redraw = () => { decorateAnchors(); if (typeof drawFootnotes === 'function') drawFootnotes(); };
+window.ED_redraw = () => { decorateAnchors(); if (typeof drawFootnotes === 'function') drawFootnotes(); if (typeof schedulePages === 'function' && SET?.pages) schedulePages(); };
 function render() {
   decorateAnchors(); paintStatus();
   const order = [...comments, ...links].filter(c => anchorOf(c.id)).sort((x, y) => anchorOf(x.id).compareDocumentPosition(anchorOf(y.id)) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
@@ -1098,7 +1098,7 @@ function drawFootnotes(force) {
   const sig = marks.map(m => m.dataset.fid).join();
   if (!force && sig === fnSig) return;   // same notes in the same order: leave the list alone (someone may be typing in it)
   fnSig = sig; fnEl.hidden = !marks.length;
-  const pc = getComputedStyle(page); fnEl.style.maxWidth = pc.maxWidth; fnEl.style.fontSize = pc.fontSize;
+  const pc = getComputedStyle(page); fnEl.style.maxWidth = SET?.pages ? page.style.width : pc.maxWidth; fnEl.style.fontSize = pc.fontSize;
   fnEl.innerHTML = marks.length ? `<h4>Notes</h4><ol>${marks.map((m, i) => `<li data-fid="${m.dataset.fid}"><span class="fnn" title="Back to the text">${i + 1}</span><span class="fnt" contenteditable="plaintext-only" spellcheck="true">${esc(m.dataset.note || '')}</span><button class="lbtn" data-fndel aria-label="Delete footnote ${i + 1}" title="Delete footnote">${icon('trash', 13)}</button></li>`).join('')}</ol>` : '';
 }
 const markOf = fid => page.querySelector(`sup.fn[data-fid="${fid}"]`);
@@ -3130,8 +3130,14 @@ function exRange(n = exBlockCount()) {
   return from === 0 && to === n - 1 ? null : { from, to };
 }
 // the blocks left out, for the preview only: plain text, dimmed, so you can see what's cut and drag the bars back over it
+// a copy of the page to export from, without page view's spacing (a drawing aid, not part of the text)
+function pageCopy() {
+  const c = page.cloneNode(true);
+  [...c.children].forEach(b => { if (b.style.paddingTop) { b.style.removeProperty('padding-top'); if (!b.getAttribute('style')) b.removeAttribute('style'); } });
+  return c;
+}
 function exOutside(R) {
-  const src = page.cloneNode(true);
+  const src = pageCopy();
   src.querySelectorAll('.meta, .mk').forEach(n => n.remove());
   const all = [...src.children]; all.forEach((b, i) => { b.dataset.bi = i; b.classList.add('xdim'); });
   src.querySelectorAll('sup.fn').forEach(n => n.remove());
@@ -3143,7 +3149,7 @@ function exOutside(R) {
 }
 function exContent(keepIdx) {
   // the document as it'll be written out: comments and idea marks become plain text (or numbered notes), citation chips become text
-  const src = page.cloneNode(true), notes = [], refs = [], mode = exCmMode();
+  const src = pageCopy(), notes = [], refs = [], mode = exCmMode();
   exCmts = [];
   src.querySelectorAll('.meta, .mk').forEach(n => n.remove());
   // only the part chosen in the preview; its notes, comments and sources are the only ones that go with it
@@ -3372,7 +3378,7 @@ function showExport() {
   $('#exName').value = docTitle(); setNav('export'); renderExport(); $('#exPv').scrollTop = 0;
 }
 function hideExport() { hideCompare(); if (exv.hidden) return; app.classList.remove('at-exp'); exv.hidden = true; }
-function closeExport() { hideExport(); setNav('home'); render(); }
+function closeExport() { hideExport(); setNav('home'); render(); if (SET.pages) { pageStyles(); schedulePages(); } }   // page view follows export's choices
 $('#exBack').addEventListener('click', closeExport);
 $('#exOpts').addEventListener('click', e => {
   const f = e.target.closest('[data-fmt]'), b = e.target.closest('button[data-ex]'), s = e.target.closest('[data-exs]');
@@ -3435,11 +3441,85 @@ async function doExport() {
 }
 $('#exGo').addEventListener('click', doExport);
 
+/* --- page view (Settings › Writing): the text on sheets the size it's exported to --- */
+// The sheets take the export's page size (File settings, else Settings), margins and type, so a page ends where it
+// will in the PDF. Like export, a block that doesn't fit starts the next page, and a heading never sits alone at a
+// page's foot. The space that moves a block down is a decoration in the editor (ED.setPads): the text never changes.
+const PGV = { pads: '', n: 0, raf: 0 };
+const pgNums = document.createElement('div'); pgNums.className = 'pgnums'; pgNums.setAttribute('aria-hidden', 'true'); doc.append(pgNums);
+function pageGeom() {
+  const [W, H] = EX_SIZES[FILESET[fileKey()]?.size || SET.exSize] || EX_SIZES.A4;
+  const s = Math.max(.4, Math.min(TZ.z, (doc.clientWidth - 64) / W));   // zoom makes it bigger, as far as the window allows
+  return { s, W: W * s, H: H * s, M: EX_MARGINS[EX.margin] * s, foot: (EX.nums ? 28 : 0) * s, gap: 24 };
+}
+// the page's look in page view: run by applySettings, after the usual text settings, so it wins over them
+function pageStyles() {
+  const on = !!SET.pages; app.classList.toggle('pageview', on);
+  if (!on) { page.style.width = page.style.padding = page.style.minHeight = ''; return; }
+  const g = pageGeom();
+  page.style.fontFamily = EX_FONTS[EX.font] || FONTS[SET.font];
+  page.style.fontSize = EX.pt * 4 / 3 * g.s + 'px'; page.style.lineHeight = EX_SPACING[EX.spacing];
+  page.style.maxWidth = 'none'; page.style.width = g.W + 'px'; page.style.padding = `${g.M}px ${g.M}px 0`;
+  page.style.setProperty('--pgh', g.H + 'px'); page.style.setProperty('--pgs', g.H + g.gap + 'px'); page.style.setProperty('--pgm', g.M + 'px');
+}
+const schedulePages = () => { if (!PGV.raf) PGV.raf = requestAnimationFrame(() => { PGV.raf = 0; paginate(); }); };
+function paginate() {
+  if (!window.ED) return;
+  if (!SET.pages) { if (PGV.pads) { PGV.pads = ''; ED.setPads([]); } pgNums.innerHTML = ''; PGV.n = 0; return; }
+  if (!page.offsetParent) return;   // the gallery or another view is in front: measure when the page is back
+  pageStyles();
+  const g = pageGeom(), stride = g.H + g.gap, cTop = g.M, cBot = g.H - g.M - g.foot, top0 = page.getBoundingClientRect().top;
+  const pageOf = y => Math.floor(y / stride);
+  // each block where it would be with this run's spacing: its gap to the block before (margins already collapsed,
+  // and padding is inside the block, so the gap doesn't depend on the spacing given before) and its own height
+  const list = ED.blocks().filter(b => getComputedStyle(b.dom).position !== 'absolute').map(({ pos, dom }) => {
+    const r = dom.getBoundingClientRect(), old = parseFloat(dom.style.paddingTop) || 0, cs = getComputedStyle(dom);
+    // export counts a block's bottom margin when it checks the fit, and keeps its top margin at the head of a page
+    return { pos, dom, r, h: r.height - old, mt: parseFloat(cs.marginTop) || 0, mb: parseFloat(cs.marginBottom) || 0, head: /^H[1-4]$/.test(dom.tagName) };
+  });
+  const placed = [];
+  const place = (i, prev) => {
+    const b = list[i], top = prev ? prev.bottom + (b.r.top - list[i - 1].r.bottom) : b.r.top - top0;
+    let pad = 0, k = pageOf(top), local = top - k * stride;
+    if (local >= g.H) { k++; local -= stride; }                      // starts in the gap between two sheets
+    if (local < cTop + b.mt) pad = cTop + b.mt - local;              // in the top margin: down to where text starts
+    else if (local + b.h + b.mb > cBot && prev && pageOf(prev.bottom - 1) >= k) pad = stride + cTop + b.mt - local;   // doesn't fit, and isn't first on its page
+    return { b, top, pad, bottom: top + pad + b.h };
+  };
+  for (let i = 0; i < list.length; i++) {
+    let p = place(i, placed[i - 1]);
+    const prev = placed[i - 1];
+    // a heading would end its page: it goes to the next one with this block
+    if (p.pad > cTop && prev && prev.b.head && !prev.pad) {
+      const lt = prev.top - pageOf(prev.top) * stride, before = placed[i - 2];
+      if (before && pageOf(before.bottom - 1) >= pageOf(prev.top)) {
+        prev.pad = stride + cTop + prev.b.mt - lt; prev.bottom = prev.top + prev.pad + prev.b.h;
+        p = place(i, prev);
+      }
+    }
+    placed.push(p);
+  }
+  const pads = placed.filter(p => p.pad > .5).map(p => [p.b.pos, Math.round(p.pad)]), sig = JSON.stringify(pads);
+  const n = Math.max(1, pageOf(Math.max(0, (placed.at(-1)?.bottom || 0) - 1)) + 1);
+  page.style.minHeight = n * stride - g.gap + 'px';
+  // what the page shows now (another file's text drops the spacing) against what it should show
+  const shown = placed.every(p => Math.round(parseFloat(p.b.dom.style.paddingTop) || 0) === (p.pad > .5 ? Math.round(p.pad) : 0));
+  if (sig !== PGV.pads || !shown) { PGV.pads = sig; ED.setPads(pads); layout(); drawSbarMarks(); }
+  // page numbers, where export puts them (centred in the bottom margin)
+  Object.assign(pgNums.style, { top: page.offsetTop + 'px', left: page.offsetLeft + 'px', width: g.W + 'px' });
+  if (n !== PGV.n || pgNums.dataset.s !== String(stride)) {
+    PGV.n = n; pgNums.dataset.s = stride;
+    pgNums.innerHTML = EX.nums ? Array.from({ length: n }, (_, k) => `<span style="top:${k * stride + g.H - g.M / 2}px">${k + 1}</span>`).join('') : '';
+  }
+}
+new ResizeObserver(() => { if (SET.pages) schedulePages(); }).observe(page);
+window.addEventListener('resize', () => { if (SET.pages) { pageStyles(); schedulePages(); } });
+
 /* --- settings --- */
 // App-wide preferences. One schema drives the category list, the rows and the search; most rows act on the editor live.
 const setv = $('#settings');
 var SET = {   // var, not const: some renderers run at load before this line, and read SET?.x with a fallback
-  font: 'Literata', size: 18, width: 'Medium', spacing: 'Relaxed', trail: true, typewriter: false, dim: 'Paragraph', edges: true, mdkeys: true,
+  font: 'Literata', size: 18, width: 'Medium', spacing: 'Relaxed', trail: true, typewriter: false, pages: false, dim: 'Paragraph', edges: true, mdkeys: true,
   theme: 'Dark', accent: '#6C47FF', rail: app.classList.contains('wide') ? 'Extended' : 'Collapsed',
   lang: 'English (US)', spell: true, complete: true, completeKey: 'Enter', completeMin: '8 letters', quotes: true, dashes: true,
   goal: 1500, daily: STATS.daily, idle: '2 min', streak: 100, sessionWords: true,
@@ -3543,6 +3623,7 @@ const SETTINGS = [
     ['zoomPct', 'Zoom on this screen', 'Only you see it, and lines keep their length. The Bigger text and Smaller text shortcuts change it while you write.', ['select', ZOOMS]],
     ['width', 'Line width', 'How wide the writing column gets.', ['seg', Object.keys(WIDTHS)]],
     ['spacing', 'Line spacing', '', ['seg', Object.keys(SPACING)]],
+    ['pages', 'Page view', 'Write on pages the size you export to, so you see where each one ends. The page size, margins and type come from Export.', ['toggle']],
     ['trail', 'Heading trail', 'Shows where you are (H1 › H2 › H3 › H4) when you scroll past a heading.', ['toggle']],
     ['typewriter', 'Typewriter scrolling', 'Keeps the line you’re writing in the middle of the screen.', ['toggle']],
     ['dim', 'Focus mode keeps bright', 'Everything else fades while you write.', ['seg', ['Paragraph', 'Sentence', 'Everything']]],
@@ -3668,6 +3749,7 @@ function applySettings() {
   updateFocusDim();
   document.body.classList.toggle('no-motion', !SET.motion);
   const ago = $('#saveAgo'); if (ago) ago.style.display = SET.syncAgo ? '' : 'none';
+  pageStyles(); schedulePages();   // page view: the export's page and type over the settings above
   drawFootnotes(true);   // the notes under the essay follow the text's width and size
   updateWords(); render();
 }
@@ -5788,5 +5870,6 @@ narrow.addEventListener('change', () => { layout(); drawSbarMarks(); });
 page.addEventListener('input', () => { clearTimeout(page._sbT); page._sbT = setTimeout(drawSbarMarks, 300); });
 updateWords();
 startApp();
+EX.font = EX_FONTS[SET.exFont] ? SET.exFont : (EX_FONTS[SET.font] ? SET.font : 'Literata');   // Settings › Export › Font, from the start
 applySettings();   // the saved text zoom and reading settings apply from the first file, not only after switching tabs
-if (document.fonts) document.fonts.ready.then(() => { layout(); drawSbarMarks(); });
+if (document.fonts) document.fonts.ready.then(() => { layout(); drawSbarMarks(); schedulePages(); });

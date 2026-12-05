@@ -8,8 +8,8 @@
 //  • DOM changes app.js makes inside the page (wrapping a comment, adding a footnote) are read back by
 //    ProseMirror's own DOM observer; classes and styles the app paints on (selection, focus dimming, the
 //    comment corner marks) are ignored, so they never reach the document.
-import { EditorState, TextSelection, NodeSelection } from 'prosemirror-state';
-import { EditorView } from 'prosemirror-view';
+import { EditorState, TextSelection, NodeSelection, Plugin, PluginKey } from 'prosemirror-state';
+import { EditorView, Decoration, DecorationSet } from 'prosemirror-view';
 import { DOMParser as PMParser, DOMSerializer, Fragment } from 'prosemirror-model';
 import { keymap } from 'prosemirror-keymap';
 import { inputRules, InputRule, undoInputRule } from 'prosemirror-inputrules';
@@ -236,6 +236,32 @@ const smartRules = [
   })
 ];
 
+/* ---------- page view: blocks moved onto the next page ---------- */
+// app.js measures where each page ends and asks for space above the blocks that start a new page. The space is
+// padding from a decoration, so the document itself never changes (and nothing of it is saved or undone).
+const pageKey = new PluginKey('pages');
+const pagePlugin = () => new Plugin({
+  key: pageKey,
+  state: {
+    init: () => DecorationSet.empty,
+    apply(tr, set) { const m = tr.getMeta(pageKey); return m ? m(tr.doc) : set.map(tr.mapping, tr.doc); }
+  },
+  props: { decorations: state => pageKey.getState(state) }
+});
+// the top-level blocks with their DOM, in order
+function blocks() {
+  const out = []; if (!view) return out;
+  view.state.doc.forEach((n, pos) => { const dom = view.nodeDOM(pos); if (dom && dom.nodeType === 1) out.push({ pos, dom }); });
+  return out;
+}
+// pads: [[pos of a top-level block, px of space above it]…]; an empty list takes all the space away
+function setPads(pads) {
+  if (!view) return;
+  view.dispatch(view.state.tr.setMeta(pageKey, d => DecorationSet.create(d, pads.map(([pos, px]) => {
+    const n = d.nodeAt(pos); return n && Decoration.node(pos, pos + n.nodeSize, { style: `padding-top:${px}px` });
+  }).filter(Boolean))));
+}
+
 /* ---------- the editor ---------- */
 let view = null, editable = true, lastDoc = null, lastHTML = '';
 const plugins = () => [
@@ -248,7 +274,8 @@ const plugins = () => [
     'Enter': chainCommands(sectionBreakShortcut, exitEmptyItem, plainAfter, splitBlock),
     'Shift-Enter': chainCommands(exitCode, (state, dispatch) => { if (dispatch) dispatch(state.tr.replaceSelectionWith(S.hard_break.create()).scrollIntoView()); return true; })
   }),
-  keymap(baseKeymap)
+  keymap(baseKeymap),
+  pagePlugin()
 ];
 const newState = html => EditorState.create({ doc: htmlToDoc(html), plugins: plugins() });
 
@@ -507,7 +534,7 @@ function setLink(r, href) {
 }
 
 window.ED = {
-  mount, getHTML, setHTML, htmlToDoc, docToHTML, schema, syncSelection, moveBlocks, keepSpan, rewrapSpan, setSpanRange, commentRange, commentsBetween, setCommentRange, addComment, posAt, textBetween, linkInfo, setLink,
+  mount, getHTML, setHTML, blocks, setPads, htmlToDoc, docToHTML, schema, syncSelection, moveBlocks, keepSpan, rewrapSpan, setSpanRange, commentRange, commentsBetween, setCommentRange, addComment, posAt, textBetween, linkInfo, setLink,
   // the file's text with a line break between blocks (the "Draft" label is not text)
   text: () => {
     if (!view) return '';

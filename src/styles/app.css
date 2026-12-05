@@ -296,6 +296,28 @@ button.dd:hover,button.dd[aria-expanded="true"]{background:var(--hover)}
 /* resolved comments can be hidden instead of collapsed */
 .hide-resolved .thread.resolved{display:none}
 .page hr.sbreak::after{content:"*  *  *";white-space:pre;font-size:20px;letter-spacing:.2em;color:var(--muted)}
+
+/* ---------- page view (Settings › Writing): sheets the size of the export, with its margins and type ----------
+   app.js sets the sheet's size (--pgh, --pgs: a sheet and the step to the next), margins and type; the sheets are the
+   page's background, and the editor adds space above a block that starts a new sheet. Text spacing follows export. */
+.app.pageview .doc{background:var(--deep)}
+.app.pageview .page{position:relative;box-sizing:border-box;margin:32px auto 120px;color:var(--body);
+  background:repeating-linear-gradient(to bottom,var(--raised) 0,var(--raised) var(--pgh),transparent var(--pgh),transparent var(--pgs))}
+.app.pageview.typewriter .page{margin-bottom:55vh}
+.app.pageview .fnotes{margin-top:-72px}   /* footnotes: under the last sheet */
+.app.pageview .page>.meta{position:absolute;top:calc(var(--pgm) / 2 - 11px);left:var(--pgm);margin:0 0 0 -8px}   /* the status tag sits in the top margin: it isn't exported */
+.app.pageview .page>*{margin:0 0 .85em}
+.app.pageview .page h1{font-size:2.1em;line-height:1.15;margin:0 0 .3em;letter-spacing:-.01em}
+.app.pageview .page .sub{font-size:1.05em;line-height:inherit;margin-bottom:2.2em}
+.app.pageview .page h2{font-size:1.35em;line-height:1.3;margin:1.6em 0 .5em}
+.app.pageview .page h3{font-size:1.1em;line-height:inherit;margin:1.3em 0 .4em}
+.app.pageview .page h4{font-size:1em;line-height:inherit;margin:1.2em 0 .3em}
+.app.pageview .page blockquote{margin:0 0 .85em;padding-left:1em;font-size:1em;line-height:inherit}
+.app.pageview .page hr.sbreak{margin:1.2em 0}
+.app.pageview .page hr.sbreak::after{font-size:1em}
+.pgnums{position:absolute;pointer-events:none;display:none}
+.app.pageview .pgnums{display:block}
+.pgnums span{position:absolute;left:0;right:0;transform:translateY(-50%);text-align:center;font-family:var(--ui);font-size:11px;color:var(--muted)}
 .tsep{width:1px;height:20px;background:var(--border);margin:0 6px;flex:none}
 .tb{width:32px;height:32px;border-radius:6px;display:grid;place-items:center;color:var(--icon);flex:none}
 .tb:hover{background:var(--raised);color:var(--bright)}

@@ -1633,8 +1633,9 @@ const FLY = { outline: ['outline', 'Outline'], bookmarks: ['bookmark', 'Bookmark
   sources: ['book', 'Sources'], history: ['history', 'Version history'] };
 // Every project in the gallery is a real file. A first run starts with the sample essay only.
 const PROJECTS = bootOr('projects', [
-  { name: 'Slow Craft', color: 'var(--you)', edited: 'Just now', docs: [{ t: 'The Case for Writing Slowly', cur: true, when: 'Now', status: 'draft' }] }
+  { name: 'Slow Craft', edited: 'Just now', docs: [{ t: 'The Case for Writing Slowly', cur: true, when: 'Now', status: 'draft' }] }
 ]);
+PROJECTS.forEach(p => delete p.color);   // projects had colours of their own once; the status's colour shows instead
 // Workspaces saved before format 2 still list the prototype's made-up projects, which never had a file.
 // They're dropped once (a file that was opened and saved stays, whatever its name).
 const DROPPED_SAMPLES = [];
@@ -2180,7 +2181,7 @@ const galleryItems = () => {
   return items.map((it, n) => [it, n]).sort(([a, n], [b, m]) => (ix.has(a.key) ? ix.get(a.key) : -1) - (ix.has(b.key) ? ix.get(b.key) : -1) || n - m).map(([it]) => it);
 };
 function allGalleryItems() {
-  const items = singleProjects().map(p => ({ key: p.name, cover: GAL.names[p.name] || p.name, color: p.color, st: p.status ? p.status[1] : '', stName: p.status ? p.status[0] : '', meta: [p.words ? fmt(p.words) + ' words' : '', p.edited].filter(Boolean).join(' · ') }))
+  const items = singleProjects().map(p => ({ key: p.name, cover: GAL.names[p.name] || p.name, color: statusColor(p.status), st: p.status ? p.status[1] : '', stName: p.status ? p.status[0] : '', meta: [p.words ? fmt(p.words) + ' words' : '', p.edited].filter(Boolean).join(' · ') }))
   return items.filter(it => !GAL.gone.has(it.key));
 }
 function renderGallery() {
@@ -2284,7 +2285,7 @@ const parseWhen = s => {
 };
 function renderAllProjects(m) {
   const secName = k => (GAL.sections.find(s => s.id === GAL.of[k]) || { name: 'Projects' }).name;
-  const items = singleProjects().filter(p => !GAL.trash.has(p.name) && !GAL.gone.has(p.name)).map(p => ({ k: p.name, name: GAL.names[p.name] || p.name, color: p.color, sec: secName(p.name), words: p.words || 0, edited: p.edited, at: p.at || parseWhen(p.edited) }))
+  const items = singleProjects().filter(p => !GAL.trash.has(p.name) && !GAL.gone.has(p.name)).map(p => ({ k: p.name, name: GAL.names[p.name] || p.name, color: statusColor(p.status), sec: secName(p.name), words: p.words || 0, edited: p.edited, at: p.at || parseWhen(p.edited) }))
     .filter(it => m(`${it.name} ${it.sec}`));
   const { k, dir } = GAL.sort, val = it => k === 'edited' ? it.at : k === 'words' ? it.words : it[k].toLowerCase();
   items.sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * dir);
@@ -2363,10 +2364,12 @@ function showGallery() {
 // v3 sample data: every file from the v2 projects becomes a project of its own
 const singleProjects = () => PROJECTS.flatMap(p => p.docs.map(d => {
   const id = d.cur ? 'main' : d.t, at = FILEAT[id] || 0;
-  return { name: d.cur ? mainName() : d.t, color: p.color, cur: d.cur, at,
+  return { name: d.cur ? mainName() : d.t, cur: d.cur, at,
     edited: at ? 'Edited ' + editedLabel(at).replace(/^Just now$/, 'just now') : BW ? '' : d.when || '', words: d.cur ? mainWords() : fileWords(id, d),
     status: fileStatus(id) };
 }));
+// a project's colour wherever one shows (gallery, All projects, search, tabs): its status's, grey without one
+const statusColor = st => (st && st[1]) || 'var(--muted)';
 // a file's status (the tag above its title: Idea, Draft, Revising…): read from the page for the file on it, else from
 // its saved text (remembered per text, so the gallery doesn't parse every file on every redraw)
 const statusText = new WeakMap();
@@ -2387,11 +2390,11 @@ function fileWords(id, d) {
 }
 
 /* --- v4: tabs. Each open project (one file) is a tab; the page swaps its contents when you switch. --- */
-const TABS = { list: [], active: null, cache: {} };   // list: {id, title, color}; cache keeps a closed tab's text
+const TABS = { list: [], active: null, cache: {} };   // list: {id, title}; cache keeps a closed tab's text
 if (BOOT && BOOT.files) Object.entries(BOOT.files).forEach(([id, html]) => {   // every other saved file waits in the cache until opened
   if (id === 'main') return;
   const m = (BW.fileMeta || {})[id] || {};
-  TABS.cache[id] = { id, title: m.title || id, color: m.color || '#BFA3FF', html };
+  TABS.cache[id] = { id, title: m.title || id, html };
 });
 const tabOf = id => TABS.list.find(t => t.id === id);
 const awayMain = () => TABS.active !== 'main' && (tabOf('main') || TABS.cache.main);   // the page holds another file
@@ -2445,8 +2448,7 @@ function openTab(name, blank) {
   // a file that couldn't be found or read at start stays closed (and untouched) until it's back
   if (BOOT && BOOT.missing && BOOT.missing[id]) { toast(`“${name}” isn’t available: ${/^missing/.test(BOOT.missing[id]) ? 'it wasn’t found where it was saved' : BOOT.missing[id]}`); return; }
   if (!tabOf(id)) {
-    const p = singleProjects().find(x => x.name === name);
-    const t = TABS.cache[id] || { id, title: GAL.names[name] || name, color: p ? p.color : '#BFA3FF', blank };
+    const t = TABS.cache[id] || { id, title: GAL.names[name] || name, blank };
     const at = TABS.list.indexOf(tabOf(TABS.active));
     TABS.list.splice(at < 0 ? TABS.list.length : at + 1, 0, t);
   }
@@ -2465,7 +2467,7 @@ function closeTab(id) {
   renderTabs();
 }
 // a tab's dot: the file's status colour (its tag), as on its gallery card; grey without one
-const tabDot = t => fileStatus(t.id)?.[1] || 'var(--muted)';
+const tabDot = t => statusColor(fileStatus(t.id));
 function renderTabs() {
   const el = $('#tabs'); if (!el) return;
   el.innerHTML = TABS.list.map(t => {
@@ -2575,8 +2577,7 @@ tabsEl.addEventListener('drop', e => {
 tabsEl.addEventListener('dragend', () => { dragTab = null; renderTabs(); });
 function initTabs() {   // at start the main file is open
   if (TABS.list.length) return;
-  const sp = singleProjects(), col = n => (sp.find(p => p.name === n) || {}).color;
-  TABS.list = [{ id: 'main', title: docTitle(), color: col(docTitle()) || 'var(--you)' }];
+  TABS.list = [{ id: 'main', title: docTitle() }];
   TABS.active = 'main';
 }
 
@@ -2600,8 +2601,7 @@ modal.addEventListener('click', e => {
   if (!e.target.closest('[data-create]')) return;
   const name = uniqueName($('#saName').value.trim() || 'Untitled project');
   closeModal();
-  const color = ['#7EB2F0', '#7DD3A8', '#F0A27E', '#E6D27C', '#BFA3FF'][PROJECTS.length % 5];
-  PROJECTS.unshift({ name, color, edited: 'Just now', docs: [{ t: name, when: 'Just now' }] });
+  PROJECTS.unshift({ name, edited: 'Just now', docs: [{ t: name, when: 'Just now' }] });
   touchFile(name);
   app.classList.remove('at-gallery'); gallery.hidden = true; openTab(name, true); setNav('home');
     const p = page.querySelector('.tnew'); if (p) { const r = document.createRange(); r.setStart(p, 0); r.collapse(true); page.focus(); getSelection().removeAllRanges(); getSelection().addRange(r); }
@@ -5134,9 +5134,8 @@ async function importFile(f) {
   const name = uniqueName(title);
   const body = html || '<p class="tnew"></p>', full = `<div class="meta" contenteditable="false">Draft</div><h1>${esc(name)}</h1>${body}`;
   const words = (cleanBox(body).textContent.match(/[\p{L}\p{N}’'-]+/gu) || []).length;
-  const color = ['#7EB2F0', '#7DD3A8', '#F0A27E', '#E6D27C', '#BFA3FF'][PROJECTS.length % 5];
-  PROJECTS.unshift({ name, color, edited: 'Just now', docs: [{ t: name, when: 'Just now', words }] });
-  TABS.cache[name] = { id: name, title: name, color, html: full };
+  PROJECTS.unshift({ name, edited: 'Just now', docs: [{ t: name, when: 'Just now', words }] });
+  TABS.cache[name] = { id: name, title: name, html: full };
   touchFile(name);
   fileDataOf(name).comments.push(...imported);   // the imported file's own comments
   return { name, dropped, notes: imported.length, fns: fns.length };
@@ -5273,9 +5272,7 @@ async function openWrthPath(p) {
   const name = uniqueName(f.title || base || 'Untitled');
   P.LIB[name] = { path: inRoot, uuid: f.uuid || crypto.randomUUID(), fresh: !f.uuid };
   addOpened(name, f, true);
-  const color = ['#7EB2F0', '#7DD3A8', '#F0A27E', '#E6D27C', '#BFA3FF'][PROJECTS.length % 5];
-  if (!PROJECTS.some(x => x.docs.some(d => d.t === name))) PROJECTS.unshift({ name, color, edited: 'Just now', docs: [{ t: name, when: 'Just now', words: htmlWords(f.html || '') }] });
-  TABS.cache[name].color = color;
+  if (!PROJECTS.some(x => x.docs.some(d => d.t === name))) PROJECTS.unshift({ name, edited: 'Just now', docs: [{ t: name, when: 'Just now', words: htmlWords(f.html || '') }] });
   FILEAT[name] = Date.now();
   showEditorView(); openTab(name);
 }
@@ -5291,7 +5288,7 @@ function addOpened(id, f, foreign) {
   if (data.fileset) FILESET[id] = data.fileset;
   P.written[`${id}|html`] = f.html; P.written[`${id}|data`] = f.data;
   const title = f.title || id;
-  TABS.cache[id] = { id, title: id === 'main' ? title : id, color: (TABS.cache[id] && TABS.cache[id].color) || '#BFA3FF', html: f.html ?? docHTML(id) };
+  TABS.cache[id] = { id, title: id === 'main' ? title : id, html: f.html ?? docHTML(id) };
 }
 // files the app was started with: a double-click on a .wrth file in Explorer, or "Open with" (desktop.js calls
 // this once saving is ready)

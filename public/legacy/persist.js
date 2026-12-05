@@ -44,8 +44,7 @@
   function fileMeta(texts) {
     const m = {};
     for (const id of Object.keys(texts)) {
-      const t = tabOf(id) || TABS.cache[id];
-      m[id] = { title: titleOf(id), color: (t && t.color) || null };
+      m[id] = { title: titleOf(id) };
     }
     return m;
   }

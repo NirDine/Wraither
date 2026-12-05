@@ -1013,7 +1013,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !blockMenu
 /* ---------- the status tag: the label above the title ("Draft"), clicked to say how far along the file is ---------- */
 // It's the text's own first line (div.meta), so it's saved with the text, kept in versions and undone with Ctrl Z.
 // Older labels such as "Draft · Essay" keep what follows the dot.
-function docStatuses() { return [['Idea', 'var(--muted)'], ['Draft', 'var(--leo)'], ['Revising', 'var(--you)'], ['Editing', 'var(--amber)'], ['Done', 'var(--green)']]; }
+function docStatuses() { return [['Idea', 'var(--muted)'], ['Draft', 'var(--you)'], ['Revising', 'var(--leo)'], ['Editing', 'var(--amber)'], ['Done', 'var(--green)']]; }
 const statusOf = t => { const w = String(t || '').split('·')[0].trim().toLowerCase(); return docStatuses().find(s => s[0].toLowerCase() === w); };
 function paintStatus() {
   const m = page.querySelector(':scope > .meta'); if (!m) return;
@@ -2587,7 +2587,6 @@ function openProject(name) {
 }
 
 /* --- file status and numbers --- */
-const STATUS = { idea: ['Idea', 'var(--muted)'], draft: ['Draft', 'var(--leo)'], revising: ['Revising', 'var(--you)'], done: ['Done', 'var(--green)'] };
 const fmt = n => n.toLocaleString('en-US');
 modal.addEventListener('click', e => { const b = e.target.closest('[data-addp]'); if (b) addPerson(b.dataset.addp, +b.dataset.ri); const n = e.target.closest('[data-namep]'); if (n) namePerson(n.dataset.namep); });
 function openNewProject() {

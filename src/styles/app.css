@@ -6,7 +6,7 @@
   --text:#E4E6EA; --bright:#F2F3F5; --body:#C3C7CE; --soft:#B4B9C1; --muted:#6B717C; --dim:#50555E; --icon:#8B919C;
   --brand:#6C47FF; --brand-text:#B9A6FF; --brand-wash:rgba(108,71,255,.2); --select:rgba(108,71,255,.32);
   --green:#4CC38A; --red:#F0626E; --amber:#F2B661;
-  --you:#9B7BFF; --ana:#F2B661; --leo:#4FD1C5;
+  --you:#9B7BFF; --ana:#F2B661; --leo:#4FD1C5; --draft:#9175FF;
   --ui:'Poppins',system-ui,-apple-system,'Segoe UI',sans-serif;
   --serif:'Literata',Georgia,'Times New Roman',serif;
   --scrim:rgba(13,15,17,.55);
@@ -18,7 +18,7 @@
   --line:#E4E1DB; --border:#D9D6CF; --thread:#C9C5BD;
   --text:#26282C; --bright:#121316; --body:#3A3D43; --soft:#50545B; --muted:#878B92; --dim:#ABAEB3; --icon:#70747C;
   --green:#2E9466; --red:#D2404D; --amber:#B97A14;
-  --you:#6C47FF; --ana:#BF8016; --leo:#17998D;
+  --you:#6C47FF; --ana:#BF8016; --leo:#17998D; --draft:#6C47FF;
   --scrim:rgba(40,36,30,.22);
 }
 .light .trow{color:var(--dim)}

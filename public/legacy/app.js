@@ -1013,7 +1013,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !blockMenu
 /* ---------- the status tag: the label above the title ("Draft"), clicked to say how far along the file is ---------- */
 // It's the text's own first line (div.meta), so it's saved with the text, kept in versions and undone with Ctrl Z.
 // Older labels such as "Draft · Essay" keep what follows the dot.
-function docStatuses() { return [['Idea', 'var(--muted)'], ['Draft', 'var(--you)'], ['Revising', 'var(--leo)'], ['Editing', 'var(--amber)'], ['Done', 'var(--green)']]; }
+function docStatuses() { return [['Idea', 'var(--muted)'], ['Draft', 'var(--draft)'], ['Revising', 'var(--leo)'], ['Editing', 'var(--amber)'], ['Done', 'var(--green)']]; }
 const statusOf = t => { const w = String(t || '').split('·')[0].trim().toLowerCase(); return docStatuses().find(s => s[0].toLowerCase() === w); };
 function paintStatus() {
   const m = page.querySelector(':scope > .meta'); if (!m) return;
@@ -3727,6 +3727,7 @@ function applySettings() {
   try { localStorage.setItem('we-theme', th.toLowerCase()); } catch (e) {}   // index.html reads it before the first paint
   root.setProperty('--brand', a); root.setProperty('--brand-text', lt ? `color-mix(in srgb, ${a} 82%, black)` : `color-mix(in srgb, ${a} 55%, white)`);
   root.setProperty('--brand-wash', `color-mix(in srgb, ${a} ${lt ? 12 : 20}%, transparent)`); root.setProperty('--select', `color-mix(in srgb, ${a} ${lt ? 22 : 32}%, transparent)`);
+  root.setProperty('--draft', lt ? a : `color-mix(in srgb, ${a} 75%, white)`);   // Draft, the status a new file starts in, wears the accent
   // Darker overrides a few dark tokens inline; Dark and Light come from the stylesheet (:root / :root.light)
   [['--bg', '#060708'], ['--panel', '#101215'], ['--editor', '#0A0B0D'], ['--raised', '#181A1F'], ['--line', '#1A1D22']]
     .forEach(([k, d]) => th === 'Darker' ? root.setProperty(k, d) : root.removeProperty(k));

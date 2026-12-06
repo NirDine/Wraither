@@ -6071,7 +6071,36 @@ function startApp() {
   renderTabs();
   const gq = $('#gq'), ph = 'Search projects and files';
   gq.placeholder = ph; gq.setAttribute('aria-label', ph);
-  render(); showGallery();
+  render();
+  let back = false; try { back = restoreTabs(); } catch (e) { console.error('reopening the last tabs', e); }
+  if (!back) showGallery();
+}
+// Like a browser: the tabs open when the app closed come back, each where it was scrolled, with the same one in front,
+// and the editor or the gallery as you left it. It all happens before the window is first drawn (desktop.js keeps the
+// page hidden until the app has laid itself out), so nothing is seen opening. Files that are gone, in the Trash or
+// can't be read are left out. (persist.js saves the session with the workspace.)
+// each tab's place as you scroll it (not while another view hides the editor, which reads as 0)
+doc.addEventListener('scroll', () => { const t = doc.offsetParent && typeof tabOf === 'function' && tabOf(TABS.active); if (t && TABS.onPage === t.id) t.scroll = doc.scrollTop; }, { passive: true });
+function restoreTabs() {
+  const s = bootOr('session', null); if (!s || !Array.isArray(s.tabs)) return false;
+  const name = id => fileNameOf(id), known = new Set(singleProjects().map(p => p.name));
+  const ids = s.tabs.filter((id, i, a) => typeof id === 'string' && a.indexOf(id) === i && (id === 'main' || TABS.cache[id])
+    && known.has(name(id)) && !GAL.trash.has(name(id)) && !(BOOT && BOOT.missing && BOOT.missing[id]));
+  if (!ids.length) return false;
+  const mainT = tabOf('main'), sc = s.scroll || {};
+  // the main file is on the page now: it stays in the list until another file takes the page, so its text is kept
+  TABS.list = ids.map(id => id === 'main' ? mainT : TABS.cache[id]).filter(Boolean);
+  if (!ids.includes('main') && mainT) TABS.list.unshift(mainT);
+  TABS.list.forEach(t => { if (sc[t.id] != null) t.scroll = +sc[t.id] || 0; });
+  const active = ids.includes(s.active) ? s.active : ids[0];
+  // the editor first (a scroll position set while the gallery covers it doesn't hold), then the tab
+  if (s.editor) { app.classList.remove('at-gallery'); gallery.hidden = true; setNav('home'); }
+  switchTab(active);
+  if (!ids.includes('main')) closeTab('main');
+  if (s.editor) { render(); doc.scrollTop = tabOf(active)?.scroll || 0; }
+  else showGallery();
+  renderTabs();
+  return true;
 }
 
 window.addEventListener('resize', () => { layout(); drawSbarMarks(); });

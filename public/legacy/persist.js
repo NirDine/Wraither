@@ -60,6 +60,10 @@
       settings, stats: STATS,
       counters: { nextId, nextNote, nextLink, nextSrc, verSeq },
       library,
+      // the open tabs, the one in front, where each is scrolled, and whether the editor or the gallery was showing:
+      // the next start opens them the same way (restoreTabs in app.js)
+      session: { tabs: TABS.list.map(t => t.id), active: TABS.active, editor: gallery.hidden,
+        scroll: Object.fromEntries(TABS.list.map(t => [t.id, Math.round(t.scroll || 0)])) },
       fileMeta: { ...((window.BOOT && BOOT.ws && BOOT.ws.fileMeta) || {}), ...fileMeta(texts) }
     };
   }

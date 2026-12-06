@@ -2596,6 +2596,8 @@ function openNewProject() {
     <div class="npfrom"><span>Or start from</span><button data-npfrom="file">${icon('folderopen', 14)}A file on this computer…</button>${DESK ? `<button data-npfrom="gdoc">${icon('link', 14)}A Google Docs link…</button>` : ''}</div>
     <div class="dact"><button class="cancel" data-close>Cancel</button><button class="post" data-create>Create</button></div></div></div>`;
   const n = $('#saName'); n.focus(); n.select();
+  // a Google Docs link pasted as the name: Create becomes Import, and imports it
+  if (DESK) n.addEventListener('input', () => { modal.querySelector('[data-create]').textContent = gdocId(n.value) ? 'Import' : 'Create'; });
 }
 // New project › Or start from: the same imports as Open… (a file) and Import from Google Docs
 modal.addEventListener('click', e => {
@@ -2604,6 +2606,7 @@ modal.addEventListener('click', e => {
 });
 modal.addEventListener('click', e => {
   if (!e.target.closest('[data-create]')) return;
+  if (DESK && gdocId($('#saName').value)) { const u = $('#saName').value.trim(); closeModal(); openGdoc(u, true); return; }
   const name = uniqueName($('#saName').value.trim() || 'Untitled project');
   closeModal();
   PROJECTS.unshift({ name, edited: 'Just now', docs: [{ t: name, when: 'Just now' }] });

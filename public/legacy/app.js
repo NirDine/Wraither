@@ -3673,7 +3673,7 @@ const SETTINGS = [
     ['syncAgo', 'Show when it last saved', 'The “· just now” after Saved in the footer.', ['toggle']],
     ['backup', 'Back up to a second folder', 'A copy of every project, once a day. The last 30 days are kept.', ['toggle']],
     ['backupDir', 'Backup folder', 'Another drive or a folder your cloud storage syncs works best.', ['path']]]],
-  ['import', 'Importing', 'upload', 'Markdown, plain text, Word, OpenDocument and web pages. Drop files on the gallery or use Open….', [
+  ['import', 'Importing', 'upload', 'Markdown, plain text, Word, OpenDocument, web pages and Google Docs links. Drop files or a link on the gallery, or use Open….', [
     ['impComments', 'Comments in Word and OpenDocument files', 'Kept as comments, with their replies, on the passage they were about.', ['seg', ['Keep as comments', 'Leave out']]],
     ['impTitle', 'Name the file after its first heading', 'Off uses the file’s name instead.', ['toggle']]]],
   ['keys', 'Shortcuts', 'keyboard', 'Click a shortcut, then press the new keys. Esc keeps the old ones. Bold, italic, underline, undo, redo, copy and paste stay as they are.', KEYS.map(([l, k]) => ['key:' + l, l, '', ['key', k]])]
@@ -4042,11 +4042,11 @@ modal.addEventListener('click', e => {
   if (pk) { pk.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === pk))); return; }
   const row = e.target.closest('.pr'); if (row && pal) runPal(palFlat()[+row.dataset.i]);
 });
-modal.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'saName' || e.target.id === 'srcId' || e.target.id === 'apName' || e.target.id === 'npName')) modal.querySelector('[data-create],[data-addsrc],[data-addp],[data-namep]')?.click(); });
+modal.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'saName' || e.target.id === 'srcId' || e.target.id === 'apName' || e.target.id === 'npName' || e.target.id === 'gdUrl')) modal.querySelector('[data-create],[data-addsrc],[data-addp],[data-namep],[data-gdoc]')?.click(); });
 
 const COMMANDS = [
   { k: 'new', l: 'New project', ic: 'plus', get h() { return keyOf('New project'); } }, { k: 'open', l: 'Open…', ic: 'folderopen', get h() { return keyOf('Open a project'); } },
-  { k: 'import', l: 'Import a file…', ic: 'upload', h: '' }, { k: 'sprint', l: 'Start a writing sprint', ic: 'clock', get h() { return keyOf('Writing sprint'); } },
+  { k: 'import', l: 'Import a file…', ic: 'upload', h: '' }, ...(DESK ? [{ k: 'gdoc', l: 'Import from a Google Docs link…', ic: 'link', h: '' }] : []), { k: 'sprint', l: 'Start a writing sprint', ic: 'clock', get h() { return keyOf('Writing sprint'); } },
   { k: 'saveas', l: 'Save as…', ic: 'save', get h() { return keyOf('Save as'); } }, { k: 'export', l: 'Export…', ic: 'download', get h() { return keyOf('Export'); } },
   { k: 'print', l: 'Print', ic: 'printer', get h() { return keyOf('Print'); } }, { k: 'find', l: 'Find and replace', ic: 'find', get h() { return keyOf('Find and replace'); } },
   { k: 'cite', l: 'Insert citation', ic: 'book', h: '' }, { k: 'focus', l: 'Focus mode', ic: 'focus', get h() { return keyOf('Focus mode'); } },
@@ -4065,7 +4065,7 @@ function palGroups() {
   const inTab = n => { const t = TABS.list.find(x => (x.id === 'main' ? mainName() : x.id) === n); return t && (t.id === TABS.active ? 'Open now' : 'In a tab'); };
   const docs = singleProjects().map(p => ({ doc: true, l: p.name, h: inTab(p.name) || p.edited, ic: 'essays' })).filter(d => m(d.l));
   const heads = [...page.querySelectorAll('h1,h2,h3,h4')].map(h => ({ head: h, l: h.textContent.trim(), h: 'Heading', ic: 'heading' })).filter(x => q && m(x.l));
-  if (pal.mode === 'open') return [['', [{ k: 'new', l: 'New project', ic: 'plus', get h() { return keyOf('New project'); } }, { k: 'import', l: 'Open a file on this computer…', ic: 'folderopen', h: '.wrth .docx .odt .md .txt .html' }].filter(c => m(c.l))], ['Projects', docs]];
+  if (pal.mode === 'open') return [['', [{ k: 'new', l: 'New project', ic: 'plus', get h() { return keyOf('New project'); } }, { k: 'import', l: 'Open a file on this computer…', ic: 'folderopen', h: '.wrth .docx .odt .md .txt .html' }, ...(DESK ? [{ k: 'gdoc', l: 'From a Google Docs link…', ic: 'link', h: 'docs.google.com' }] : [])].filter(c => m(c.l))], ['Projects', docs]];
   return q ? [['Commands', COMMANDS.filter(c => m(c.l))], ['Projects', docs], ['In this file', heads]] : [['Commands', COMMANDS], ['Recent projects', docs.slice(0, 3)]];
 }
 const palFlat = () => palGroups().flatMap(g => g[1]);
@@ -4119,6 +4119,7 @@ function runPal(it) {
   else if (k === 'stats') showStats();
   else if (k === 'fileset') openFileSettings();
   else if (k === 'import') pickImport();
+  else if (k === 'gdoc') openGdoc();
   else if (k === 'sprint') openSprint();
   else if (k === 'rail') setRail(!app.classList.contains('wide'));
   else if (k === 'fn' || k === 'sbreak') {   // put the caret back where it was before the palette opened
@@ -5267,6 +5268,65 @@ async function pickOpen() {
   }
   if (docs.length) importFiles(docs);
 }
+// Import from a Google Docs link: the app downloads the document's Word copy from Google (gdoc.rs) and imports it like
+// a .docx, comments and footnotes included. Only documents shared "Anyone with the link" can be fetched this way.
+const gdocId = s => (String(s || '').match(/docs\.google\.com\/document\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]{20,})/) || [])[1] || null;
+function gdocNote(s) {
+  s = String(s || '').trim();
+  if (!s || gdocId(s)) return '';
+  const k = (s.match(/docs\.google\.com\/(spreadsheets|presentation|forms|drawings)\//) || [])[1];
+  if (k) return `That’s a Google ${{ spreadsheets: 'Sheets', presentation: 'Slides', forms: 'Forms', drawings: 'Drawings' }[k]} link. Only Google Docs can be imported.`;
+  if (/drive\.google\.com\//.test(s)) return 'That’s a file in Google Drive, not a Google Doc. Download it and open it with Open….';
+  return /^https?:\/\/|\.\w{2,}\//.test(s) ? 'That isn’t a Google Docs link. It looks like docs.google.com/document/d/…' : '';
+}
+const GDOC_ERR = {
+  offline: 'Couldn’t reach Google. Check your connection and try again.',
+  private: 'This document is private. In Google Docs, set Share › General access to “Anyone with the link”, or download it as Word (File › Download) and open that.',
+  missing: 'Google can’t find that document. Check the link.',
+};
+// what gdoc_fetch sends: the title's length (4 bytes), the title, then the .docx
+function gdocFile(buf) {
+  const n = new DataView(buf).getUint32(0, true);
+  const title = new TextDecoder().decode(new Uint8Array(buf, 4, n)).replace(/\s*[\\/:*?"<>|]+\s*/g, ' ').trim() || 'Google Doc';
+  return new File([new Uint8Array(buf, 4 + n)], title + '.docx');
+}
+function openGdoc(url = '', go = false) {
+  closeFly();
+  modal.innerHTML = `<div class="scrim"><div class="dialog gdoc" role="dialog" aria-modal="true" aria-label="Import from Google Docs">
+    <h3>Import from Google Docs</h3>
+    <label class="fld">Paste a Google Docs link<input id="gdUrl" placeholder="https://docs.google.com/document/d/…" autocomplete="off" spellcheck="false"></label>
+    <p class="srcmsg" id="gdMsg" hidden></p>
+    <p class="gdhint">Works with documents shared “Anyone with the link”. It comes in as a new project, with its comments.</p>
+    <div class="dact"><button class="cancel" data-close>Cancel</button><button class="post" data-gdoc disabled>Import</button></div></div></div>`;
+  const inp = $('#gdUrl'), btn = modal.querySelector('[data-gdoc]'), msg = $('#gdMsg');
+  const check = () => { const n = gdocNote(inp.value); msg.hidden = !n; msg.textContent = n; btn.disabled = !gdocId(inp.value); };
+  inp.addEventListener('input', check);
+  inp.value = url; check(); inp.focus();
+  if (go && gdocId(url)) btn.click();
+}
+modal.addEventListener('click', async e => {
+  const btn = e.target.closest('[data-gdoc]'); if (!btn || btn.disabled) return;
+  const inp = $('#gdUrl'), msg = $('#gdMsg'), id = gdocId(inp.value); if (!id) return;
+  btn.disabled = inp.disabled = true; btn.textContent = 'Downloading…'; msg.hidden = true;
+  let file;
+  try {
+    file = gdocFile(await __TAURI__.core.invoke('gdoc_fetch', { id }));
+  } catch (err) {
+    if (!modal.contains(btn)) return;   // the dialog was closed while it downloaded
+    btn.textContent = 'Import'; btn.disabled = inp.disabled = false; inp.focus();
+    const k = String(err); msg.textContent = GDOC_ERR[k] || `Couldn’t import it from Google (${k.slice(0, 60)}). Try again, or download it as Word and open that.`; msg.hidden = false;
+    return;
+  }
+  if (!modal.contains(btn)) return;
+  await importFiles([file]);   // closes the dialog and opens the new project
+  if (modal.contains(btn)) { btn.textContent = 'Import'; btn.disabled = inp.disabled = false; }   // it couldn't be read
+});
+// a Google Docs link pasted while the gallery is in front imports it (not while typing in a field there)
+document.addEventListener('paste', e => {
+  if (!DESK || gallery.hidden || modal.firstChild || e.target.closest?.('input,textarea,[contenteditable="true"]')) return;
+  const t = e.clipboardData?.getData('text/plain') || '';
+  if (gdocId(t)) { e.preventDefault(); openGdoc(t.trim(), true); }
+});
 // "Show in folder": File Explorer with the file selected (a file not saved yet: the projects folder)
 async function revealFile(id) {
   await window.PERSIST?.save();
@@ -5396,6 +5456,7 @@ async function openLaunchFiles() {
 // Each dropped file becomes its own project and opens in a tab, from any screen (gallery, editor, Notes, Stats…).
 const gdrop = document.createElement('div'); gdrop.className = 'gdrop'; gdrop.hidden = true;
 gdrop.innerHTML = `<div class="gdc">${icon('upload', 22)}<b>Drop to import</b><span>Markdown, plain text, Word, OpenDocument or a web page</span></div>`;
+const dropNote = gdrop.querySelector('.gdc span');
 document.body.append(gdrop);
 function showDrop(on) {
   if (!on) { gdrop.hidden = true; return; }
@@ -5405,14 +5466,17 @@ function showDrop(on) {
   Object.assign(gdrop.style, { left: l + 'px', top: a.top + 'px', width: (a.right - l) + 'px', height: a.height + 'px' }); gdrop.hidden = false;
 }
 let dropDepth = 0;
-const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
-window.addEventListener('dragenter', e => { if (!hasFiles(e)) return; dropDepth++; showDrop(true); });
+// files anywhere; a link (a browser tab or address dragged in) only over the gallery, where it can't mean a link in the text
+const hasLink = e => DESK && !gallery.hidden && !(e.dataTransfer?.types || []).includes('Files') && [...(e.dataTransfer?.types || [])].includes('text/uri-list');
+const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files') || hasLink(e);
+window.addEventListener('dragenter', e => { if (!hasFiles(e)) return; dropDepth++; dropNote.textContent = hasLink(e) ? 'A Google Docs link' : 'Markdown, plain text, Word, OpenDocument or a web page'; showDrop(true); });
 window.addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
 window.addEventListener('dragleave', e => { if (hasFiles(e) && --dropDepth <= 0) { dropDepth = 0; showDrop(false); } });
 window.addEventListener('drop', e => {
   dropDepth = 0; showDrop(false);
   if (!hasFiles(e)) return;
   e.preventDefault(); e.stopPropagation();   // never let a file land inside the text as a link or open in the window
+  if (hasLink(e)) { const u = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '').split(/\r?\n/).find(l => l && !l.startsWith('#')) || ''; openGdoc(u.trim(), true); return; }
   const all = [...e.dataTransfer.files], wrth = all.filter(f => /\.wrth$/i.test(f.name)), docs = all.filter(f => !wrth.includes(f));
   // .wrth files open where they are: WebView2 tells the app their place on disk (drops.rs), which opens them
   if (wrth.length) { if (DESK && window.chrome?.webview?.postMessageWithAdditionalObjects) window.chrome.webview.postMessageWithAdditionalObjects('wraither-drop', wrth); else toast('Open Wraither files with Open…'); }

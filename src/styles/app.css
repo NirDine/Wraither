@@ -764,6 +764,8 @@ body.v2 .sbar{top:64px}
 .fld input:focus{border-color:color-mix(in srgb,var(--brand-text) 50%,var(--border))}
 /* Add source: why a lookup didn't fill anything in */
 .srcmsg{margin:-6px 0 0;font-size:12px;line-height:1.45;color:var(--amber)}
+.gdoc{width:440px}
+.gdhint{margin:0;font-size:12px;line-height:1.45;color:var(--muted)}
 .dialog .post:disabled{opacity:.7;cursor:progress}
 .pick{display:flex;flex-wrap:wrap;gap:6px}
 .pick button{height:30px;padding:0 11px;border-radius:8px;border:1px solid var(--border);font-size:12px;font-weight:400;color:var(--soft)}

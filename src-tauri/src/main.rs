@@ -4,6 +4,7 @@
 mod drops;
 mod export;
 mod folders;
+mod gdoc;
 mod perms;
 mod spell;
 mod store;
@@ -126,7 +127,8 @@ fn main() {
             wrth::picked_read,
             wrth::wrth_pick_save,
             wrth::wrth_copy,
-            wrth::launch_files
+            wrth::launch_files,
+            gdoc::gdoc_fetch
         ])
         .setup(move |app| {
             // The projects folder: Documents\Wraither (Settings › Files & saving can move it). A folder made before

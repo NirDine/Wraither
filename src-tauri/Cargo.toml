@@ -19,7 +19,7 @@ spellbook = "0.4"
 rusqlite = { version = "0.37", features = ["bundled"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Networking_WinHttp"] }
 # PDF export through WebView2's own print-to-PDF; versions match the ones wry uses
 webview2-com = "0.39"
 windows = "0.62"

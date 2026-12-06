@@ -815,6 +815,7 @@ body.no-motion .app.focus .rail,body.no-motion .app.focus .comments{animation:no
 
 /* word goal */
 .goal{display:flex;align-items:center;gap:8px;color:var(--muted);margin-left:-4px}
+.app.no-goal .goal{display:none}
 .gbar{width:44px;height:3px;border-radius:2px;background:var(--hover);overflow:hidden;display:flex}
 .gbar i{display:block;height:100%;flex:none;background:var(--brand)}
 .gbar #gnew{background:color-mix(in srgb,var(--brand) 50%,white)}   /* words written this session */
@@ -1416,6 +1417,7 @@ body.xcutting,body.xcutting *{cursor:ns-resize!important;user-select:none}
 .sdots i.t{box-shadow:0 0 0 2px var(--panel),0 0 0 3px var(--brand-text)}
 /* goals: three inline-editable rows */
 .goals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:52px}
+.goals.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .gcard{display:flex;flex-direction:column;gap:8px;padding:16px 18px;border:1px solid var(--line);border-radius:12px}
 .gcard .k{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted)}
 .gcard .k svg{color:var(--icon)}

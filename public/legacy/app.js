@@ -2984,7 +2984,7 @@ function renderStats() {
   const top = Object.entries(freq).filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]).slice(0, 10), topMax = top.length ? top[0][1] : 1;
   const d = lastDays(14), today = d[d.length - 1], week = d.slice(-7).reduce((a, b) => a + b, 0), prevWeek = d.slice(0, 7).reduce((a, b) => a + b, 0);
   const max = Math.max(STATS.daily * 1.25, ...d), streak = streakNow();
-  const pct = Math.min(1, words / STATS.goal), C = 2 * Math.PI * 64;
+  const pct = SET.wordGoals ? Math.min(1, words / STATS.goal) : 0, C = 2 * Math.PI * 64;
   const dur = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}`;
   const tree = groups => groups.map(([l, v, subs]) => `<div class="grp"><div class="row"><span>${l}</span><b>${v}</b></div>${subs.map(([sl, sv]) => `<div class="row sub"><span>${sl}</span><b>${sv}</b></div>`).join('')}</div>`).join('');
   // deadline: words a day still needed
@@ -2994,7 +2994,9 @@ function renderStats() {
     // calendar days, counting today as a writing day: due today = 0, tomorrow = 1
     const t0 = new Date(); t0.setHours(0, 0, 0, 0);
     const days = Math.round((new Date(STATS.deadline + 'T00:00') - t0) / 864e5), per = fmt(Math.ceil(left / (days + 1)));
-    dl = days < 0 ? 'That date has passed.' : !left ? '<b>Goal reached.</b> Anything more is a bonus.'
+    dl = days < 0 ? 'That date has passed.'
+      : !SET.wordGoals ? (days === 0 ? 'It’s due today.' : days === 1 ? 'Due tomorrow.' : `Due in <b>${days} days</b>.`)   // no goal: no pace to work out
+      : !left ? '<b>Goal reached.</b> Anything more is a bonus.'
       : days === 0 ? `It’s due today: <b>${fmt(left)} words</b> to go.`
       : days === 1 ? `Due tomorrow: <b>${per} words a day</b>, today and tomorrow.`
       : `<b>${per} words a day</b> gets you there in ${days + 1} days, today included.`;
@@ -3013,10 +3015,10 @@ function renderStats() {
   const streakDots = d.slice(-7).map((v, i) => `<i class="${v >= SET.streak ? 'on' : ''}${i === 6 ? ' t' : ''}" title="${dayName(d.length - 7 + i)} · ${fmt(v)} words"></i>`).join('');
   $('#stwrap').innerHTML = `
     <div class="sthero">
-      <div class="ring" title="${fmt(words)} of ${fmt(STATS.goal)} words">
+      <div class="ring" title="${SET.wordGoals ? `${fmt(words)} of ${fmt(STATS.goal)} words` : `${fmt(words)} words`}">
         <svg width="150" height="150" viewBox="0 0 150 150"><circle class="trk" cx="75" cy="75" r="64" fill="none" stroke-width="9"/>
           <circle class="val" cx="75" cy="75" r="64" fill="none" stroke-width="9" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}"/></svg>
-        <div class="in"><b>${Math.round(words / STATS.goal * 100)}%</b><span>${fmt(words)} / ${fmt(STATS.goal)}</span></div>
+        <div class="in">${SET.wordGoals ? `<b>${Math.round(words / STATS.goal * 100)}%</b><span>${fmt(words)} / ${fmt(STATS.goal)}</span>` : `<b>${fmt(words)}</b><span>words</span>`}</div>
       </div>
       <div class="hfig">
         <div><span class="k">Today</span><span class="v">+${fmt(today)}</span><span class="s${today >= STATS.daily ? ' up' : ''}">${today >= STATS.daily ? 'Daily goal met' : `${fmt(STATS.daily - today)} to your daily goal`}</span></div>
@@ -3024,9 +3026,9 @@ function renderStats() {
         <div><span class="k">Streak</span><span class="v">${streak} ${streak === 1 ? 'day' : 'days'}</span><div class="sdots">${streakDots}</div></div>
       </div>
     </div>
-    <div class="goals" id="stGoals">
-      <label class="gcard"><span class="k">${icon('target', 13)}File goal</span><span class="gin"><input type="number" min="100" step="100" value="${STATS.goal}" data-g="goal"><span>words</span></span>
-        <span class="s">${left ? `<b>${fmt(left)}</b> words to go` : '<b>Reached.</b> Nice.'}</span></label>
+    <div class="goals${SET.wordGoals ? '' : ' two'}" id="stGoals">
+      ${SET.wordGoals ? '' : '<!--'}<label class="gcard"><span class="k">${icon('target', 13)}File goal</span><span class="gin"><input type="number" min="100" step="100" value="${STATS.goal}" data-g="goal"><span>words</span></span>
+        <span class="s">${left ? `<b>${fmt(left)}</b> words to go` : '<b>Reached.</b> Nice.'}</span></label>${SET.wordGoals ? '' : '-->'}
       <label class="gcard"><span class="k">${icon('pencil', 13)}Daily goal</span><span class="gin"><input type="number" min="50" step="50" value="${STATS.daily}" data-g="daily"><span>words a day</span></span>
         <span class="s">Met on <b>${d.filter(v => v >= STATS.daily).length} of the last ${d.length}</b> days</span></label>
       <div class="gcard"><span class="k">${icon('flag', 13)}Deadline</span><span class="gin"><input type="date" value="${STATS.deadline}" data-g="deadline" aria-label="Deadline"></span>
@@ -3522,7 +3524,7 @@ var SET = {   // var, not const: some renderers run at load before this line, an
   font: 'Literata', size: 18, width: 'Medium', spacing: 'Relaxed', trail: true, typewriter: false, pages: false, dim: 'Paragraph', edges: true, mdkeys: true,
   theme: 'Dark', accent: '#6C47FF', rail: app.classList.contains('wide') ? 'Extended' : 'Collapsed',
   lang: 'English (US)', spell: true, complete: true, completeKey: 'Enter', completeMin: '8 letters', quotes: true, dashes: true,
-  goal: 1500, daily: STATS.daily, idle: '2 min', streak: 100, sessionWords: true,
+  wordGoals: false, goal: 1500, daily: STATS.daily, idle: '2 min', streak: 100, sessionWords: true,
   noteColor: 'Take turns', noteSort: 'Newest first',
   name: 'You', marks: 'Corner marks', resolved: 'Collapse', peek: true,
   style: 'Chicago author-date',
@@ -3643,7 +3645,8 @@ const SETTINGS = [
     ['quotes', 'Smart quotes', 'Turns "straight" quotes into “curly” ones.', ['toggle']],
     ['dashes', 'Em dashes', 'Two hyphens become —.', ['toggle']]]],
   ['goals', 'Goals & stats', 'target', '', [
-    ['goal', 'Word goal for new projects', 'Shown in the footer and in Stats.', ['num', 100, 100000, 'words']],
+    ['wordGoals', 'Word goals', 'A goal for each file: a bar in the footer and a ring in Stats.', ['toggle']],
+    ['goal', 'Word goal for new projects', 'When word goals are on. Each file can have its own in File settings or Stats.', ['num', 100, 100000, 'words']],
     ['daily', 'Daily goal', 'The dashed line on the Stats chart. You can also change it from Stats.', ['num', 50, 20000, 'words a day']],
     ['idle', 'Active time pauses after', 'Stats only counts time you’re actually writing. After this long without typing, the clock stops.', ['select', ['1 min', '2 min', '5 min', '10 min']]],
     ['streak', 'A day counts toward your streak at', '', ['num', 1, 5000, 'words']],
@@ -3738,6 +3741,7 @@ function applySettings() {
   ED.spell.setOn(DESK && SET.spell); ED.spell.setUserWords(USERWORDS);
   ED.complete.setOn(SET.complete !== false); ED.complete.setMin(parseInt(SET.completeMin) || 8); ED.complete.setKey(SET.completeKey);
   GOAL = FILESET[fileKey()]?.goal || SET.goal; $('#goalOf').textContent = 'of ' + fmt(GOAL);
+  app.classList.toggle('no-goal', !SET.wordGoals);   // off until turned on in Settings › Goals & stats: no goal bar, no goal in Stats
   $('#langLabel').textContent = FILESET[fileKey()]?.lang || SET.lang || 'English (US)';
   page.lang = LANG_TAGS[$('#langLabel').textContent] || 'en-US';   // the text's language (hyphenation)
   ED.spell.setLang(SPELL_DICTS[$('#langLabel').textContent] || 'en_US');
@@ -4062,6 +4066,8 @@ const COMMANDS = [
 let pal = null;
 function palGroups() {
   const q = pal.q.trim().toLowerCase(), m = s => !q || s.toLowerCase().includes(q);
+  // a Google Docs link typed or pasted in: Enter imports it
+  if (DESK && gdocId(pal.q)) return [['', [{ k: 'gdoc', url: pal.q.trim(), l: 'Import this Google Doc', ic: 'link', h: 'Enter' }]]];
   const inTab = n => { const t = TABS.list.find(x => (x.id === 'main' ? mainName() : x.id) === n); return t && (t.id === TABS.active ? 'Open now' : 'In a tab'); };
   const docs = singleProjects().map(p => ({ doc: true, l: p.name, h: inTab(p.name) || p.edited, ic: 'essays' })).filter(d => m(d.l));
   const heads = [...page.querySelectorAll('h1,h2,h3,h4')].map(h => ({ head: h, l: h.textContent.trim(), h: 'Heading', ic: 'heading' })).filter(x => q && m(x.l));
@@ -4119,7 +4125,7 @@ function runPal(it) {
   else if (k === 'stats') showStats();
   else if (k === 'fileset') openFileSettings();
   else if (k === 'import') pickImport();
-  else if (k === 'gdoc') openGdoc();
+  else if (k === 'gdoc') openGdoc(it.url || '', !!it.url);
   else if (k === 'sprint') openSprint();
   else if (k === 'rail') setRail(!app.classList.contains('wide'));
   else if (k === 'fn' || k === 'sbreak') {   // put the caret back where it was before the palette opened

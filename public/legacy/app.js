@@ -2593,9 +2593,15 @@ function openNewProject() {
   modal.innerHTML = `<div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-label="New project">
     <h3>New project</h3>
     <label class="fld">Name<input id="saName" value="Untitled project"></label>
+    <div class="npfrom"><span>Or start from</span><button data-npfrom="file">${icon('folderopen', 14)}A file on this computer…</button>${DESK ? `<button data-npfrom="gdoc">${icon('link', 14)}A Google Docs link…</button>` : ''}</div>
     <div class="dact"><button class="cancel" data-close>Cancel</button><button class="post" data-create>Create</button></div></div></div>`;
   const n = $('#saName'); n.focus(); n.select();
 }
+// New project › Or start from: the same imports as Open… (a file) and Import from Google Docs
+modal.addEventListener('click', e => {
+  const b = e.target.closest('[data-npfrom]'); if (!b) return;
+  closeModal(); if (b.dataset.npfrom === 'gdoc') openGdoc(); else pickImport();
+});
 modal.addEventListener('click', e => {
   if (!e.target.closest('[data-create]')) return;
   const name = uniqueName($('#saName').value.trim() || 'Untitled project');
@@ -4067,7 +4073,7 @@ let pal = null;
 function palGroups() {
   const q = pal.q.trim().toLowerCase(), m = s => !q || s.toLowerCase().includes(q);
   // a Google Docs link typed or pasted in: Enter imports it
-  if (DESK && gdocId(pal.q)) return [['', [{ k: 'gdoc', url: pal.q.trim(), l: 'Import this Google Doc', ic: 'link', h: 'Enter' }]]];
+  if (DESK && gdocId(pal.q)) { const ex = gdocFileOf(gdocId(pal.q)); return [['', [{ k: 'gdoc', url: pal.q.trim(), l: ex ? `Update “${fileNameOf(ex)}” from this Google Doc` : 'Import this Google Doc', ic: 'link', h: 'Enter' }]]]; }
   const inTab = n => { const t = TABS.list.find(x => (x.id === 'main' ? mainName() : x.id) === n); return t && (t.id === TABS.active ? 'Open now' : 'In a tab'); };
   const docs = singleProjects().map(p => ({ doc: true, l: p.name, h: inTab(p.name) || p.edited, ic: 'essays' })).filter(d => m(d.l));
   const heads = [...page.querySelectorAll('h1,h2,h3,h4')].map(h => ({ head: h, l: h.textContent.trim(), h: 'Heading', ic: 'heading' })).filter(x => q && m(x.l));
@@ -5204,7 +5210,8 @@ function finishImportMarks(box, notes) {
   return out;
 }
 const IMPORT_EXT = ['md', 'markdown', 'txt', 'text', 'html', 'htm', 'docx', 'odt'];
-async function importFile(f) {
+// a file to import, read and cleaned: its title (if it has one), text, comments, footnotes
+async function readImport(f) {
   const ext = (f.name.split('.').pop() || '').toLowerCase();
   if (!IMPORT_EXT.includes(ext)) { toast(`Can’t import “${f.name}”. Try Markdown, plain text, Word (.docx), OpenDocument (.odt) or a web page.`); return null; }
   let raw = '', isHTML = false, notes = []; const fns = [];
@@ -5233,6 +5240,13 @@ async function importFile(f) {
     html = box.innerHTML;
   }
   html = fnMarks(html, fns);   // Markdown footnotes
+  return { title, html, imported, dropped, fns: fns.length };
+}
+// a file becomes a new project; opts.gdoc: the Google Doc it came from, kept with the file so a later import of the
+// same document updates it (updateFromGdoc) instead of making another project
+async function importFile(f, opts = {}) {
+  const r = await readImport(f); if (!r) return null;
+  let { title, html, imported, dropped, fns } = r;
   if (!title) { title = f.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim(); title = title.charAt(0).toUpperCase() + title.slice(1); }
   title = title || 'Imported file';
   const name = uniqueName(title);
@@ -5241,13 +5255,14 @@ async function importFile(f) {
   PROJECTS.unshift({ name, edited: 'Just now', docs: [{ t: name, when: 'Just now', words }] });
   TABS.cache[name] = { id: name, title: name, html: full };
   touchFile(name);
+  if (opts.gdoc) { imported.forEach(c => { c.gdoc = true; }); FILESET[name] = { ...FILESET[name], gdoc: opts.gdoc }; }
   fileDataOf(name).comments.push(...imported);   // the imported file's own comments
-  return { name, dropped, notes: imported.length, fns: fns.length };
+  return { name, dropped, notes: imported.length, fns };
 }
-async function importFiles(files) {
+async function importFiles(files, opts) {
   files = [...files]; if (!files.length) return;
   const done = []; let dropped = 0, notes = 0, fns = 0;
-  for (const f of files) { const r = await importFile(f); if (r) { done.push(r.name); dropped += r.dropped; notes += r.notes; fns += r.fns; } }
+  for (const f of files) { const r = await importFile(f, opts); if (r) { done.push(r.name); dropped += r.dropped; notes += r.notes; fns += r.fns; } }
   if (!done.length) return;
   closeModal(); app.classList.remove('at-gallery'); gallery.hidden = true;
   hideStats(); hideBib(); hideExport();   // a drop can come from any screen; the new file opens in the editor
@@ -5296,6 +5311,38 @@ function gdocFile(buf) {
   const title = new TextDecoder().decode(new Uint8Array(buf, 4, n)).replace(/\s*[\\/:*?"<>|]+\s*/g, ' ').trim() || 'Google Doc';
   return new File([new Uint8Array(buf, 4 + n)], title + '.docx');
 }
+// the project a Google Doc was imported into (not one in the Trash): importing it again updates that project
+const gdocFileOf = docId => docId && Object.keys(FILESET).find(id => FILESET[id]?.gdoc === docId
+  && !GAL.trash.has(fileNameOf(id)) && singleProjects().some(p => p.name === fileNameOf(id))) || null;
+// A newer copy of a Google Doc already imported: the project's text becomes the document's, as a revision. The text it
+// had is saved to History first and the update itself is a named version, so each import is one step in its history.
+// The project keeps its name, status and your own comments; the comments that came from Google are replaced.
+async function updateFromGdoc(id, f) {
+  const r = await readImport(f); if (!r) return false;
+  const name = fileNameOf(id);
+  closeModal(); app.classList.remove('at-gallery'); gallery.hidden = true; hideStats(); hideBib(); hideExport();
+  openTab(name); setNav('home');
+  if (curFileId() !== id) return false;   // it couldn't be opened (openTab said why)
+  const before = page.innerHTML, prevC = comments.slice();
+  const meta = page.querySelector(':scope > .meta')?.outerHTML || '<div class="meta" contenteditable="false">Draft</div>';
+  const h1 = page.querySelector(':scope > h1')?.outerHTML || `<h1>${esc(name)}</h1>`;
+  const after = meta + h1 + (r.html || '<p class="tnew"></p>');
+  // block by block, so the spacing between blocks (the page writes line breaks there) doesn't count as a change
+  const same = (a, b) => { const t = h => [...cleanBox(h).children].map(n => n.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n'); return t(a) === t(b); };
+  if (same(after, before)) { toast(`“${name}” already matches the Google Doc`); return true; }
+  // the text as it was, one click away in History (unless History already has it)
+  if (!versionsOf(id).some(v => same(v.html, before))) saveVersion(id, null, before, true);
+  r.imported.forEach(c => { c.gdoc = true; });
+  const mine = comments.filter(c => !c.gdoc); comments.length = 0; comments.push(...mine, ...r.imported);
+  page.innerHTML = after; saveVersion(id, 'Updated from Google Docs', page.innerHTML, true);
+  touchFile(id); render(); updateWords(); updateDocNav(); drawFootnotes?.(true);
+  toast(`Updated “${name}” from Google Docs · its last text is in History`, () => {
+    if (curFileId() !== id) return;
+    page.innerHTML = before; comments.length = 0; comments.push(...prevC); VLAST[id] = sig(before);
+    touchFile(id); render(); updateWords(); updateDocNav(); drawFootnotes?.(true);
+  });
+  return true;
+}
 function openGdoc(url = '', go = false) {
   closeFly();
   modal.innerHTML = `<div class="scrim"><div class="dialog gdoc" role="dialog" aria-modal="true" aria-label="Import from Google Docs">
@@ -5305,7 +5352,13 @@ function openGdoc(url = '', go = false) {
     <p class="gdhint">Works with documents shared “Anyone with the link”. It comes in as a new project, with its comments.</p>
     <div class="dact"><button class="cancel" data-close>Cancel</button><button class="post" data-gdoc disabled>Import</button></div></div></div>`;
   const inp = $('#gdUrl'), btn = modal.querySelector('[data-gdoc]'), msg = $('#gdMsg');
-  const check = () => { const n = gdocNote(inp.value); msg.hidden = !n; msg.textContent = n; btn.disabled = !gdocId(inp.value); };
+  const hint = modal.querySelector('.gdhint'), hint0 = hint.textContent;
+  const check = () => {
+    const n = gdocNote(inp.value), ex = gdocFileOf(gdocId(inp.value)); msg.hidden = !n; msg.textContent = n; btn.disabled = !gdocId(inp.value);
+    // imported before: this updates that project rather than making another
+    hint.textContent = ex ? `Already imported as “${fileNameOf(ex)}”. This updates it, and the text it has now stays in History.` : hint0;
+    btn.textContent = ex ? 'Update' : 'Import';
+  };
   inp.addEventListener('input', check);
   inp.value = url; check(); inp.focus();
   if (go && gdocId(url)) btn.click();
@@ -5319,13 +5372,15 @@ modal.addEventListener('click', async e => {
     file = gdocFile(await __TAURI__.core.invoke('gdoc_fetch', { id }));
   } catch (err) {
     if (!modal.contains(btn)) return;   // the dialog was closed while it downloaded
-    btn.textContent = 'Import'; btn.disabled = inp.disabled = false; inp.focus();
+    btn.disabled = inp.disabled = false; inp.dispatchEvent(new Event('input')); inp.focus();
     const k = String(err); msg.textContent = GDOC_ERR[k] || `Couldn’t import it from Google (${k.slice(0, 60)}). Try again, or download it as Word and open that.`; msg.hidden = false;
     return;
   }
   if (!modal.contains(btn)) return;
-  await importFiles([file]);   // closes the dialog and opens the new project
-  if (modal.contains(btn)) { btn.textContent = 'Import'; btn.disabled = inp.disabled = false; }   // it couldn't be read
+  const ex = gdocFileOf(id);
+  if (ex) await updateFromGdoc(ex, file);
+  else await importFiles([file], { gdoc: id });   // closes the dialog and opens the new project
+  if (modal.contains(btn)) { btn.disabled = inp.disabled = false; inp.dispatchEvent(new Event('input')); }   // it couldn't be read
 });
 // a Google Docs link pasted while the gallery is in front imports it (not while typing in a field there)
 document.addEventListener('paste', e => {
@@ -5899,7 +5954,7 @@ function openFileSettings() {
     <div class="dact"><button class="cancel" data-close>Cancel</button><button class="post" data-fssave>Save</button></div></div></div>`;
   modal.querySelector('[data-fssave]').addEventListener('click', () => {
     const v = k => modal.querySelector(`[data-fs="${k}"]`).value, g = Math.round(+v('goal'));
-    FILESET[id] = { goal: g >= 100 ? Math.min(100000, g) : undefined, lang: v('lang') || undefined, style: v('style') || undefined, size: v('size') || undefined };
+    FILESET[id] = { ...FILESET[id], goal: g >= 100 ? Math.min(100000, g) : undefined, lang: v('lang') || undefined, style: v('style') || undefined, size: v('size') || undefined };
     closeModal(); applySettings(); updateWords(); if (!bib.hidden) { renderBibTable(); renderBibPane(); }
     toast('File settings saved');
   });

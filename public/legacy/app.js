@@ -5255,7 +5255,7 @@ async function importFile(f, opts = {}) {
   PROJECTS.unshift({ name, edited: 'Just now', docs: [{ t: name, when: 'Just now', words }] });
   TABS.cache[name] = { id: name, title: name, html: full };
   touchFile(name);
-  if (opts.gdoc) { imported.forEach(c => { c.gdoc = true; }); FILESET[name] = { ...FILESET[name], gdoc: opts.gdoc }; }
+  if (opts.gdoc) { imported.forEach(c => { c.gdoc = true; }); FILESET[name] = { ...FILESET[name], gdoc: opts.gdoc, gdocBase: gdocKeys(full) }; }
   fileDataOf(name).comments.push(...imported);   // the imported file's own comments
   return { name, dropped, notes: imported.length, fns };
 }
@@ -5314,33 +5314,98 @@ function gdocFile(buf) {
 // the project a Google Doc was imported into (not one in the Trash): importing it again updates that project
 const gdocFileOf = docId => docId && Object.keys(FILESET).find(id => FILESET[id]?.gdoc === docId
   && !GAL.trash.has(fileNameOf(id)) && singleProjects().some(p => p.name === fileNameOf(id))) || null;
-// A newer copy of a Google Doc already imported: the project's text becomes the document's, as a revision. The text it
-// had is saved to History first and the update itself is a named version, so each import is one step in its history.
-// The project keeps its name, status and your own comments; the comments that came from Google are replaced.
+// A Google Doc's text as the update compares it: each block's kind and words, in order (comment marks, spacing and the
+// status tag don't count). Kept with the project at each import (FILESET.gdocBase), so the next update can tell what
+// you changed here from what changed in the Google Doc.
+const gdocKey = el => el.tagName + '|' + mText(el);
+const gdocKeys = html => mBlocks(html).filter(b => !b.matches('.meta,.fnotes') && mText(b)).map(gdocKey);
+const gdocWho = () => ('gdoc' in PEOPLE ? 'gdoc' : (newPerson('gdoc', 'The Google Doc', 'var(--muted)'), 'gdoc'));
+// A newer copy of a Google Doc already imported, as a revision of its project. The text it has now is saved to History
+// first ("Before updating from Google Docs") and the result is a named version ("Updated from Google Docs").
+//  • Not edited here since the last import: the project takes the document's text (Undo on the toast).
+//  • Edited here too: as with a copy that came back (mergeCopy), each paragraph the Google Doc changed, added or
+//    removed is a change to Accept or Reject. Paragraphs only you changed (or deleted) stay as you have them.
+// Your own comments stay, back on their words (or the first paragraph); the ones from Google are replaced by its own.
 async function updateFromGdoc(id, f) {
+  if (RV) { toast('Finish the review you’re in first, then update it again'); return false; }
   const r = await readImport(f); if (!r) return false;
   const name = fileNameOf(id);
   closeModal(); app.classList.remove('at-gallery'); gallery.hidden = true; hideStats(); hideBib(); hideExport();
   openTab(name); setNav('home');
-  if (curFileId() !== id) return false;   // it couldn't be opened (openTab said why)
+  if (curFileId() !== id || DATAKEY !== id || !window.ED) return false;   // it couldn't be opened (openTab said why)
+  histFlush?.();
   const before = page.innerHTML, prevC = comments.slice();
   const meta = page.querySelector(':scope > .meta')?.outerHTML || '<div class="meta" contenteditable="false">Draft</div>';
   const h1 = page.querySelector(':scope > h1')?.outerHTML || `<h1>${esc(name)}</h1>`;
-  const after = meta + h1 + (r.html || '<p class="tnew"></p>');
-  // block by block, so the spacing between blocks (the page writes line breaks there) doesn't count as a change
-  const same = (a, b) => { const t = h => [...cleanBox(h).children].map(n => n.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n'); return t(a) === t(b); };
-  if (same(after, before)) { toast(`“${name}” already matches the Google Doc`); return true; }
-  // the text as it was, one click away in History (unless History already has it)
-  if (!versionsOf(id).some(v => same(v.html, before))) saveVersion(id, null, before, true);
+  const theirs = meta + h1 + (r.html || '<p class="tnew"></p>');
+  const tKeys = gdocKeys(theirs), mKeys = gdocKeys(before), base = FILESET[id]?.gdocBase;
+  const eq = (a, b) => !!a && !!b && a.length === b.length && a.every((k, i) => k === b[i]);
+  const setBase = () => { FILESET[id] = { ...FILESET[id], gdocBase: tKeys }; };
+  if (eq(tKeys, mKeys)) { setBase(); toast(`“${name}” already matches the Google Doc`); return true; }
+  // the Google Doc's comments: its new ones replace the old (Google gives them new ids every time)
   r.imported.forEach(c => { c.gdoc = true; });
-  const mine = comments.filter(c => !c.gdoc); comments.length = 0; comments.push(...mine, ...r.imported);
-  page.innerHTML = after; saveVersion(id, 'Updated from Google Docs', page.innerHTML, true);
-  touchFile(id); render(); updateWords(); updateDocNav(); drawFootnotes?.(true);
-  toast(`Updated “${name}” from Google Docs · its last text is in History`, () => {
-    if (curFileId() !== id) return;
-    page.innerHTML = before; comments.length = 0; comments.push(...prevC); VLAST[id] = sig(before);
-    touchFile(id); render(); updateWords(); updateDocNav(); drawFootnotes?.(true);
-  });
+  const oldG = new Set(comments.filter(c => c.gdoc).map(c => c.id)), mine = comments.filter(c => !c.gdoc);
+  const own = new Set(mine.filter(c => anchorOf(c.id)).map(c => c.id));   // yours that are on the text now
+  saveVersion(id, 'Before updating from Google Docs', before, true);
+  const finishUp = () => {
+    // comments that lost their words: where their quote is now; yours, else on the first paragraph
+    comments.forEach(c => { if (!anchorOf(c.id) && (own.has(c.id) || c.gdoc)) mReanchor(c.id, c.original, own.has(c.id) ? page.querySelector(':scope > p') : null); });
+    setBase(); render(); onEdit(); updateWords(); updateDocNav(); drawFootnotes?.(true);
+    saveVersion(id, 'Updated from Google Docs', page.innerHTML, true); touchFile(id);
+  };
+  // not edited here since the last import: nothing of yours to weigh against it
+  if (eq(base, mKeys)) {
+    comments.length = 0; comments.push(...mine, ...r.imported);
+    page.innerHTML = theirs; finishUp();
+    toast(`Updated “${name}” from Google Docs`, () => {
+      if (curFileId() !== id || RV) return;
+      page.innerHTML = before; comments.length = 0; comments.push(...prevC); VLAST[id] = sig(before);
+      touchFile(id); render(); onEdit(); updateWords(); updateDocNav(); drawFootnotes?.(true);
+    });
+    return true;
+  }
+  // edited here too. Your text without the old Google comments, then its new ones placed in paragraphs both have.
+  const pre = document.createElement('div'); pre.innerHTML = before;
+  pre.querySelectorAll('.cm[data-id]').forEach(s => { if (oldG.has(s.dataset.id)) s.replaceWith(...s.childNodes); });
+  page.innerHTML = pre.innerHTML; comments.length = 0; comments.push(...mine);
+  const tBlocks = mBlocks(theirs), ops = mAlign(mBlocks(page.innerHTML), tBlocks);
+  for (const [k, i, j] of ops) if (k === 'same') for (const c of r.imported) {
+    if (anchorOf(c.id)) continue;
+    const o = mSpanOffsets(tBlocks[j], c.id); if (o) mAnchorAt(c.id, page.querySelectorAll(':scope > *')[i], o[0], o[1]);
+  }
+  comments.push(...r.imported);
+  // What differs. With the text of the last import to go by, only what the Google Doc changed comes up: a paragraph
+  // it still has as it was (you changed or deleted it here) and one it never had (you added it) stay yours.
+  const B = base ? new Set(base) : null, safe = page.innerHTML, myB = mBlocks(safe), items = [], plan = [];
+  const wrapped = (html, tag, rid, attrs) => { const w = document.createElement('div'); w.innerHTML = html; const el = w.firstElementChild; Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v)); mWrap(el, tag, rid); return el.outerHTML; };
+  for (const [k, i, j] of ops) {
+    const m = i != null ? myB[i].outerHTML : null, t = j != null ? tBlocks[j].outerHTML : null;
+    if (k === 'same' || (B && k === 'del' && !B.has(gdocKey(myB[i]))) || (B && k === 'chg' && B.has(gdocKey(tBlocks[j])))) { plan.push({ k: 'same', mine: m }); continue; }
+    if (B && k === 'add' && B.has(gdocKey(tBlocks[j]))) continue;
+    const rid = 'g' + (items.length + 1), e = { k, rid, mine: m, theirs: t };
+    if (k === 'del') { e.show = wrapped(m, 'del', rid, { 'data-rvgone': rid }); items.push({ id: rid, label: `Deleted “${rvClip(mText(myB[i]))}”` }); }
+    else if (k === 'add') { e.show = wrapped(t, 'ins', rid, { 'data-rvp': rid, class: ((tBlocks[j].className || '') + ' rvp').trim() }); items.push({ id: rid, label: `Added “${rvClip(mText(tBlocks[j]))}”` }); }
+    else {
+      const lists = /^(UL|OL)$/.test(myB[i].tagName) || /^(UL|OL)$/.test(tBlocks[j].tagName);
+      e.show = lists ? wrapped(m, 'del', rid, { 'data-rvgone': rid }) + wrapped(t, 'ins', rid, { 'data-rvp': rid, class: 'rvp' })
+        : mWordDiff(myB[i].textContent, tBlocks[j].textContent, tBlocks[j].tagName.toLowerCase(), rid).outerHTML;
+      items.push({ id: rid, label: `Changed “${rvClip(mText(tBlocks[j]))}”` });
+    }
+    plan.push(e);
+  }
+  if (!items.length) { page.innerHTML = plan.map(e => e.mine).join(''); finishUp(); toast(`Updated “${name}” from Google Docs · your own edits stay as they are`); return true; }
+  const draw = () => {
+    let sp = page.parentElement; while (sp && !/(auto|scroll)/.test(getComputedStyle(sp).overflowY)) sp = sp.parentElement;   // stay where you are
+    const sc = sp?.scrollTop;
+    page.innerHTML = plan.map(e => e.k === 'same' ? e.mine : !(e.rid in RV.res) ? e.show : RV.res[e.rid] ? (e.theirs || '') : (e.mine || '')).join('');
+    if (sp && sc != null) sp.scrollTop = sc;
+    render();
+  };
+  const finish = acc => { finishUp(); toast(`Updated “${name}” from Google Docs · ${acc} of ${items.length} ${items.length === 1 ? 'change' : 'changes'} taken · the version from before is in History`); };
+  RV = { items, cur: 0, res: {}, before, safe, who: gdocWho(), plan: true, onResolve: draw, onDone: finish };
+  histReset();
+  app.classList.add('reviewing'); page.contentEditable = 'false'; selmenu.hidden = true;
+  draw(); drawRv(true);
   return true;
 }
 function openGdoc(url = '', go = false) {

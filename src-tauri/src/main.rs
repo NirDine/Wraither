@@ -5,6 +5,7 @@ mod drops;
 mod export;
 mod folders;
 mod gdoc;
+mod retry;
 mod perms;
 mod spell;
 mod store;

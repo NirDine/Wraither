@@ -222,8 +222,11 @@ pub struct VerRow {
 /// Writes what changed in a file, in one transaction: the text and data when given, versions added or updated,
 /// and only the versions named in `gone` deleted. A file that isn't there is created (a new file, or one that
 /// vanished while open: its contents are safer written again than lost). Returns true if it had to be created.
+/// A file a cloud app is uploading for a moment is tried again for a few seconds (retry.rs); the write is the same
+/// each time (every row is an upsert), so a try that half-ran changes nothing. Async, so that wait never holds up
+/// the window.
 #[tauri::command]
-pub fn wrth_write(
+pub async fn wrth_write(
     store: tauri::State<'_, Store>,
     wrth: tauri::State<'_, Wrth>,
     path: String,
@@ -235,6 +238,13 @@ pub fn wrth_write(
     gone: Vec<String>,
 ) -> Result<bool, String> {
     let p = check_path(&path)?;
+    let root = store.root_path();
+    crate::retry::retry(|| write_once(&root, &wrth, &p, &uuid, &title, html.as_deref(), data.as_deref(), &versions, &gone))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn write_once(root: &Path, wrth: &Wrth, p: &Path, uuid: &str, title: &str, html: Option<&str>, data: Option<&str>, versions: &[VerRow], gone: &[String]) -> Result<bool, String> {
+    let p = p.to_path_buf();
     let _g = wrth.lock.lock().unwrap();
     let created = !p.is_file();
     if created {
@@ -242,7 +252,7 @@ pub fn wrth_write(
             fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
     } else {
-        wrth.backup_today(&store.root_path(), &p);
+        wrth.backup_today(root, &p);
     }
     let mut c = open(&p, created)?;
     if created {
@@ -269,11 +279,11 @@ pub fn wrth_write(
         let mut ver = tx
             .prepare("INSERT INTO versions(id,at,v) VALUES(?1,?2,?3) ON CONFLICT(id) DO UPDATE SET at=excluded.at, v=excluded.v")
             .map_err(|e| e.to_string())?;
-        for v in &versions {
+        for v in versions {
             ver.execute(params![v.id, v.at, v.json]).map_err(|e| e.to_string())?;
         }
         let mut del = tx.prepare("DELETE FROM versions WHERE id=?1").map_err(|e| e.to_string())?;
-        for id in &gone {
+        for id in gone {
             del.execute([id]).map_err(|e| e.to_string())?;
         }
     }
@@ -295,8 +305,9 @@ pub fn wrth_remove(store: tauri::State<'_, Store>, wrth: tauri::State<'_, Wrth>,
 }
 
 /// Renames or moves a file; never over another file
+/// (a file a cloud app holds for a moment is waited for: retry.rs)
 #[tauri::command]
-pub fn wrth_rename(wrth: tauri::State<'_, Wrth>, from: String, to: String) -> Result<(), String> {
+pub async fn wrth_rename(wrth: tauri::State<'_, Wrth>, from: String, to: String) -> Result<(), String> {
     let (a, b) = (check_path(&from)?, check_path(&to)?);
     let _g = wrth.lock.lock().unwrap();
     if a.to_string_lossy().to_lowercase() != b.to_string_lossy().to_lowercase() && b.exists() {
@@ -305,7 +316,8 @@ pub fn wrth_rename(wrth: tauri::State<'_, Wrth>, from: String, to: String) -> Re
     if let Some(d) = b.parent() {
         fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
-    fs::rename(&a, &b).or_else(|_| fs::copy(&a, &b).and_then(|_| fs::remove_file(&a))).map_err(|e| e.to_string())
+    crate::retry::retry(|| fs::rename(&a, &b).map_err(|e| e.to_string()))
+        .or_else(|_| fs::copy(&a, &b).and_then(|_| fs::remove_file(&a)).map_err(|e| e.to_string()))
 }
 
 #[tauri::command]

@@ -167,20 +167,23 @@ pub fn store_backups(store: tauri::State<Store>, rel: String) -> Result<Vec<Stri
     Ok(days.iter().filter_map(|d| fs::read_to_string(d.join(&rel)).ok()).collect())
 }
 
+/// A file a cloud app holds for a moment (uploading workspace.json, say) is waited for a few seconds: retry.rs.
+/// Async, so that wait never holds up the window.
 #[tauri::command]
-pub fn store_write(store: tauri::State<Store>, rel: String, text: String) -> Result<(), String> {
+pub async fn store_write(store: tauri::State<'_, Store>, rel: String, text: String) -> Result<(), String> {
     let root = store.root();
     let path = resolve(&root, &rel)?;
     let dir = path.parent().ok_or("bad path")?;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     backup_before_write(&root, &rel, &path);
     let tmp = path.with_extension("tmp-write");
-    {
+    crate::retry::retry(|| {
         let mut f = fs::File::create(&tmp).map_err(|e| e.to_string())?;
         f.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
         f.sync_all().map_err(|e| e.to_string())?;
-    }
-    fs::rename(&tmp, &path).map_err(|e| e.to_string())
+        drop(f);
+        fs::rename(&tmp, &path).map_err(|e| e.to_string())
+    })
 }
 
 #[tauri::command]

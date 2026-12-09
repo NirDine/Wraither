@@ -3544,6 +3544,12 @@ var SET = {   // var, not const: some renderers run at load before this line, an
 };
 // Saved settings. Zoom and the sidebar's width are per screen (kept in this computer's local storage), never in the folder.
 if (BW && BW.settings) { const s = { ...BW.settings }; delete s.zoomPct; delete s.rail; Object.assign(SET, s); }
+// What belongs to this computer, not the projects folder (persist.js keeps it): the open tabs and the export
+// folders. A folder shared by two computers through cloud storage then holds nothing either one keeps changing.
+// Before this, they were in workspace.json, where they're still read from the first time.
+const DEVICE_KEY = 'we-device', DEVICE_SETTINGS = ['exDir', 'exFolder', 'backup', 'backupDir'];
+const DEVICE = (() => { try { return JSON.parse(localStorage.getItem(DEVICE_KEY)) || null; } catch { return null; } })();
+if (DEVICE && DEVICE.settings) for (const k of DEVICE_SETTINGS) if (DEVICE.settings[k] !== undefined) SET[k] = DEVICE.settings[k];
 SET.me = ME;   // this computer's comment-author ID (see PEOPLE)
 SET.names = NAMED;   // the names you gave comment authors (Rename…)
 // Spanish and Portuguese gained a second variety (Argentina, Brasil): the names saved before mean Spain and Portugal
@@ -6081,11 +6087,11 @@ function startApp() {
 // Like a browser: the tabs open when the app closed come back, each where it was scrolled, with the same one in front,
 // and the editor or the gallery as you left it. It all happens before the window is first drawn (desktop.js keeps the
 // page hidden until the app has laid itself out), so nothing is seen opening. Files that are gone, in the Trash or
-// can't be read are left out. (persist.js saves the session with the workspace.)
+// can't be read are left out. (persist.js keeps the session on this computer: DEVICE.)
 // each tab's place as you scroll it (not while another view hides the editor, which reads as 0)
 doc.addEventListener('scroll', () => { const t = doc.offsetParent && typeof tabOf === 'function' && tabOf(TABS.active); if (t && TABS.onPage === t.id) t.scroll = doc.scrollTop; }, { passive: true });
 function restoreTabs() {
-  const s = bootOr('session', null); if (!s || !Array.isArray(s.tabs)) return false;
+  const s = (DEVICE && DEVICE.session) || bootOr('session', null); if (!s || !Array.isArray(s.tabs)) return false;
   const name = id => fileNameOf(id), known = new Set(singleProjects().map(p => p.name));
   const ids = s.tabs.filter((id, i, a) => typeof id === 'string' && a.indexOf(id) === i && (id === 'main' || TABS.cache[id])
     && known.has(name(id)) && !GAL.trash.has(name(id)) && !(BOOT && BOOT.missing && BOOT.missing[id]));

@@ -2,6 +2,9 @@
 //
 //   <projects folder>\workspace.json   the gallery, settings, your dictionary, stats, id counters, and the library:
 //                                      where each file is (inside the projects folder, or anywhere else)
+//   this computer only (localStorage)  the open tabs and where each is scrolled, the export folders: what would
+//                                      differ between two computers sharing a projects folder through cloud storage,
+//                                      so neither keeps rewriting workspace.json over the other's
 //   <anywhere>\<title>.wrth            one per project: its text, version history, comments, notes, idea links,
 //                                      sources and file settings (src-tauri/src/wrth.rs)
 //
@@ -49,7 +52,7 @@
     return m;
   }
   function workspace(texts) {
-    const settings = { ...SET }; delete settings.zoomPct; delete settings.rail; delete settings.folder;
+    const settings = { ...SET }; for (const k of ['zoomPct', 'rail', 'folder', ...DEVICE_SETTINGS]) delete settings[k];
     const library = {};
     for (const [id, e] of Object.entries(LIB)) library[id] = { path: e.path, uuid: e.uuid };
     return {
@@ -60,12 +63,20 @@
       settings, stats: STATS,
       counters: { nextId, nextNote, nextLink, nextSrc, verSeq },
       library,
-      // the open tabs, the one in front, where each is scrolled, and whether the editor or the gallery was showing:
-      // the next start opens them the same way (restoreTabs in app.js)
-      session: { tabs: TABS.list.map(t => t.id), active: TABS.active, editor: gallery.hidden,
-        scroll: Object.fromEntries(TABS.list.map(t => [t.id, Math.round(t.scroll || 0)])) },
       fileMeta: { ...((window.BOOT && BOOT.ws && BOOT.ws.fileMeta) || {}), ...fileMeta(texts) }
     };
+  }
+  // This computer's own state: the open tabs, the one in front, where each is scrolled, and whether the editor or
+  // the gallery was showing (the next start opens them the same way: restoreTabs in app.js), and the export folders
+  function device() {
+    return { session: { tabs: TABS.list.map(t => t.id), active: TABS.active, editor: gallery.hidden,
+      scroll: Object.fromEntries(TABS.list.map(t => [t.id, Math.round(t.scroll || 0)])) },
+      settings: Object.fromEntries(DEVICE_SETTINGS.map(k => [k, SET[k]])) };
+  }
+  let deviceWritten = '';
+  function saveDevice() {
+    const d = json(device());
+    if (d !== deviceWritten) { try { localStorage.setItem(DEVICE_KEY, d); deviceWritten = d; } catch (e) { console.error('could not keep this computer\'s state', e); } }
   }
   // what goes in a file besides its text and versions
   function fileData(id) {
@@ -114,7 +125,7 @@
     for (const vid of gone) delete written[`${id}|v|${vid}`];
   }
 
-  let busy = false, failedOnce = false;
+  let busy = false, failedOnce = false, fails = 0;
   async function save() {
     if (busy || window.BOOT_ERROR) return;   // never overwrite a folder that couldn't be read
     busy = true;
@@ -127,15 +138,19 @@
         try { await saveFile(id, texts[id]); }
         catch (e) { console.error('save failed', id, e); err = err || `${titleOf(id)}: ${e}`; }
       }
+      saveDevice();
       const ws = json(workspace(texts));
       if (written['workspace.json'] !== ws) { await invoke('store_write', { rel: 'workspace.json', text: ws }); written['workspace.json'] = ws; }
     } catch (e) { err = err || String(e); console.error('save failed', e); }
     finally { busy = false; }
     if (err) {
+      // once can be a cloud app (OneDrive, Dropbox…) holding the file while it uploads, and the Rust side already
+      // waited a few seconds for it: the next tries usually go through. Still failing after three, say so.
+      if (++fails < 3) return;
       window.ED_saveState?.('error', err);
       if (!failedOnce) { failedOnce = true; toast('Couldn’t save. Changes are kept and it will try again.'); }
     } else {
-      failedOnce = false;
+      failedOnce = false; fails = 0;
       if (typeof SYNC !== 'undefined' && (SYNC.state === 'saving' || SYNC.state === 'error')) window.ED_saveState?.('saved');
     }
   }

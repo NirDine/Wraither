@@ -178,6 +178,8 @@
     const root = await inv('store_root');
     const raw = await inv('store_read', { rel: 'workspace.json' });
     const boot = { root, ws: null, files: {}, versions: {}, data: {}, lib: {}, missing: {}, written: {}, notes: [] };
+    // the projects folder that should be in use but wasn't there at start (the app opened on the usual one)
+    boot.rootMissing = await inv('root_missing').catch(() => null);
     if (!raw) return boot;   // first run: the app starts with its sample file and saves it
     boot.ws = JSON.parse(raw); boot.written['workspace.json'] = raw;
     if (!(boot.ws.format >= 3)) await convertOld(inv, boot);

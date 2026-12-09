@@ -10,11 +10,18 @@ use std::sync::Mutex;
 
 pub struct Store {
     root: Mutex<PathBuf>,
+    /// where daily backups go: Backups in the projects folder, or on this computer when that folder is in cloud
+    /// storage (backups_for)
+    backups: Mutex<PathBuf>,
 }
 
 impl Store {
     pub fn new(root: PathBuf) -> Self {
-        Store { root: Mutex::new(root) }
+        let b = backups_for(&root);
+        Store { root: Mutex::new(root), backups: Mutex::new(b) }
+    }
+    pub fn backups(&self) -> PathBuf {
+        self.backups.lock().unwrap().clone()
     }
     fn root(&self) -> PathBuf {
         self.root.lock().unwrap().clone()
@@ -24,8 +31,29 @@ impl Store {
     }
     /// After the projects folder moved (folders.rs): every read and write goes to the new place
     pub fn set_root(&self, p: PathBuf) {
+        *self.backups.lock().unwrap() = backups_for(&p);
         *self.root.lock().unwrap() = p;
     }
+}
+
+/// Daily backups stay on this computer when the projects folder is in cloud storage: thirty days of copies would
+/// fill the cloud and keep it uploading, and a backup is for this computer's mishaps anyway. Elsewhere they're the
+/// Backups folder inside the projects folder, as always.
+pub fn backups_for(root: &Path) -> PathBuf {
+    if !crate::cloud::in_cloud(root) {
+        return root.join(BACKUPS);
+    }
+    // test runs (WRITING_EDITOR_ROOT) keep them next to their scratch folder, never in the real AppData
+    let base = std::env::var_os("WRITING_EDITOR_ROOT").filter(|p| !p.is_empty())
+        .map(|t| PathBuf::from(t).parent().map(Path::to_path_buf).unwrap_or_default().join("local-backups"))
+        .or_else(|| std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("Wraither").join(BACKUPS)))
+        .unwrap_or_else(|| root.join(BACKUPS));
+    let mut h: u32 = 0x811c_9dc5;
+    for b in root.to_string_lossy().to_lowercase().bytes() {
+        h = (h ^ b as u32).wrapping_mul(0x0100_0193);
+    }
+    let name = root.file_name().and_then(|n| n.to_str()).unwrap_or("Wraither");
+    base.join(format!("{name} {h:08x}"))
 }
 
 /// Copies every file under `src` into `dst` (folders made as needed), leaving out top-level entries named in
@@ -116,11 +144,11 @@ fn backed_up(rel: &str) -> bool {
 }
 
 /// Keeps today's first copy of `path` (if it exists and none was kept today). Never fails the write it guards.
-fn backup_before_write(root: &Path, rel: &str, path: &Path) {
+fn backup_before_write(bdir: &Path, rel: &str, path: &Path) {
     if !backed_up(rel) || !path.is_file() {
         return;
     }
-    let day_dir = root.join(BACKUPS).join(today());
+    let day_dir = bdir.join(today());
     let dst = day_dir.join(rel);
     if dst.exists() {
         return;
@@ -133,13 +161,13 @@ fn backup_before_write(root: &Path, rel: &str, path: &Path) {
     }
     let _ = fs::copy(path, &dst);
     if fresh_day {
-        prune_backups(root);
+        prune_backups(bdir);
     }
 }
 
-/// Removes day folders beyond the newest KEEP_DAYS (only folders named like a date)
-pub fn prune_backups(root: &Path) {
-    let Ok(rd) = fs::read_dir(root.join(BACKUPS)) else { return };
+/// Removes day folders beyond the newest KEEP_DAYS (only folders named like a date) from a backups folder
+pub fn prune_backups(bdir: &Path) {
+    let Ok(rd) = fs::read_dir(bdir) else { return };
     let mut days: Vec<PathBuf> = rd
         .filter_map(|e| e.ok())
         .map(|e| e.path())
@@ -158,9 +186,8 @@ fn is_day(s: &str) -> bool {
 /// Every kept copy of a file, newest day first (used when the file itself can't be read at start)
 #[tauri::command]
 pub fn store_backups(store: tauri::State<Store>, rel: String) -> Result<Vec<String>, String> {
-    let root = store.root();
-    resolve(&root, &rel)?;
-    let Ok(rd) = fs::read_dir(root.join(BACKUPS)) else { return Ok(vec![]) };
+    resolve(&store.root(), &rel)?;
+    let Ok(rd) = fs::read_dir(store.backups()) else { return Ok(vec![]) };
     let mut days: Vec<PathBuf> = rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_dir()).collect();
     days.sort();
     days.reverse();
@@ -175,7 +202,7 @@ pub async fn store_write(store: tauri::State<'_, Store>, rel: String, text: Stri
     let path = resolve(&root, &rel)?;
     let dir = path.parent().ok_or("bad path")?;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    backup_before_write(&root, &rel, &path);
+    backup_before_write(&store.backups(), &rel, &path);
     let tmp = path.with_extension("tmp-write");
     crate::retry::retry(|| {
         let mut f = fs::File::create(&tmp).map_err(|e| e.to_string())?;
@@ -190,7 +217,7 @@ pub async fn store_write(store: tauri::State<'_, Store>, rel: String, text: Stri
 pub fn store_remove(store: tauri::State<Store>, rel: String) -> Result<(), String> {
     let root = store.root();
     let path = resolve(&root, &rel)?;
-    backup_before_write(&root, &rel, &path);
+    backup_before_write(&store.backups(), &rel, &path);
     match fs::remove_file(&path) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),

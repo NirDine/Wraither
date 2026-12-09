@@ -103,8 +103,11 @@ pub fn move_root(store: &Store, folders: &Folders, target: &Path) -> Result<Stri
         return Err("the new folder can't be inside the current projects folder".into());
     }
     fs::create_dir_all(target).map_err(|e| e.to_string())?;
-    let n = copy_tree(&old, target, &[]).map_err(|e| format!("copy failed: {e}"))?;
-    let m = copy_tree_check(&old, target)?;
+    // into cloud storage, the daily backups stay behind (in the old folder): from now on they're kept on this
+    // computer (store::backups_for), and thirty days of copies needn't be uploaded
+    let skip: &[&str] = if crate::cloud::in_cloud(target) { &[crate::store::BACKUPS] } else { &[] };
+    let n = copy_tree(&old, target, skip).map_err(|e| format!("copy failed: {e}"))?;
+    let m = copy_tree_check(&old, target, skip)?;
     if n != m {
         return Err("the copy didn't match; the app keeps using the old folder".into());
     }
@@ -121,16 +124,16 @@ pub fn switch_root(store: &Store, folders: &Folders, target: &Path) -> Result<()
 }
 
 /// Every file under `a` has a same-size copy under `b`; returns how many files that is
-fn copy_tree_check(a: &Path, b: &Path) -> Result<usize, String> {
+fn copy_tree_check(a: &Path, b: &Path, skip: &[&str]) -> Result<usize, String> {
     let mut n = 0;
     for e in fs::read_dir(a).map_err(|e| e.to_string())? {
         let e = e.map_err(|e| e.to_string())?;
         let (pa, pb) = (e.path(), b.join(e.file_name()));
-        if e.file_name().to_string_lossy().ends_with(".tmp-write") {
+        if e.file_name().to_string_lossy().ends_with(".tmp-write") || skip.iter().any(|k| *k == e.file_name().to_string_lossy()) {
             continue;
         }
         if pa.is_dir() {
-            n += copy_tree_check(&pa, &pb)?;
+            n += copy_tree_check(&pa, &pb, &[])?;
         } else {
             let (la, lb) = (fs::metadata(&pa).map(|m| m.len()), fs::metadata(&pb).map(|m| m.len()));
             match (la, lb) {
@@ -140,6 +143,29 @@ fn copy_tree_check(a: &Path, b: &Path) -> Result<usize, String> {
         }
     }
     Ok(n)
+}
+
+/// The projects folder set in the config, when it wasn't there at start (the app opened on the usual folder instead)
+pub struct Missing(pub Mutex<Option<PathBuf>>);
+
+/// For the page at start: the projects folder that should be in use but isn't there
+#[tauri::command]
+pub fn root_missing(missing: tauri::State<'_, Missing>) -> Option<String> {
+    missing.0.lock().unwrap().as_ref().map(|p| p.to_string_lossy().into_owned())
+}
+
+/// "Try again": if the missing projects folder is there now, the app switches to it (the page then loads again)
+#[tauri::command]
+pub fn root_retry(store: tauri::State<'_, Store>, missing: tauri::State<'_, Missing>) -> bool {
+    let mut m = missing.0.lock().unwrap();
+    match m.as_ref() {
+        Some(p) if p.is_dir() => {
+            store.set_root(p.clone());
+            *m = None;
+            true
+        }
+        _ => false,
+    }
 }
 
 /// Turns the second-folder backup on (a picked folder) or off (None). Returns where backups will go.

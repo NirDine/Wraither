@@ -3640,6 +3640,26 @@ modal.addEventListener('click', async e => {
   try { await __TAURI__.core.invoke('cloud_use', { path: c.path }); location.reload(); }
   catch (er) { window.PERSIST?.resume(); b.disabled = false; toast(`Couldn’t use it: ${String(er).slice(0, 100)}`); }
 });
+// The projects folder wasn't there at start: a cloud app signed out or not running yet, a drive not connected.
+// The app opened on the usual folder instead (what you write meanwhile is saved there, never lost) and says so
+// until you choose: try again (the folder has come back: the page loads from it), or work here for now (the next
+// start looks for your folder again).
+function rootMissingAsk(msg = '') {
+  const p = BOOT.rootMissing, c = CLOUD.list.find(x => p.toLowerCase().startsWith(x.path.toLowerCase()));
+  modal.innerHTML = `<div class="scrim"><div class="dialog gdoc must" role="dialog" aria-modal="true" aria-label="Your projects folder isn’t available">
+    <h3>Your projects folder isn’t available</h3>
+    <p class="gdhint">Wraither keeps your writing in <b>${esc(p)}</b>, but it isn’t there right now. ${c ? `Check that ${esc(c.label)} is running and signed in.` : 'If it’s in a cloud folder, check that its app is running and signed in. If it’s on another drive, connect it.'}</p>
+    ${msg ? `<p class="srcmsg">${esc(msg)}</p>` : ''}
+    <p class="gdhint">Working here for now keeps what you write in ${esc(BOOT.root)}, apart from your projects.</p>
+    <div class="dact"><button class="cancel" data-rootlocal>Work here for now</button><button class="post" data-rootretry>Try again</button></div></div></div>`;
+  modal.querySelector('[data-rootretry]').focus();
+}
+modal.addEventListener('click', async e => {
+  if (e.target.closest('[data-rootlocal]')) { closeModal(true); return; }
+  if (!e.target.closest('[data-rootretry]')) return;
+  if (await __TAURI__.core.invoke('root_retry').catch(() => false)) location.reload();
+  else rootMissingAsk('Still not there.');
+});
 // First start, with a cloud app on this computer: where should the writing live?
 function cloudFirstRun() {
   if (!DESK || !window.BOOT || BOOT.ws || window.BOOT_ERROR) return;   // only on a new projects folder
@@ -4133,7 +4153,8 @@ modal.addEventListener('click', async e => {
 function startRename() { renameTab(TABS.active); }
 
 /* --- modals, command palette --- */
-function closeModal() { modal.innerHTML = ''; pal = null; }
+// a dialog marked .must (the projects folder is missing) is closed only by its own buttons: force
+function closeModal(force) { if (!force && modal.querySelector('.dialog.must')) return; modal.innerHTML = ''; pal = null; }
 modal.addEventListener('click', e => {
   if (e.target.matches('.scrim') || e.target.closest('[data-close]')) { closeModal(); return; }
   const pk = e.target.closest('.pick button');   // one choice in a row of buttons (Add a source: start blank as…)
@@ -6162,7 +6183,7 @@ function startApp() {
   render();
   let back = false; try { back = restoreTabs(); } catch (e) { console.error('reopening the last tabs', e); }
   if (!back) showGallery();
-  cloudFirstRun();
+  if (window.BOOT && BOOT.rootMissing) rootMissingAsk(); else cloudFirstRun();
 }
 // Like a browser: the tabs open when the app closed come back, each where it was scrolled, with the same one in front,
 // and the editor or the gallery as you left it. It all happens before the window is first drawn (desktop.js keeps the

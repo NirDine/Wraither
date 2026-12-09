@@ -152,3 +152,13 @@ pub fn cloud_use(store: tauri::State<'_, Store>, folders: tauri::State<'_, Folde
     crate::folders::switch_root(&store, &folders, &target)?;
     Ok(target.to_string_lossy().into_owned())
 }
+
+/// Is this folder inside one of the cloud folders on this computer?
+pub fn in_cloud(p: &Path) -> bool {
+    let l = p.to_string_lossy().to_lowercase();
+    find().iter().any(|(_, _, c)| {
+        let c = c.to_string_lossy().to_lowercase();
+        let c = c.trim_end_matches('\\');
+        l == c || l.starts_with(&format!("{c}\\"))
+    })
+}

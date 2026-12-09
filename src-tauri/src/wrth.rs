@@ -14,7 +14,7 @@
 //! - a file that can't be read is copied aside untouched and its newest readable backup is put in its place
 //! - all file work goes through one lock, so a backup copy never catches a write half done
 
-use crate::store::{prune_backups, today, Store, BACKUPS};
+use crate::store::{prune_backups, today, Store};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -133,8 +133,8 @@ pub fn snapshot(src: &Path, dst: &Path) -> Result<(), String> {
 
 /// Where a file's backup for a day goes: files in the projects folder keep their place under Backups\<day>\;
 /// files elsewhere go to Backups\<day>\Elsewhere\<a short code for their folder>\<name>
-fn backup_path(root: &Path, day: &str, path: &Path) -> PathBuf {
-    let base = root.join(BACKUPS).join(day);
+fn backup_path(root: &Path, bdir: &Path, day: &str, path: &Path) -> PathBuf {
+    let base = bdir.join(day);
     if let Ok(rel) = path.strip_prefix(root) {
         return base.join(rel);
     }
@@ -148,7 +148,7 @@ fn backup_path(root: &Path, day: &str, path: &Path) -> PathBuf {
 
 impl Wrth {
     /// Today's first copy of a file before it changes (never fails the write it guards)
-    fn backup_today(&self, root: &Path, path: &Path) {
+    fn backup_today(&self, root: &Path, bdir: &Path, path: &Path) {
         if !path.is_file() {
             return;
         }
@@ -157,24 +157,24 @@ impl Wrth {
         if self.backed.lock().unwrap().contains(&key) {
             return;
         }
-        let dst = backup_path(root, &day, path);
-        let fresh_day = !root.join(BACKUPS).join(&day).exists();
+        let dst = backup_path(root, bdir, &day, path);
+        let fresh_day = !bdir.join(&day).exists();
         if dst.exists() || snapshot(path, &dst).is_ok() {
             self.backed.lock().unwrap().insert(key);
         }
         if fresh_day {
-            prune_backups(root);
+            prune_backups(bdir);
         }
     }
 }
 
 /// A file's backups, newest day first
-fn backups_of(root: &Path, path: &Path) -> Vec<(String, PathBuf)> {
-    let Ok(rd) = fs::read_dir(root.join(BACKUPS)) else { return vec![] };
+fn backups_of(root: &Path, bdir: &Path, path: &Path) -> Vec<(String, PathBuf)> {
+    let Ok(rd) = fs::read_dir(bdir) else { return vec![] };
     let mut days: Vec<String> = rd.filter_map(|e| e.ok()).filter_map(|e| e.file_name().to_str().map(String::from)).collect();
     days.sort();
     days.reverse();
-    days.into_iter().map(|d| { let p = backup_path(root, &d, path); (d, p) }).filter(|(_, p)| p.is_file()).collect()
+    days.into_iter().map(|d| { let p = backup_path(root, bdir, &d, path); (d, p) }).filter(|(_, p)| p.is_file()).collect()
 }
 
 /// Reads a .wrth file. One that can't be read is copied aside untouched ("<name>.damaged-<time>.wrth") and its
@@ -198,7 +198,7 @@ pub fn wrth_read(store: tauri::State<'_, Store>, wrth: tauri::State<'_, Wrth>, p
     let aside = p.with_file_name(format!("{stem}.damaged-{stamp}.{EXT}"));
     fs::copy(&p, &aside).map_err(|e| format!("{err}; and it couldn't be copied aside: {e}"))?;
     let _ = fs::remove_file(p.with_extension(format!("{EXT}-journal")));   // a journal belongs to the damaged copy
-    for (day, b) in backups_of(&store.root_path(), &p) {
+    for (day, b) in backups_of(&store.root_path(), &store.backups(), &p) {
         if let Ok(mut f) = read_file(&b) {
             let tmp = p.with_extension("wrth-restore");
             fs::copy(&b, &tmp).map_err(|e| e.to_string())?;
@@ -238,12 +238,12 @@ pub async fn wrth_write(
     gone: Vec<String>,
 ) -> Result<bool, String> {
     let p = check_path(&path)?;
-    let root = store.root_path();
-    crate::retry::retry(|| write_once(&root, &wrth, &p, &uuid, &title, html.as_deref(), data.as_deref(), &versions, &gone))
+    let (root, bdir) = (store.root_path(), store.backups());
+    crate::retry::retry(|| write_once(&root, &bdir, &wrth, &p, &uuid, &title, html.as_deref(), data.as_deref(), &versions, &gone))
 }
 
 #[allow(clippy::too_many_arguments)]
-fn write_once(root: &Path, wrth: &Wrth, p: &Path, uuid: &str, title: &str, html: Option<&str>, data: Option<&str>, versions: &[VerRow], gone: &[String]) -> Result<bool, String> {
+fn write_once(root: &Path, bdir: &Path, wrth: &Wrth, p: &Path, uuid: &str, title: &str, html: Option<&str>, data: Option<&str>, versions: &[VerRow], gone: &[String]) -> Result<bool, String> {
     let p = p.to_path_buf();
     let _g = wrth.lock.lock().unwrap();
     let created = !p.is_file();
@@ -252,7 +252,7 @@ fn write_once(root: &Path, wrth: &Wrth, p: &Path, uuid: &str, title: &str, html:
             fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
     } else {
-        wrth.backup_today(root, &p);
+        wrth.backup_today(root, bdir, &p);
     }
     let mut c = open(&p, created)?;
     if created {
@@ -296,7 +296,7 @@ fn write_once(root: &Path, wrth: &Wrth, p: &Path, uuid: &str, title: &str, html:
 pub fn wrth_remove(store: tauri::State<'_, Store>, wrth: tauri::State<'_, Wrth>, path: String) -> Result<(), String> {
     let p = check_path(&path)?;
     let _g = wrth.lock.lock().unwrap();
-    wrth.backup_today(&store.root_path(), &p);
+    wrth.backup_today(&store.root_path(), &store.backups(), &p);
     match fs::remove_file(&p) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -400,7 +400,7 @@ pub fn wrth_copy(store: tauri::State<'_, Store>, wrth: tauri::State<'_, Wrth>, f
     }
     let _g = wrth.lock.lock().unwrap();
     if b.exists() {
-        wrth.backup_today(&store.root_path(), &b);
+        wrth.backup_today(&store.root_path(), &store.backups(), &b);
         fs::remove_file(&b).map_err(|e| e.to_string())?;
     }
     snapshot(&a, &b)?;
@@ -456,8 +456,8 @@ pub fn snapshot_many(paths: &[String], dir: &Path) -> usize {
         if !p.is_file() {
             continue;
         }
-        let dst = backup_path(Path::new("::none::"), "x", &p);
-        let rel = dst.strip_prefix(Path::new("::none::").join(BACKUPS).join("x")).map(Path::to_path_buf).unwrap_or(dst);
+        let dst = backup_path(Path::new("::none::"), Path::new("::b::"), "x", &p);
+        let rel = dst.strip_prefix(Path::new("::b::").join("x")).map(Path::to_path_buf).unwrap_or(dst);
         let target = dir.join(rel);
         let _ = fs::remove_file(&target);
         if snapshot(&p, &target).is_err() {

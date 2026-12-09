@@ -113,6 +113,8 @@ fn main() {
             folders::backup_set,
             folders::backup_info,
             folders::backup_run,
+            folders::root_missing,
+            folders::root_retry,
             spell::spell_check,
             spell::spell_suggest,
             spell::thes_lookup,
@@ -146,7 +148,11 @@ fn main() {
                 None => app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir()).join("config.json"),
             };
             let folders = folders::Folders::load(config_path);
-            let moved = folders.config.lock().unwrap().root.clone().filter(|p| p.is_dir());
+            // a projects folder that isn't there (a cloud app signed out or not running yet, a drive not connected):
+            // the app opens on the usual folder, but the page asks before saving anything (folders::Missing)
+            let configured = folders.config.lock().unwrap().root.clone();
+            let missing = configured.clone().filter(|p| !p.is_dir() && test_root.as_ref() != Some(p));
+            let moved = configured.filter(|p| p.is_dir());
             let root = match (test_root, moved) {
                 (Some(t), Some(m)) if m != t => m,
                 (Some(t), _) => t,
@@ -171,6 +177,7 @@ fn main() {
             };
             app.manage(store::Store::new(root));
             app.manage(folders);
+            app.manage(folders::Missing(std::sync::Mutex::new(missing)));
             app.manage(spell::Spell::new(spell::dicts_dir(app)));
             // The theme's --line (dark or light, as saved) until the page says otherwise, so the accent border never flashes on start
             if let Some(w) = app.get_webview_window("main") {

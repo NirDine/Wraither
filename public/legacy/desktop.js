@@ -70,6 +70,7 @@
     boot.data[id] = data;
     boot.written[`${id}|html`] = f.html; boot.written[`${id}|data`] = f.data;
     if (f.uuid) boot.lib[id].uuid = f.uuid;
+    if (f.stamp) boot.stamps[id] = f.stamp;
     // the file's own title wins over the workspace's note of it: it travels with the file
     if (f.title) { const m = (boot.ws.fileMeta ||= {}); m[id] = { ...(m[id] || {}), title: f.title }; }
     if (f.note) boot.notes.push(f.note);
@@ -177,7 +178,7 @@
     const inv = (c, a) => T.core.invoke(c, a);
     const root = await inv('store_root');
     const raw = await inv('store_read', { rel: 'workspace.json' });
-    const boot = { root, ws: null, files: {}, versions: {}, data: {}, lib: {}, missing: {}, written: {}, notes: [] };
+    const boot = { root, ws: null, files: {}, versions: {}, data: {}, lib: {}, missing: {}, written: {}, stamps: {}, notes: [] };
     // the projects folder that should be in use but wasn't there at start (the app opened on the usual one)
     boot.rootMissing = await inv('root_missing').catch(() => null);
     if (!raw) return boot;   // first run: the app starts with its sample file and saves it

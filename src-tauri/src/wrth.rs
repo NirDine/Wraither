@@ -98,9 +98,13 @@ pub struct WrthFile {
     versions: Vec<String>,
     /// set when the file had to be brought back from a backup
     note: Option<String>,
+    /// the file's modified time and size when it was read (store::stamp_of): a save checks it's still the same
+    stamp: Option<String>,
 }
 
 fn read_file(path: &Path) -> Result<WrthFile, String> {
+    // the stamp from before reading: if the file changed while it was read, there's none (read it again later)
+    let before = crate::store::stamp_of(path);
     let c = open(path, false)?;
     check(&c)?;
     let meta = |k: &str| -> Result<Option<String>, String> {
@@ -118,6 +122,7 @@ fn read_file(path: &Path) -> Result<WrthFile, String> {
         data: doc("data")?,
         versions,
         note: None,
+        stamp: before.filter(|b| crate::store::stamp_of(path).as_ref() == Some(b)),
     })
 }
 
@@ -180,7 +185,9 @@ fn backups_of(root: &Path, bdir: &Path, path: &Path) -> Vec<(String, PathBuf)> {
 /// Reads a .wrth file. One that can't be read is copied aside untouched ("<name>.damaged-<time>.wrth") and its
 /// newest readable backup is put in its place; the result then carries a note saying so.
 #[tauri::command]
-pub fn wrth_read(store: tauri::State<'_, Store>, wrth: tauri::State<'_, Wrth>, path: String) -> Result<WrthFile, String> {
+/// `look`: only read it (a change from another computer, maybe not all synced yet): a file that can't be read is
+/// left as it is and read again later, never set aside or brought back from a backup
+pub fn wrth_read(store: tauri::State<'_, Store>, wrth: tauri::State<'_, Wrth>, path: String, look: Option<bool>) -> Result<WrthFile, String> {
     let p = check_path(&path)?;
     let _g = wrth.lock.lock().unwrap();
     if !p.is_file() {
@@ -190,7 +197,7 @@ pub fn wrth_read(store: tauri::State<'_, Store>, wrth: tauri::State<'_, Wrth>, p
         Ok(f) => return Ok(f),
         Err(e) => e,
     };
-    if err == "not a Wraither file" {
+    if err == "not a Wraither file" || look == Some(true) {
         return Err(err);
     }
     let stamp: String = format!("{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0));
@@ -203,6 +210,7 @@ pub fn wrth_read(store: tauri::State<'_, Store>, wrth: tauri::State<'_, Wrth>, p
             let tmp = p.with_extension("wrth-restore");
             fs::copy(&b, &tmp).map_err(|e| e.to_string())?;
             fs::rename(&tmp, &p).map_err(|e| e.to_string())?;
+            f.stamp = crate::store::stamp_of(&p);
             f.note = Some(format!(
                 "“{stem}” was damaged. It was brought back from the backup of {day}; the damaged copy is kept next to it."
             ));
@@ -236,17 +244,33 @@ pub async fn wrth_write(
     data: Option<String>,
     versions: Vec<VerRow>,
     gone: Vec<String>,
-) -> Result<bool, String> {
+    expect: Option<String>,
+) -> Result<Written, String> {
     let p = check_path(&path)?;
     let (root, bdir) = (store.root_path(), store.backups());
-    crate::retry::retry(|| write_once(&root, &bdir, &wrth, &p, &uuid, &title, html.as_deref(), data.as_deref(), &versions, &gone))
+    crate::retry::retry(|| write_once(&root, &bdir, &wrth, &p, &uuid, &title, html.as_deref(), data.as_deref(), &versions, &gone, expect.as_deref()))
+}
+
+#[derive(Serialize)]
+pub struct Written {
+    /// the file wasn't there and was made
+    created: bool,
+    /// its modified time and size now, for the next save's check
+    stamp: Option<String>,
 }
 
 #[allow(clippy::too_many_arguments)]
-fn write_once(root: &Path, bdir: &Path, wrth: &Wrth, p: &Path, uuid: &str, title: &str, html: Option<&str>, data: Option<&str>, versions: &[VerRow], gone: &[String]) -> Result<bool, String> {
+fn write_once(root: &Path, bdir: &Path, wrth: &Wrth, p: &Path, uuid: &str, title: &str, html: Option<&str>, data: Option<&str>, versions: &[VerRow], gone: &[String], expect: Option<&str>) -> Result<Written, String> {
     let p = p.to_path_buf();
     let _g = wrth.lock.lock().unwrap();
     let created = !p.is_file();
+    // Changed since the app last read or wrote it: another computer's save, brought in by cloud storage. It's never
+    // written over: the page reads it, brings its changes in (persist.js), and saves again with the new stamp.
+    if let (false, Some(e)) = (created, expect) {
+        if crate::store::stamp_of(&p).as_deref() != Some(e) {
+            return Err("changed".into());
+        }
+    }
     if created {
         if let Some(d) = p.parent() {
             fs::create_dir_all(d).map_err(|e| e.to_string())?;
@@ -288,7 +312,14 @@ fn write_once(root: &Path, bdir: &Path, wrth: &Wrth, p: &Path, uuid: &str, title
         }
     }
     tx.commit().map_err(|e| e.to_string())?;
-    Ok(created)
+    drop(c);
+    Ok(Written { created, stamp: crate::store::stamp_of(&p) })
+}
+
+/// Each file's modified time and size now (None: not there), to notice saves from another computer
+#[tauri::command]
+pub fn wrth_stats(paths: Vec<String>) -> Vec<Option<String>> {
+    paths.iter().map(|p| check_path(p).ok().and_then(|p| crate::store::stamp_of(&p))).collect()
 }
 
 /// A file deleted for good (its backup copy for today is kept first)

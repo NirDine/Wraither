@@ -194,12 +194,31 @@ pub fn store_backups(store: tauri::State<Store>, rel: String) -> Result<Vec<Stri
     Ok(days.iter().filter_map(|d| fs::read_to_string(d.join(&rel)).ok()).collect())
 }
 
-/// A file a cloud app holds for a moment (uploading workspace.json, say) is waited for a few seconds: retry.rs.
-/// Async, so that wait never holds up the window.
+/// A file's modified time (ns) and size, as "<time>-<size>": what a save checks to be sure nothing else (another
+/// computer, through cloud storage) wrote the file since the app last read or wrote it
+pub fn stamp_of(p: &Path) -> Option<String> {
+    let m = fs::metadata(p).ok()?;
+    let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos();
+    Some(format!("{t}-{}", m.len()))
+}
+
 #[tauri::command]
-pub async fn store_write(store: tauri::State<'_, Store>, rel: String, text: String) -> Result<(), String> {
+pub fn store_stat(store: tauri::State<Store>, rel: String) -> Result<Option<String>, String> {
+    Ok(stamp_of(&resolve(&store.root(), &rel)?))
+}
+
+/// A file a cloud app holds for a moment (uploading workspace.json, say) is waited for a few seconds: retry.rs.
+/// Async, so that wait never holds up the window. With `expect`, a file changed since (another computer's save)
+/// isn't written over: "changed". Returns the file's new stamp.
+#[tauri::command]
+pub async fn store_write(store: tauri::State<'_, Store>, rel: String, text: String, expect: Option<String>) -> Result<Option<String>, String> {
     let root = store.root();
     let path = resolve(&root, &rel)?;
+    if let Some(e) = &expect {
+        if path.is_file() && stamp_of(&path).as_ref() != Some(e) {
+            return Err("changed".into());
+        }
+    }
     let dir = path.parent().ok_or("bad path")?;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     backup_before_write(&store.backups(), &rel, &path);
@@ -210,7 +229,8 @@ pub async fn store_write(store: tauri::State<'_, Store>, rel: String, text: Stri
         f.sync_all().map_err(|e| e.to_string())?;
         drop(f);
         fs::rename(&tmp, &path).map_err(|e| e.to_string())
-    })
+    })?;
+    Ok(stamp_of(&path))
 }
 
 #[tauri::command]

@@ -776,7 +776,7 @@ function openPicker() {
   const r = sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : savedRange;
   if (!r || !page.contains(r.commonAncestorContainer)) return;
   showCommentsPanel();
-  const id = 'l' + nextLink++;
+  const id = 'l' + nextLink++ + MARK;
   const span = document.createElement('span');
   span.className = 'il pending'; span.dataset.id = id;
   try { r.surroundContents(span); } catch (err) { span.appendChild(r.extractContents()); r.insertNode(span); }
@@ -798,7 +798,7 @@ function sendToNote() {
   const text = (blocks.length ? [...blocks].filter(b => !b.querySelector('p,li')).map(b => b.textContent) : [box.textContent])
     .map(t => t.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n\n');
   if (!text) { toast('Select some words first'); return; }
-  const id = 'n' + nextNote++;
+  const id = 'n' + nextNote++ + MARK;
   notes.unshift({ id, title: '', body: text, color: newNoteColor(), when: 'Just now' });
   selmenu.hidden = true; sel.removeAllRanges();
   if (!board.hidden) renderGrid();
@@ -812,7 +812,7 @@ function choosePick(o) {
   if (o.type === 'note') noteId = o.n.id;
   else {
     const keys = Object.keys(NOTE_COLORS);
-    noteId = 'n' + nextNote++;
+    noteId = 'n' + nextNote++ + MARK;
     notes.unshift({ id: noteId, title: picker.q.trim(), body: '', color: keys[notes.length % keys.length], when: 'Just now' });
   }
   anchorOf(picker.id).classList.remove('pending');
@@ -882,7 +882,7 @@ function openComposer() {
   const sel = window.getSelection();
   const r = sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : savedRange;
   if (!r || !page.contains(r.commonAncestorContainer)) return;
-  const id = 'c' + nextId++ + '.' + ME.slice(2, 6);   // with this computer's mark: a copy that comes back can't reuse it
+  const id = 'c' + nextId++ + MARK;   // with this computer's mark: a copy that comes back, or the same folder open on another computer, can't reuse it
   const span = document.createElement('span');
   span.className = 'cm pending'; span.dataset.id = id;
   try { r.surroundContents(span); } catch (err) { span.appendChild(r.extractContents()); r.insertNode(span); }
@@ -1583,7 +1583,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && openNoteId
 $('#boardBack').addEventListener('click', closeBoard);
 $('#nsearch').addEventListener('input', e => { boardQ = e.target.value; renderGrid(); });
 $('#newNote').addEventListener('click', () => {
-  const id = 'n' + nextNote++;
+  const id = 'n' + nextNote++ + MARK;
   notes.unshift({ id, title: '', body: '', color: newNoteColor(), when: 'Just now' });
   openNoteId = id; openedFromEssay = false; renderGrid(); renderOpen();
   nopen.querySelector('.ntitle')?.focus();
@@ -3549,6 +3549,9 @@ if (BW && BW.settings) { const s = { ...BW.settings }; delete s.zoomPct; delete 
 // Before this, they were in workspace.json, where they're still read from the first time.
 const DEVICE_KEY = 'we-device', DEVICE_SETTINGS = ['exDir', 'exFolder', 'backup', 'backupDir'];
 const DEVICE = (() => { try { return JSON.parse(localStorage.getItem(DEVICE_KEY)) || null; } catch { return null; } })();
+// this computer, apart from any other with the same projects folder: new ids end in its mark (two computers adding a
+// note at once never both make n12)
+const DEVICE_ID = (DEVICE && DEVICE.id) || crypto.randomUUID().replace(/-/g, '').slice(0, 12), MARK = '.' + DEVICE_ID.slice(0, 5);
 if (DEVICE && DEVICE.settings) for (const k of DEVICE_SETTINGS) if (DEVICE.settings[k] !== undefined) SET[k] = DEVICE.settings[k];
 SET.me = ME;   // this computer's comment-author ID (see PEOPLE)
 SET.names = NAMED;   // the names you gave comment authors (Rename…)
@@ -4123,7 +4126,7 @@ function openAddSource() {
 }
 $('#addSrc').addEventListener('click', openAddSource);
 function addSource(fields) {
-  const s = { id: 's' + nextSrc++, authors: [], title: '', added: 'Today', ...fields }; s.au = shortAu(s);
+  const s = { id: 's' + nextSrc++ + MARK, authors: [], title: '', added: 'Today', ...fields }; s.au = shortAu(s);
   SOURCES.unshift(s); closeModal(); bibSel = s.id; bibQ = ''; $('#bq').value = '';
   renderBibTable(); renderBibPane();
   if (!s.title) $('#sinfo .stitle')?.focus();
@@ -4718,7 +4721,7 @@ function noteAction(k, id) {
   else if (k.startsWith('ncol:')) { n.color = k.slice(5); renderGrid(); render(); }
   else if (k === 'ngoto') { const l = linksOf(id)[0]; closeBoard(); selected = l.id; render(); const a = anchorOf(l.id); if (a) doc.scrollTo({ top: docY(a) - doc.clientHeight / 3, behavior: 'smooth' }); }
   else if (k === 'ncopy') { try { navigator.clipboard.writeText([n.title, n.body].filter(Boolean).join('\n\n')); } catch (er) {} toast('Note copied'); }
-  else if (k === 'ndup') { const c = { ...n, id: 'n' + nextNote++, title: n.title ? n.title + ' (copy)' : '', when: 'Just now' }; notes.splice(notes.indexOf(n) + 1, 0, c); renderGrid(); }
+  else if (k === 'ndup') { const c = { ...n, id: 'n' + nextNote++ + MARK, title: n.title ? n.title + ' (copy)' : '', when: 'Just now' }; notes.splice(notes.indexOf(n) + 1, 0, c); renderGrid(); }
   else if (k === 'ndel') { deleteNote(n); renderGrid(); render(); updateDocNav(); }
 }
 function srcAction(k, id) {
@@ -4762,7 +4765,7 @@ function keepOpening(id, list) {
 // version ids never repeat within a file, even if the saved counter fell behind (an older workspace.json)
 function newVerId(list) {
   const used = new Set(list.map(v => v.id));
-  let id; do { id = 'v' + (100 + verSeq++); } while (used.has(id));
+  let id; do { id = 'v' + (100 + verSeq++) + MARK; } while (used.has(id));
   return id;
 }
 VLAST.main = sig(page.innerHTML); noteOpening('main', page.innerHTML);
@@ -5519,6 +5522,131 @@ async function updateFromGdoc(id, f) {
   app.classList.add('reviewing'); page.contentEditable = 'false'; selmenu.hidden = true;
   draw(); drawRv(true);
   return true;
+}
+/* --- changes from another computer --- */
+// A projects folder in cloud storage can be open on two computers. When the other one saves, persist.js notices (the
+// file's stamp changed) and hands what's on disk here along with what this computer last saved or read (the base).
+// Three-way, so nothing either computer wrote is lost:
+//  • a paragraph only one side changed, added or deleted: that side's version, without asking;
+//  • a paragraph both changed: Accept or Reject, as with a Google Docs update (the text from before and the other
+//    computer's are both saved in History first);
+//  • comments, notes, links and sources: item by item (one changed or added on either side is kept).
+const otherWho = () => ('other' in PEOPLE ? 'other' : (newPerson('other', 'Another computer', 'var(--muted)'), 'other'));
+const J = x => JSON.stringify(x === undefined ? null : x);
+// lists of items with ids, three-way: kept if either side added or changed it; gone if one side deleted it and the
+// other left it as it was. Both changed it: this computer's.
+function mergeById(base = [], ours = [], theirs = [], keyOf = x => x && x.id) {
+  const K = x => J(keyOf(x)), B = new Map((base || []).map(x => [K(x), x])), O = new Map((ours || []).map(x => [K(x), x])), T = new Map((theirs || []).map(x => [K(x), x]));
+  const out = [], seen = new Set();
+  const take = k => {
+    if (seen.has(k)) return; seen.add(k);
+    const b = B.get(k), o = O.get(k), t = T.get(k);
+    if (o === undefined) { if (t !== undefined && (b === undefined || J(t) !== J(b))) out.push(t); return; }
+    if (t === undefined) { if (b === undefined || J(o) !== J(b)) out.push(o); return; }
+    out.push(J(o) === J(b) ? t : J(t) === J(b) ? o : merge3(b, o, t));
+  };
+  (ours || []).forEach(x => take(K(x))); (theirs || []).forEach(x => take(K(x)));
+  return out;
+}
+// any JSON, three-way: what one side changed wins; objects merge key by key, lists item by item (by id, name, key
+// or time); a value both changed: this computer's
+function merge3(b, o, t) {
+  if (J(o) === J(b)) return t;
+  if (J(t) === J(b) || J(o) === J(t)) return o;
+  if (Array.isArray(o) && Array.isArray(t)) {
+    const keyOf = x => x && typeof x === 'object' ? (x.id ?? x.name ?? x.key ?? x.at) : x;
+    if ([...o, ...t].every(x => keyOf(x) !== undefined)) return mergeById(Array.isArray(b) ? b : [], o, t, keyOf);
+    return o;
+  }
+  if (o && t && typeof o === 'object' && typeof t === 'object') {
+    const out = {};
+    for (const k of new Set([...Object.keys(o), ...Object.keys(t)])) {
+      const v = merge3(b && typeof b === 'object' ? b[k] : undefined, o[k], t[k]);
+      if (v !== undefined) out[k] = v;
+    }
+    return out;
+  }
+  return o;
+}
+// a file's comments, notes, links, sources and settings as the other computer saved them
+function incomingData(id, theirsRaw, baseRaw) {
+  let T = {}, B = {}; try { T = JSON.parse(theirsRaw || '{}'); } catch {} try { B = JSON.parse(baseRaw || '{}'); } catch {}
+  const O = JSON.parse(J(fileDataOf(id)));
+  const d = Object.fromEntries(['comments', 'notes', 'links', 'sources'].map(k => [k, mergeById(B[k], O[k], T[k])]));
+  if (id === DATAKEY) { comments = d.comments; notes = d.notes; links = d.links; SOURCES = d.sources; SOURCES.forEach(s => { s.au = shortAu(s); }); }
+  else FILEDATA[id] = { ...(FILEDATA[id] || {}), ...d };
+  const fs = merge3(B.fileset, FILESET[id], T.fileset); if (fs) FILESET[id] = fs;
+  if (T.people) addPeople(T.people, id);
+}
+// versions the other computer added (each computer's version ids carry its own mark, so they never collide)
+function incomingVersions(id, raws) {
+  const list = versionsOf(id), have = new Set(list.map(v => v.id));
+  for (const raw of raws || []) { try { const v = JSON.parse(raw); if (v && v.id && !have.has(v.id) && !VGONE.has(id + '|' + v.id)) { list.push(v); have.add(v.id); } } catch {} }
+  list.sort((a, b) => (a.at || 0) - (b.at || 0));
+}
+// The file's text. Returns false when it can't be done now (a review is open on that file): persist.js tries again.
+function incomingText(id, theirs, base) {
+  const onIt = TABS.onPage === id, t = tabOf(id) || TABS.cache[id];
+  const ours = onIt ? page.innerHTML : t ? t.html : null;
+  if (theirs == null || theirs === ours) return true;
+  const name = fileNameOf(id);
+  // the caret stays where it was (counted in characters from the top), so typing goes on where you were
+  const keepCaret = f => { const at = document.activeElement === page ? caretOff() : null; f(); if (at != null) setCaretOff(at); };
+  const put = html => { if (onIt) { histFlush?.(); keepCaret(() => { page.innerHTML = html; }); render(); onEdit(); updateWords(); updateDocNav(); drawFootnotes?.(true); } else if (t) t.html = html; };
+  // nothing changed here since the last save: it simply takes the other computer's text (Undo brings yours back)
+  if (ours == null || ours === base) { put(theirs); if (onIt) toast(`“${name}” was updated on another computer`); return true; }
+  // both changed it. The other computer's text is kept in History whatever happens.
+  if (onIt && RV) return false;
+  saveVersion(id, 'From another computer', theirs, true);
+  if (!onIt) { toast(`“${name}” was also changed on another computer · its text is in History`); return true; }
+  saveVersion(id, 'Before changes from another computer', ours, true);
+  const BH = new Set(mBlocks(base || '').map(b => b.outerHTML));
+  const myB = mBlocks(ours), tB = mBlocks(theirs), ops = mAlign(myB, tB), plan = [], items = [];
+  const wrapped = (html, tag, rid, attrs) => { const w = document.createElement('div'); w.innerHTML = html; const el = w.firstElementChild; Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v)); mWrap(el, tag, rid); return el.outerHTML; };
+  for (const [k, i, j] of ops) {
+    const m = i != null ? myB[i].outerHTML : null, th = j != null ? tB[j].outerHTML : null;
+    if (k === 'same') { plan.push({ k: 'same', mine: m }); continue; }
+    if (k === 'del') { if (!BH.has(m)) plan.push({ k: 'same', mine: m }); continue; }        // added here: stays; deleted there and untouched here: goes
+    if (k === 'add') { if (!BH.has(th)) plan.push({ k: 'same', mine: th }); continue; }      // added there: comes in; deleted here: stays deleted
+    if (BH.has(m)) { plan.push({ k: 'same', mine: th }); continue; }                          // only the other computer changed it
+    if (BH.has(th)) { plan.push({ k: 'same', mine: m }); continue; }                          // only this one did
+    const rid = 'x' + (items.length + 1), lists = /^(UL|OL)$/.test(myB[i].tagName) || /^(UL|OL)$/.test(tB[j].tagName);
+    plan.push({ k, rid, mine: m, theirs: th, show: lists ? wrapped(m, 'del', rid, { 'data-rvgone': rid }) + wrapped(th, 'ins', rid, { 'data-rvp': rid, class: 'rvp' })
+      : mWordDiff(myB[i].textContent, tB[j].textContent, tB[j].tagName.toLowerCase(), rid).outerHTML });
+    items.push({ id: rid, label: `Changed “${rvClip(mText(tB[j]))}”` });
+  }
+  const finishUp = () => { render(); onEdit(); updateWords(); updateDocNav(); drawFootnotes?.(true); saveVersion(id, 'With changes from another computer', page.innerHTML, true); };
+  if (!items.length) { histFlush?.(); keepCaret(() => { page.innerHTML = plan.map(e => e.mine).join(''); }); finishUp(); toast(`“${name}” was also changed on another computer · both sets of changes are in`); return true; }
+  const draw = () => {
+    let sp = page.parentElement; while (sp && !/(auto|scroll)/.test(getComputedStyle(sp).overflowY)) sp = sp.parentElement;
+    const sc = sp?.scrollTop;
+    page.innerHTML = plan.map(e => e.k === 'same' ? e.mine : !(e.rid in RV.res) ? e.show : RV.res[e.rid] ? (e.theirs || '') : (e.mine || '')).join('');
+    if (sp && sc != null) sp.scrollTop = sc;
+    render();
+  };
+  const finish = acc => { finishUp(); toast(`${acc} of ${items.length} ${items.length === 1 ? 'change' : 'changes'} from the other computer taken · both texts from before are in History`); };
+  RV = { items, cur: 0, res: {}, before: ours, safe: ours, who: otherWho(), plan: true, onResolve: draw, onDone: finish };
+  histReset();
+  app.classList.add('reviewing'); page.contentEditable = 'false'; selmenu.hidden = true;
+  draw(); drawRv(true);
+  toast(`“${name}” was also changed on another computer · ${items.length === 1 ? 'one paragraph both changed' : items.length + ' paragraphs both changed'} to go through`);
+  return true;
+}
+// The workspace (projects, sections, settings, your dictionary, stats) as merged by persist.js: put in place.
+function applyWorkspace(m) {
+  if (Array.isArray(m.projects)) { PROJECTS.length = 0; PROJECTS.push(...m.projects); }
+  const g = m.gallery || {};
+  Object.assign(GAL, { sections: g.sections || GAL.sections, of: g.of || {}, names: g.names || {}, nextSec: g.nextSec || GAL.nextSec, sort: g.sort || GAL.sort, trashAt: g.trashAt || {}, order: g.order || [] });
+  ['trash', 'gone', 'collapsed'].forEach(k => { GAL[k] = new Set(g[k] || []); });
+  if (m.fileAt) { for (const k of Object.keys(FILEAT)) if (!(k in m.fileAt)) delete FILEAT[k]; Object.assign(FILEAT, m.fileAt); }
+  if (Array.isArray(m.userWords)) { USERWORDS.length = 0; USERWORDS.push(...m.userWords); }
+  if (m.settings) { const s = { ...m.settings }; for (const k of ['zoomPct', 'rail', 'folder', 'me', 'names', ...DEVICE_SETTINGS]) delete s[k]; Object.assign(SET, s); applySettings(); }
+  if (m.stats) Object.assign(STATS, m.stats);
+  const c = m.counters || {};
+  nextId = Math.max(nextId, c.nextId || 0); nextNote = Math.max(nextNote, c.nextNote || 0); nextLink = Math.max(nextLink, c.nextLink || 0);
+  nextSrc = Math.max(nextSrc, c.nextSrc || 0); verSeq = Math.max(verSeq, c.verSeq || 0);
+  if (!gallery.hidden) renderGallery();
+  renderTabs();
 }
 function openGdoc(url = '', go = false) {
   closeFly();

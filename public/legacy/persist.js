@@ -69,7 +69,7 @@
   // This computer's own state: the open tabs, the one in front, where each is scrolled, and whether the editor or
   // the gallery was showing (the next start opens them the same way: restoreTabs in app.js), and the export folders
   function device() {
-    return { session: { tabs: TABS.list.map(t => t.id), active: TABS.active, editor: gallery.hidden,
+    return { id: DEVICE_ID, session: { tabs: TABS.list.map(t => t.id), active: TABS.active, editor: gallery.hidden,
       scroll: Object.fromEntries(TABS.list.map(t => [t.id, Math.round(t.scroll || 0)])) },
       settings: Object.fromEntries(DEVICE_SETTINGS.map(k => [k, SET[k]])) };
   }
@@ -97,6 +97,10 @@
 
   const written = {};   // "workspace.json", "<id>|html", "<id>|data", "<id>|v|<version id>" → text last written (or read)
   if (window.BOOT && BOOT.written) Object.assign(written, BOOT.written);
+  // each file's modified time and size when last read or written ("workspace.json" too): different now means another
+  // computer saved it (the projects folder is in cloud storage). Its changes are brought in before anything is written.
+  const stamps = (window.BOOT && BOOT.stamps) || {};
+  invoke('store_stat', { rel: 'workspace.json' }).then(s => { if (s && !stamps['workspace.json']) stamps['workspace.json'] = s; }).catch(() => {});
   const taken = new Set(Object.values(LIB).map(e => String(e.path).toLowerCase()));
 
   // a new file's place: the projects folder, named after its title
@@ -115,8 +119,9 @@
     const gone = [...VGONE].filter(k => k.startsWith(id + '|')).map(k => k.slice(id.length + 1)).filter(vid => written[`${id}|v|${vid}`] !== undefined && !list.some(v => v.id === vid));
     const htmlChanged = html != null && written[`${id}|html`] !== html, dataChanged = written[`${id}|data`] !== data;
     if (!htmlChanged && !dataChanged && !rows.length && !gone.length && !e.fresh) return;
-    const created = await invoke('wrth_write', { path: absPath(root(), e.path), uuid: e.uuid, title: titleOf(id),
-      html: htmlChanged ? html : null, data: dataChanged ? data : null, versions: rows, gone });
+    const r = await invoke('wrth_write', { path: absPath(root(), e.path), uuid: e.uuid, title: titleOf(id),
+      html: htmlChanged ? html : null, data: dataChanged ? data : null, versions: rows, gone, expect: e.fresh ? null : stamps[id] || null });
+    const created = r.created; if (r.stamp) stamps[id] = r.stamp;
     if (created && !e.fresh) toast(`“${titleOf(id)}” wasn’t where it was saved, so it was saved there again.`);
     e.fresh = false;
     if (htmlChanged) written[`${id}|html`] = html;
@@ -132,15 +137,19 @@
     let err = null;
     try {
       if (typeof histFlush === 'function') histFlush();
+      await checkIncoming();
       const texts = fileTexts();
       const ids = new Set([...Object.keys(texts), ...Object.keys(VERS).filter(id => (VERS[id] || []).length && LIB[id])]);
       for (const id of ids) {
         try { await saveFile(id, texts[id]); }
-        catch (e) { console.error('save failed', id, e); err = err || `${titleOf(id)}: ${e}`; }
+        catch (e) { if (String(e) === 'changed') { await incomingFile(id); continue; } console.error('save failed', id, e); err = err || `${titleOf(id)}: ${e}`; }
       }
       saveDevice();
       const ws = json(workspace(texts));
-      if (written['workspace.json'] !== ws) { await invoke('store_write', { rel: 'workspace.json', text: ws }); written['workspace.json'] = ws; }
+      if (written['workspace.json'] !== ws) {
+        try { const s = await invoke('store_write', { rel: 'workspace.json', text: ws, expect: stamps['workspace.json'] || null }); written['workspace.json'] = ws; if (s) stamps['workspace.json'] = s; }
+        catch (e) { if (String(e) !== 'changed') throw e; await incomingWorkspace(); }   // written next time, with the other computer's changes in
+      }
     } catch (e) { err = err || String(e); console.error('save failed', e); }
     finally { busy = false; }
     if (err) {
@@ -154,6 +163,68 @@
       if (typeof SYNC !== 'undefined' && (SYNC.state === 'saving' || SYNC.state === 'error')) window.ED_saveState?.('saved');
     }
   }
+  // --- Saves from another computer (the projects folder in cloud storage, open there too) ---
+  // Each save first looks at every file's stamp; one that changed is read and its changes brought in (app.js:
+  // incomingText, incomingData, incomingVersions), and what it had becomes the base for the next comparison.
+  async function checkIncoming() {
+    const ids = Object.keys(LIB).filter(id => !LIB[id].fresh && !MISSING[id] && stamps[id]);
+    if (ids.length) {
+      const now = await invoke('wrth_stats', { paths: ids.map(id => absPath(root(), LIB[id].path)) });
+      for (let i = 0; i < ids.length; i++) if (now[i] && now[i] !== stamps[ids[i]]) await incomingFile(ids[i]);
+    }
+    const ws = await invoke('store_stat', { rel: 'workspace.json' });
+    if (ws && stamps['workspace.json'] && ws !== stamps['workspace.json']) await incomingWorkspace();
+  }
+  // what a .wrth file holds, as the base for what's saved next
+  function took(id, f) {
+    written[`${id}|html`] = f.html; written[`${id}|data`] = f.data;
+    for (const raw of f.versions || []) { try { const v = JSON.parse(raw); if (v && v.id) written[`${id}|v|${v.id}`] = raw; } catch {} }
+    if (f.stamp) stamps[id] = f.stamp;
+  }
+  async function incomingFile(id) {
+    const e = LIB[id]; if (!e || e.fresh) return;
+    let f; try { f = await invoke('wrth_read', { path: absPath(root(), e.path), look: true }); } catch { return; }   // held or half-synced: next time
+    if (!f.stamp) return;                                                                          // changed while it was read: next time
+    if (!incomingText(id, f.html, written[`${id}|html`])) return;                                  // a review is open on it: after that
+    incomingData(id, f.data, written[`${id}|data`]);
+    incomingVersions(id, f.versions);
+    took(id, f);
+  }
+  // A project the other computer added: read in like the ones at start
+  async function incomingNew(id) {
+    let f; try { f = await invoke('wrth_read', { path: absPath(root(), LIB[id].path), look: true }); } catch { return; }
+    if (f.uuid) LIB[id].uuid = f.uuid;
+    TABS.cache[id] = { id, title: f.title || stemOf(LIB[id].path), html: f.html };
+    const list = []; for (const raw of f.versions || []) { try { const v = JSON.parse(raw); if (v && v.id) list.push(v); } catch {} }
+    VERS[id] = list;
+    let d = {}; try { d = f.data ? JSON.parse(f.data) : {}; } catch {}
+    FILEDATA[id] = { comments: d.comments || [], notes: d.notes || [], links: d.links || [], sources: d.sources || [] };
+    if (d.fileset) FILESET[id] = d.fileset;
+    if (d.people) addPeople(d.people, id);
+    took(id, f);
+  }
+  async function incomingWorkspace() {
+    const s1 = await invoke('store_stat', { rel: 'workspace.json' }), raw = await invoke('store_read', { rel: 'workspace.json' }).catch(() => null);
+    if (raw == null || s1 !== await invoke('store_stat', { rel: 'workspace.json' })) return;   // changing as it's read: next time
+    let T, B = {}; try { T = JSON.parse(raw); } catch { return; }                                // half-synced: next time
+    try { B = JSON.parse(written['workspace.json'] || '{}'); } catch {}
+    const m = merge3(B, JSON.parse(json(workspace(fileTexts()))), T);
+    // the library: projects added, moved or renamed there
+    const lib = m.library || {};
+    for (const [id, x] of Object.entries(lib)) {
+      if (!LIB[id]) { LIB[id] = { path: x.path, uuid: x.uuid }; taken.add(String(x.path).toLowerCase()); await incomingNew(id); }
+      else if (x.path !== LIB[id].path && !LIB[id].fresh) { taken.delete(String(LIB[id].path).toLowerCase()); LIB[id].path = x.path; taken.add(String(x.path).toLowerCase()); }
+    }
+    // deleted there for good, and not open here: gone here too (open, it's saved again)
+    for (const id of Object.keys(LIB)) if (!(id in lib) && !LIB[id].fresh && !tabOf(id) && !onPage(id) && id in (B.library || {})) {
+      taken.delete(String(LIB[id].path).toLowerCase()); delete LIB[id]; delete TABS.cache[id]; delete VERS[id]; delete FILEDATA[id]; delete stamps[id];
+      Object.keys(written).filter(k => k.startsWith(id + '|')).forEach(k => delete written[k]);
+    }
+    if (window.BOOT && BOOT.ws && m.fileMeta) BOOT.ws.fileMeta = m.fileMeta;
+    applyWorkspace(m);
+    written['workspace.json'] = raw; stamps['workspace.json'] = s1;
+  }
+
   // Before the projects folder is switched to another computer's (Settings › Cloud storage › Use): one last save
   // here, then nothing more is written, so none of this computer's state lands in that folder. The page then loads
   // again from the new folder; resume() is for when the switch fails.
@@ -169,7 +240,7 @@
     const e = LIB[id];
     if (e && keepText) {
       const gone = Object.keys(written).filter(k => k.startsWith(`${id}|v|`)).map(k => k.slice(id.length + 3));
-      try { await invoke('wrth_write', { path: absPath(root(), e.path), uuid: e.uuid, title: titleOf(id), html: null, data: null, versions: [], gone }); gone.forEach(v => delete written[`${id}|v|${v}`]); }
+      try { await invoke('wrth_write', { path: absPath(root(), e.path), uuid: e.uuid, title: titleOf(id), html: null, data: null, versions: [], gone }); gone.forEach(v => delete written[`${id}|v|${v}`]); stamps[id] = (await invoke('wrth_stats', { paths: [absPath(root(), e.path)] }))[0] || stamps[id]; }
       catch (err) { console.error('could not clear versions of', id, err); }
     } else if (e) {
       try { await invoke('wrth_remove', { path: absPath(root(), e.path) }); } catch (err) { console.error('could not remove', id, err); }

@@ -1328,7 +1328,8 @@ function drawSave() {
   const st = SYNC.state, sv = $('#save'), ico = st === 'saving' ? 'syncing' : st === 'error' ? 'cloudoff' : 'saved';
   sv.className = 'save ' + (st === 'error' ? 'offline' : st);
   const ic = $('#saveIco'); if (ic.dataset.cur !== ico) { ic.dataset.cur = ico; ic.innerHTML = icon(ico, 16); }
-  $('#saveLabel').textContent = { saving: 'Saving…', error: 'Not saved' }[st] || 'Saved';
+  let c = null; try { c = CLOUD.list.length ? cloudHere() : null; } catch {}   // in a cloud folder: where it goes from here (CLOUD is set up further down)
+  $('#saveLabel').textContent = { saving: 'Saving…', error: 'Not saved' }[st] || (c ? `Saved to ${c.label}` : 'Saved');
   $('#saveAgo').textContent = st === 'error' ? '· changes are kept, retrying' : st === 'saved' ? '· ' + agoText(SYNC.at) : '';
   if (!$('#syncPop').hidden) drawSyncPop();
 }
@@ -1341,7 +1342,7 @@ function drawSyncPop() {
        <div class="sr"><span>Last saved</span><b>${agoText(SYNC.at)}</b></div>
        <div class="sbtns"><button data-sync="retry">Try again</button><button data-sync="reveal">Show folder</button></div>`
     : `<div class="sh">${icon('saved', 16)}${SYNC.state === 'saving' ? 'Saving…' : 'All changes saved'}</div>
-       <p>Saved in the projects folder on this computer as you write.${SET?.backup ? ' A copy goes to your backup folder once a day.' : ''}</p>
+       <p>${(() => { const c = CLOUD.list.length ? cloudHere() : null; return c ? `Saved as you write to your ${esc(c.label)} folder on this computer; ${esc(c.label)} uploads it from there.` : 'Saved in the projects folder on this computer as you write.'; })()}${SET?.backup ? ' A copy goes to your backup folder once a day.' : ''}</p>
        <div class="sr"><span>Last saved</span><b>${SYNC.state === 'saving' ? 'now' : agoText(SYNC.at)}</b></div>
        <div class="sbtns"><button data-sync="history">Version history</button><button data-sync="reveal">Show folder</button></div>`;
 }
@@ -3539,7 +3540,7 @@ var SET = {   // var, not const: some renderers run at load before this line, an
   style: 'Chicago author-date',
   folder: '~/Documents/Writing', versions: '90 days', backup: false, backupDir: '',
   exFmt: 'PDF', exSize: 'A4', exFont: 'Same as the editor', exFolder: '',
-  zoomPct: Math.round(TZ.z * 100) + '%', motion: true, sendKey: 'Ctrl Enter', syncAgo: true,
+  zoomPct: Math.round(TZ.z * 100) + '%', motion: true, sendKey: 'Ctrl Enter', syncAgo: true, keepLocal: true,
   impComments: 'Keep as comments', impTitle: true, sprMin: '25 min', sprFocus: true, sprLock: false
 };
 // Saved settings. Zoom and the sidebar's width are per screen (kept in this computer's local storage), never in the folder.
@@ -3547,7 +3548,7 @@ if (BW && BW.settings) { const s = { ...BW.settings }; delete s.zoomPct; delete 
 // What belongs to this computer, not the projects folder (persist.js keeps it): the open tabs and the export
 // folders. A folder shared by two computers through cloud storage then holds nothing either one keeps changing.
 // Before this, they were in workspace.json, where they're still read from the first time.
-const DEVICE_KEY = 'we-device', DEVICE_SETTINGS = ['exDir', 'exFolder', 'backup', 'backupDir'];
+const DEVICE_KEY = 'we-device', DEVICE_SETTINGS = ['exDir', 'exFolder', 'backup', 'backupDir', 'keepLocal'];
 const DEVICE = (() => { try { return JSON.parse(localStorage.getItem(DEVICE_KEY)) || null; } catch { return null; } })();
 // this computer, apart from any other with the same projects folder: new ids end in its mark (two computers adding a
 // note at once never both make n12)
@@ -3602,6 +3603,12 @@ async function pickPath(k) {
 const CLOUD = { list: [], ready: null };
 CLOUD.ready = window.__TAURI__ ? __TAURI__.core.invoke('cloud_folders').then(l => { CLOUD.list = l || []; }).catch(e => console.error('cloud folders', e)) : Promise.resolve();
 // the cloud folder the projects folder is in, if any
+// Settings › Keep on this computer (on unless turned off, per computer): the projects folder stays downloaded (cloud.rs)
+function keepLocal() {
+  if (!DESK || !cloudHere()) return;
+  __TAURI__.core.invoke('cloud_pin', { on: SET.keepLocal !== false }).catch(e => console.error('keep on this computer', e));
+}
+CLOUD.ready.then(() => { drawSave(); if (SET.keepLocal !== false && !window.BOOT_ERROR && !(window.BOOT && BOOT.rootMissing)) keepLocal(); });
 function cloudHere() {
   const f = (SET.folder || '').toLowerCase().replace(/[\\/]+$/, '');
   return CLOUD.list.find(c => { const p = c.path.toLowerCase().replace(/[\\/]+$/, ''); return f === p || f.startsWith(p + '\\'); }) || null;
@@ -3617,6 +3624,7 @@ async function cloudMove(c) {
     SET.folder = root; if (window.BOOT) BOOT.root = root;
     // (on a first start the old folder holds only the starter file: no need to mention it)
     toast(window.BOOT && !BOOT.ws ? `Your writing is now in ${c.label}.` : `Your writing is now in ${c.label}. The old folder is still at ${old}; delete it when you’re ready.`);
+    keepLocal(); drawSave();
   } catch (e) {
     if (String(e) === 'exists') { c.has_wraither = true; return cloudOffer(c); }
     toast(`Couldn’t move to ${c.label}: ${String(e).slice(0, 100)}`);
@@ -3781,6 +3789,7 @@ const SETTINGS = [
   ['files', 'Files & saving', 'folder', 'Everything saves as you type, to the projects folder on this computer.', [
     ['folder', 'Projects folder', 'Every project, its versions and settings. Moving it copies everything, then switches.', ['path']],
     ['cloud', 'Cloud storage', 'Keeps your writing backed up, and on your other computers. The cloud app on this computer does the uploading; Wraither only saves to its folder.', ['cloud']],
+    ['keepLocal', 'Keep on this computer', 'Your projects stay downloaded, so they open with no connection. Off, the cloud app may keep only the ones you open lately.', ['toggle']],
     ['versions', 'Keep automatic versions for', 'Versions you named are kept until you delete them.', ['select', ['30 days', '90 days', '1 year', 'Forever']]],
     ['syncAgo', 'Show when it last saved', 'The “· just now” after Saved in the footer.', ['toggle']],
     ['backup', 'Back up to a second folder', 'A copy of every project, once a day. The last 30 days are kept.', ['toggle']],
@@ -3816,7 +3825,7 @@ function setControl(k, c) {
 function renderSettings() {
   const q = setQ.trim().toLowerCase(), m = (...s) => !q || s.join(' ').toLowerCase().includes(q);
   const html = SETTINGS.map(([id, title, , intro, rows]) => {
-    const shown = rows.filter(r => r[0] === 'preview' ? !q : m(title, r[1], r[2]));
+    const shown = rows.filter(r => (r[0] !== 'keepLocal' || (DESK && cloudHere())) && (r[0] === 'preview' ? !q : m(title, r[1], r[2])));
     if (!shown.length) return '';
     return `<section class="sgrp" id="set-${id}"><h3>${title}</h3>${intro && !q ? `<p>${intro}</p>` : ''}${shown.map(([k, l, h, c]) => k === 'preview'
       ? `<div class="sprev"><div class="w" style="font-family:${FONTS[SET.font]};font-size:${SET.size}px;line-height:${SPACING[SET.spacing]};max-width:${Math.round(WIDTHS[SET.width] * .62)}px"><h4>The Case for Writing Slowly</h4><p>Most of what I write begins as a mess. A sentence arrives half-formed, then another that contradicts it.</p></div></div>`
@@ -3875,6 +3884,7 @@ function applySettings() {
 }
 // settings that reach into other screens: run when one of them changes
 function settingChanged(k) {
+  if (k === 'keepLocal') { keepLocal(); return; }
   if (k === 'backup' && DESK) {   // on: pick the folder if there's none yet; off: stop (backups already made stay)
     if (SET.backup) { SET.backup = false; renderSettingsKeep(); pickPath('backupDir'); }
     else __TAURI__.core.invoke('backup_set', { dest: null }).then(() => { SET.backupDir = ''; renderSettingsKeep(); }).catch(e => toast(String(e)));

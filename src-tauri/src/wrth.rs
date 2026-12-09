@@ -497,3 +497,37 @@ pub fn snapshot_many(paths: &[String], dir: &Path) -> usize {
     }
     failed
 }
+
+/// The uuid a .wrth file has inside (None: not a .wrth file, or it couldn't be read)
+fn uuid_of(p: &Path) -> Option<String> {
+    let c = Connection::open_with_flags(p, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).ok()?;
+    c.query_row("SELECT v FROM meta WHERE k='uuid'", [], |r| r.get(0)).ok()
+}
+
+fn find_in(d: &Path, uuid: &str, depth: u32) -> Option<PathBuf> {
+    let mut dirs = vec![];
+    for e in fs::read_dir(d).ok()?.flatten() {
+        let (p, name) = (e.path(), e.file_name().to_string_lossy().into_owned());
+        if e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+            if depth < 5 && !name.starts_with('.') && name != crate::store::BACKUPS {
+                dirs.push(p);
+            }
+        } else if p.extension().and_then(|x| x.to_str()).is_some_and(|x| x.eq_ignore_ascii_case(EXT)) && uuid_of(&p).as_deref() == Some(uuid) {
+            return Some(p);
+        }
+    }
+    dirs.iter().find_map(|p| find_in(p, uuid, depth + 1))
+}
+
+/// A project that isn't where the library says (renamed or moved on another computer before its workspace.json
+/// synced here): looked for in the projects folder by the uuid inside it
+#[tauri::command]
+pub async fn wrth_find(store: tauri::State<'_, Store>, uuid: String) -> Result<Option<String>, String> {
+    if uuid.is_empty() {
+        return Ok(None);
+    }
+    let root = store.root_path();
+    tauri::async_runtime::spawn_blocking(move || find_in(&root, &uuid, 0).map(|p| p.to_string_lossy().into_owned()))
+        .await
+        .map_err(|e| e.to_string())
+}

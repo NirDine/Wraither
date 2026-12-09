@@ -168,3 +168,48 @@ pub fn in_cloud(p: &Path) -> bool {
 pub fn device_name() -> String {
     std::env::var("COMPUTERNAME").unwrap_or_default()
 }
+
+// "Always keep on this device": the Windows attribute cloud apps that use the Cloud Files API (OneDrive, Dropbox)
+// read to keep a file downloaded, so the projects are there with no connection. Set on the projects folder and
+// everything in it; files added later inherit it from the folder. A cloud folder that doesn't take it (Google
+// Drive's own drive) is left as it is.
+const PINNED: u32 = 0x0008_0000;
+const UNPINNED: u32 = 0x0010_0000;
+
+fn wide(p: &Path) -> Vec<u16> {
+    use std::os::windows::ffi::OsStrExt;
+    p.as_os_str().encode_wide().chain(std::iter::once(0)).collect()
+}
+
+fn attrs(p: &Path) -> Option<u32> {
+    use windows_sys::Win32::Storage::FileSystem::{GetFileAttributesW, INVALID_FILE_ATTRIBUTES};
+    let a = unsafe { GetFileAttributesW(wide(p).as_ptr()) };
+    (a != INVALID_FILE_ATTRIBUTES).then_some(a)
+}
+
+fn pin(p: &Path, on: bool, depth: u32) {
+    use windows_sys::Win32::Storage::FileSystem::SetFileAttributesW;
+    if let Some(a) = attrs(p) {
+        let b = if on { (a | PINNED) & !UNPINNED } else { a & !PINNED };
+        if b != a {
+            unsafe { SetFileAttributesW(wide(p).as_ptr(), b) };
+        }
+    }
+    if depth < 6 && p.is_dir() {
+        for e in std::fs::read_dir(p).into_iter().flatten().flatten() {
+            pin(&e.path(), on, depth + 1);
+        }
+    }
+}
+
+/// Keeps the projects folder downloaded on this computer (or lets the cloud app decide again). Only for a projects
+/// folder inside a cloud folder.
+#[tauri::command]
+pub async fn cloud_pin(store: tauri::State<'_, Store>, on: bool) -> Result<bool, String> {
+    let root = store.root_path();
+    if !in_cloud(&root) {
+        return Ok(false);
+    }
+    tauri::async_runtime::spawn_blocking(move || pin(&root, on, 0)).await.map_err(|e| e.to_string())?;
+    Ok(true)
+}

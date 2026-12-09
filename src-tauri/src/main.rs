@@ -138,7 +138,9 @@ fn main() {
             cloud::cloud_folders,
             cloud::cloud_move,
             cloud::cloud_use,
-            cloud::device_name
+            cloud::device_name,
+            cloud::cloud_pin,
+            wrth::wrth_find
         ])
         .setup(move |app| {
             // The projects folder: Documents\Wraither (Settings › Files & saving can move it). A folder made before

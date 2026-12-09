@@ -80,6 +80,16 @@
       boot.lib[id] = { ...e };
       try { fill(boot, id, await inv('wrth_read', { path: absPath(boot.root, e.path) })); }
       catch (err) {
+        // not where the library says, but in the projects folder under another name (renamed or moved on another
+        // computer before its workspace.json synced here): found by the uuid inside it
+        if (/^missing/.test(String(err)) && e.uuid) {
+          const at = await inv('wrth_find', { uuid: e.uuid }).catch(() => null);
+          if (at) {
+            const r = boot.root.replace(/[\\/]+$/, '') + '\\';
+            boot.lib[id].path = at.toLowerCase().startsWith(r.toLowerCase()) ? at.slice(r.length) : at;
+            try { fill(boot, id, await inv('wrth_read', { path: at })); continue; } catch {}
+          }
+        }
         boot.missing[id] = String(err);
         const t = (boot.ws.fileMeta && boot.ws.fileMeta[id] && boot.ws.fileMeta[id].title) || id;
         boot.notes.push(/^missing/.test(String(err)) ? `“${t}” wasn’t found at ${absPath(boot.root, e.path)}. It’s left out until it’s back.` : `Couldn’t open “${t}”: ${err}`);

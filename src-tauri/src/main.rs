@@ -137,7 +137,8 @@ fn main() {
             gdoc::gdoc_fetch,
             cloud::cloud_folders,
             cloud::cloud_move,
-            cloud::cloud_use
+            cloud::cloud_use,
+            cloud::device_name
         ])
         .setup(move |app| {
             // The projects folder: Documents\Wraither (Settings › Files & saving can move it). A folder made before

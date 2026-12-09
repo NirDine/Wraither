@@ -5648,6 +5648,26 @@ function applyWorkspace(m) {
   if (!gallery.hidden) renderGallery();
   renderTabs();
 }
+// A conflict copy of a project (persist.js, findConflicts): the cloud app kept both because two computers saved it
+// before either had synced. Bringing it in: what only the copy has comes in, what only this one has stays, and
+// paragraphs that differ come up to Accept or Reject (the copy's text is saved in History first). Then the copy goes.
+function conflictAsk(id, f, done) {
+  if (modal.innerHTML) { setTimeout(() => conflictAsk(id, f, done), 5000); return; }
+  const name = fileNameOf(id), c = CLOUD.list.find(x => (BOOT.root || '').toLowerCase().startsWith(x.path.toLowerCase()));
+  modal.innerHTML = `<div class="scrim"><div class="dialog gdoc" role="dialog" aria-modal="true" aria-label="Two copies of ${esc(name)}">
+    <h3>Two copies of “${esc(name)}”</h3>
+    <p class="gdhint">It was saved on two computers at once, so ${c ? esc(c.label) : 'your cloud storage'} kept both. Bring the other copy’s changes into this one? Paragraphs that differ come up to accept or reject, and the other copy is then removed. A backup of it is kept.</p>
+    <div class="dact"><button class="cancel" data-close>Not now</button><button class="post" data-conflictgo>Bring changes in</button></div></div></div>`;
+  modal.querySelector('[data-conflictgo]').onclick = async () => {
+    closeModal(); app.classList.remove('at-gallery'); gallery.hidden = true; openTab(name); setNav('home');
+    if (TABS.onPage !== id || RV) { toast(`Couldn’t open “${name}” to bring the changes in`); return; }
+    incomingData(id, f.data, '{}');
+    incomingVersions(id, f.versions);
+    incomingText(id, f.html, null);
+    await window.PERSIST?.save();
+    await done();
+  };
+}
 function openGdoc(url = '', go = false) {
   closeFly();
   modal.innerHTML = `<div class="scrim"><div class="dialog gdoc" role="dialog" aria-modal="true" aria-label="Import from Google Docs">

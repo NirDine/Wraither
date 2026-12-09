@@ -162,3 +162,9 @@ pub fn in_cloud(p: &Path) -> bool {
         l == c || l.starts_with(&format!("{c}\\"))
     })
 }
+
+/// This computer's name, for the note of what it has open ("Also open on LAPTOP")
+#[tauri::command]
+pub fn device_name() -> String {
+    std::env::var("COMPUTERNAME").unwrap_or_default()
+}

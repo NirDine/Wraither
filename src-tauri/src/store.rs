@@ -80,6 +80,9 @@ pub fn copy_tree(src: &Path, dst: &Path, skip: &[&str]) -> std::io::Result<usize
 }
 
 /// Only plain relative paths made of ordinary names: no drive, no root, no "..", no odd characters.
+/// each computer's note of the projects it has open (the projects folder in cloud storage: persist.js, beat)
+pub const OPEN_DIR: &str = ".open";
+
 fn resolve(root: &Path, rel: &str) -> Result<PathBuf, String> {
     let p = Path::new(rel);
     if rel.is_empty() || rel.len() > 260 {
@@ -89,7 +92,7 @@ fn resolve(root: &Path, rel: &str) -> Result<PathBuf, String> {
         match c {
             Component::Normal(s) => {
                 let s = s.to_str().ok_or("bad path")?;
-                if !s.chars().all(|ch| ch.is_ascii_alphanumeric() || "._- ".contains(ch)) || s.starts_with('.') {
+                if !s.chars().all(|ch| ch.is_ascii_alphanumeric() || "._- ".contains(ch)) || (s.starts_with('.') && s != OPEN_DIR) {
                     return Err(format!("bad path segment: {s}"));
                 }
             }

@@ -225,12 +225,88 @@
     written['workspace.json'] = raw; stamps['workspace.json'] = s1;
   }
 
+  // --- Conflict copies ---
+  // When two computers save the same file before either has synced, the cloud app keeps both: OneDrive as
+  // "Name-LAPTOP.wrth", Dropbox as "Name (… conflicted copy 2026-12-09).wrth", Google Drive as "Name (1).wrth".
+  // One that is really a copy of a project here (the same uuid inside) is offered to bring in (app.js:
+  // conflictAsk); workspace.json's copies are merged in without asking. Each copy is removed once merged (the
+  // day's backup keeps it).
+  const COPY = /^(?:-[^\\/()]+| \([^()]*conflict[^()]*\)| \(\d+\))$/i;
+  const asked = new Set();
+  async function findConflicts() {
+    if (stopped || window.BOOT_ERROR || (typeof RV !== 'undefined' && RV)) return;
+    const dirs = new Map();   // folder (relative, '' = the projects folder) → [id, stem]
+    for (const [id, e] of Object.entries(LIB)) {
+      if (e.fresh || MISSING[id] || isAbs(e.path)) continue;
+      const i = e.path.lastIndexOf('\\'), dir = i < 0 ? '' : e.path.slice(0, i);
+      (dirs.get(dir) || dirs.set(dir, []).get(dir)).push([id, stemOf(e.path)]);
+    }
+    for (const [dir, files] of dirs) {
+      const names = await invoke('store_list', { rel: dir }).catch(() => []);
+      for (const n of names) {
+        if (dir === '' && /\.json$/i.test(n) && n !== 'workspace.json' && /^workspace/i.test(n) && !/before-wrth/i.test(n) && COPY.test(n.slice(9, -5))) { await workspaceCopy(n); continue; }
+        if (!/\.wrth$/i.test(n)) continue;
+        const stem = n.slice(0, -5), hit = files.find(([, s]) => stem.length > s.length && stem.toLowerCase().startsWith(s.toLowerCase()) && COPY.test(stem.slice(s.length)));
+        const rel = (dir ? dir + '\\' : '') + n;
+        if (!hit || asked.has(rel.toLowerCase())) continue;
+        const [id] = hit;
+        let f; try { f = await invoke('wrth_read', { path: absPath(root(), rel), look: true }); } catch { continue; }
+        if (!f.stamp || !f.uuid || f.uuid !== LIB[id].uuid) { asked.add(rel.toLowerCase()); continue; }   // another project that happens to have a name like it
+        asked.add(rel.toLowerCase());
+        conflictAsk(id, f, async () => { try { await invoke('wrth_remove', { path: absPath(root(), rel) }); } catch (err) { console.error('could not remove the copy', rel, err); } });
+        return;   // one at a time
+      }
+    }
+  }
+  async function workspaceCopy(n) {
+    const raw = await invoke('store_read', { rel: n }).catch(() => null);
+    let T; try { T = JSON.parse(raw); } catch { return; }   // half-synced: next time
+    applyWorkspace(merge3({}, JSON.parse(json(workspace(fileTexts()))), T));
+    await save();
+    await invoke('store_remove', { rel: n }).catch(err => console.error('could not remove', n, err));
+  }
+  setTimeout(findConflicts, 4000); setInterval(findConflicts, 30000);
+
+  // --- Open on another computer ---
+  // With the projects folder in cloud storage, each computer keeps a note of the projects it has open in
+  // .open\<this computer>.json, written again every couple of minutes and removed on closing. Another computer's
+  // note that's recent (written in the last 10 minutes: a computer that was switched off leaves an old one) and
+  // lists a project open here too is said once: what each writes is brought together as it syncs (incomingFile).
+  const OPEN_DIR = '.open', OPEN_STALE = 10 * 60e3, openRel = `${OPEN_DIR}\\${DEVICE_ID}.json`;
+  let openName = '', openWritten = '', openAt = 0, openOn = false;
+  invoke('device_name').then(n => { openName = n; }).catch(() => {});
+  const inCloud = () => typeof cloudHere === 'function' && !!cloudHere();
+  async function beat() {
+    if (stopped || window.BOOT_ERROR || !inCloud()) return;
+    const files = TABS.list.map(t => t.id), s = JSON.stringify(files);
+    if (s === openWritten && Date.now() - openAt < 120e3) return;
+    try { await invoke('store_write', { rel: openRel, text: JSON.stringify({ name: openName, files }) }); openWritten = s; openAt = Date.now(); openOn = true; } catch {}
+  }
+  const warned = new Set();
+  async function othersOpen() {
+    if (stopped || !inCloud()) return;
+    for (const n of await invoke('store_list', { rel: OPEN_DIR }).catch(() => [])) {
+      if (n === DEVICE_ID + '.json' || !/\.json$/i.test(n)) continue;
+      const rel = `${OPEN_DIR}\\${n}`, st = await invoke('store_stat', { rel }).catch(() => null);
+      if (!st || Date.now() - Number(st.split('-')[0]) / 1e6 > OPEN_STALE) continue;
+      let o; try { o = JSON.parse(await invoke('store_read', { rel })); } catch { continue; }
+      for (const id of (o && o.files) || []) {
+        if (!tabOf(id) || warned.has(n + '|' + id)) continue;
+        warned.add(n + '|' + id);
+        toast(`“${titleOf(id)}” is also open on ${o.name || 'another computer'}. What you each write is brought together as it syncs.`);
+      }
+    }
+  }
+  setTimeout(() => { beat(); othersOpen(); }, 3000);
+  setInterval(() => { beat(); othersOpen(); }, 20000);
+  const notOpen = () => openOn ? invoke('store_remove', { rel: openRel }).catch(() => {}) : null;
+
   // Before the projects folder is switched to another computer's (Settings › Cloud storage › Use): one last save
   // here, then nothing more is written, so none of this computer's state lands in that folder. The page then loads
   // again from the new folder; resume() is for when the switch fails.
   async function stop() {
     while (busy) await new Promise(r => setTimeout(r, 50));
-    await save(); stopped = true;
+    await save(); await notOpen(); stopped = true;
     while (busy) await new Promise(r => setTimeout(r, 50));
   }
   const resume = () => { stopped = false; };
@@ -292,6 +368,7 @@
     e.preventDefault(); closing = true;
     if (typeof stashTab === 'function' && TABS.active) stashTab();   // leaving takes an automatic version, like a tab switch
     await save();
+    await notOpen();
     await win.destroy();
   });
 })();

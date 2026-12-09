@@ -23,7 +23,17 @@ const S = schema.nodes, M = schema.marks;
 
 export function htmlToDoc(html) {
   const box = document.createElement('div'); box.innerHTML = html || '';
-  const d = parser.parse(box, { preserveWhitespace: false });
+  // Spaces the writer typed stay as typed (two in a row, one at the end of a line): collapsing them made undo,
+  // redo and reopening a file give back different text than was saved. Whitespace with a line break or a tab in it
+  // is only the HTML's layout (between blocks, or an imported file's indenting): it goes, or reads as one space.
+  const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), drop = [];
+  for (let t; (t = w.nextNode());) {
+    if (!/[\n\r\t]/.test(t.data)) continue;
+    const between = t.parentNode === box || /^(DIV|BLOCKQUOTE|UL|OL|LI|TABLE|THEAD|TBODY|TR|SECTION|ARTICLE|ASIDE)$/.test(t.parentNode.nodeName);
+    if (!/\S/.test(t.data) && between) drop.push(t); else t.data = t.data.replace(/[ \t\r\n]*[\t\r\n][ \t\r\n]*/g, ' ');
+  }
+  drop.forEach(t => t.remove());
+  const d = parser.parse(box, { preserveWhitespace: true });
   return d.childCount ? d : S.doc.create(null, S.paragraph.create());
 }
 // one block per line, as the prototype's HTML was written (and so text read from it keeps words apart)

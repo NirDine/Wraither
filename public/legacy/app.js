@@ -4280,6 +4280,9 @@ page.addEventListener('beforeinput', e => {
   histKind = kind;
   if (!histGroup && histCur) histCur.caret = caretOff();   // undo puts the caret back where this step began
 });
+// the editor handles cut, paste and drop itself (no beforeinput): each is a step of its own, and its undo puts
+// the caret back there, not where the edit before it was
+['cut', 'paste', 'drop'].forEach(t => page.addEventListener(t, () => { histFlush(); histGroup = false; histKind = ''; if (histCur) histCur.caret = caretOff(); }, true));
 document.addEventListener('keydown', e => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
   const k = e.key.toLowerCase(); if (k !== 'z' && k !== 'y') return;

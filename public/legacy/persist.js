@@ -125,9 +125,9 @@
     for (const vid of gone) delete written[`${id}|v|${vid}`];
   }
 
-  let busy = false, failedOnce = false, fails = 0;
+  let busy = false, failedOnce = false, fails = 0, stopped = false;
   async function save() {
-    if (busy || window.BOOT_ERROR) return;   // never overwrite a folder that couldn't be read
+    if (busy || stopped || window.BOOT_ERROR) return;   // never overwrite a folder that couldn't be read
     busy = true;
     let err = null;
     try {
@@ -154,6 +154,15 @@
       if (typeof SYNC !== 'undefined' && (SYNC.state === 'saving' || SYNC.state === 'error')) window.ED_saveState?.('saved');
     }
   }
+  // Before the projects folder is switched to another computer's (Settings › Cloud storage › Use): one last save
+  // here, then nothing more is written, so none of this computer's state lands in that folder. The page then loads
+  // again from the new folder; resume() is for when the switch fails.
+  async function stop() {
+    while (busy) await new Promise(r => setTimeout(r, 50));
+    await save(); stopped = true;
+    while (busy) await new Promise(r => setTimeout(r, 50));
+  }
+  const resume = () => { stopped = false; };
   // A file deleted for good: its .wrth file is removed (the Rust side keeps the day's backup copy first).
   // keepText: the main file, which is emptied instead; all its versions go.
   async function forget(id, { keepText } = {}) {
@@ -199,7 +208,7 @@
   // files kept outside the projects folder (the second-folder backup copies them too)
   const elsewhere = () => Object.values(LIB).filter(e => isAbs(e.path)).map(e => e.path);
   const pathOf = id => LIB[id] && absPath(root(), LIB[id].path);
-  window.PERSIST = { save, forget, elsewhere, pathOf, LIB, written, entry, renameFile, moveFile, libPath, dirOf, stemOf };
+  window.PERSIST = { save, stop, resume, forget, elsewhere, pathOf, LIB, written, entry, renameFile, moveFile, libPath, dirOf, stemOf };
 
   setInterval(save, 2000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });

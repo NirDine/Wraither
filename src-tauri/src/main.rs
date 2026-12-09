@@ -1,6 +1,7 @@
 // No console window behind the app, in development builds too
 #![windows_subsystem = "windows"]
 
+mod cloud;
 mod drops;
 mod export;
 mod folders;
@@ -129,7 +130,10 @@ fn main() {
             wrth::wrth_pick_save,
             wrth::wrth_copy,
             wrth::launch_files,
-            gdoc::gdoc_fetch
+            gdoc::gdoc_fetch,
+            cloud::cloud_folders,
+            cloud::cloud_move,
+            cloud::cloud_use
         ])
         .setup(move |app| {
             // The projects folder: Documents\Wraither (Settings › Files & saving can move it). A folder made before

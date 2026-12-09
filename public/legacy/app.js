@@ -3593,6 +3593,76 @@ async function pickPath(k) {
   }
   renderSettingsKeep(); return true;
 }
+// Cloud storage: the folders the cloud apps on this computer keep (OneDrive, Google Drive, Dropbox, iCloud), found
+// on disk by the Rust side (cloud.rs) — Wraither never goes online for this. The projects folder can move into one,
+// as <cloud>\Wraither, and the cloud app uploads it. Settings › Files & saving, and the first start, offer it.
+const CLOUD = { list: [], ready: null };
+CLOUD.ready = window.__TAURI__ ? __TAURI__.core.invoke('cloud_folders').then(l => { CLOUD.list = l || []; }).catch(e => console.error('cloud folders', e)) : Promise.resolve();
+// the cloud folder the projects folder is in, if any
+function cloudHere() {
+  const f = (SET.folder || '').toLowerCase().replace(/[\\/]+$/, '');
+  return CLOUD.list.find(c => { const p = c.path.toLowerCase().replace(/[\\/]+$/, ''); return f === p || f.startsWith(p + '\\'); }) || null;
+}
+// Moves the projects folder into a cloud folder. One that already holds a Wraither folder (another computer's) is
+// never written into: it's offered to use instead (cloudUse).
+async function cloudMove(c) {
+  if (c.has_wraither) return cloudOffer(c);
+  const inv = (k, a) => __TAURI__.core.invoke(k, a);
+  try {
+    await window.PERSIST?.save();
+    const old = SET.folder, root = await inv('cloud_move', { path: c.path });
+    SET.folder = root; if (window.BOOT) BOOT.root = root;
+    // (on a first start the old folder holds only the starter file: no need to mention it)
+    toast(window.BOOT && !BOOT.ws ? `Your writing is now in ${c.label}.` : `Your writing is now in ${c.label}. The old folder is still at ${old}; delete it when you’re ready.`);
+  } catch (e) {
+    if (String(e) === 'exists') { c.has_wraither = true; return cloudOffer(c); }
+    toast(`Couldn’t move to ${c.label}: ${String(e).slice(0, 100)}`);
+  }
+  if (!setv.hidden) renderSettingsKeep();
+}
+// a Wraither folder from another computer is in that cloud folder: use it here too?
+function cloudOffer(c) {
+  closeFly();
+  const fresh = window.BOOT && !BOOT.ws;
+  modal.innerHTML = `<div class="scrim"><div class="dialog gdoc" role="dialog" aria-modal="true" aria-label="Use your writing from ${esc(c.label)}">
+    <h3>Use your writing from ${esc(c.label)}?</h3>
+    <p class="gdhint">${esc(c.label)} already has a Wraither folder, from another computer. Wraither can use it here too, so both computers work on the same projects.</p>
+    ${fresh ? '' : `<p class="gdhint">The projects on this computer stay where they are, in ${esc(SET.folder)}. Open… brings any of them in.</p>`}
+    <div class="dact"><button class="cancel" data-close>Cancel</button><button class="post" data-clouduse="${esc(c.path)}">Use it</button></div></div></div>`;
+}
+modal.addEventListener('click', async e => {
+  const b = e.target.closest('[data-clouduse]'); if (!b) return;
+  const c = CLOUD.list.find(x => x.path === b.dataset.clouduse); if (!c) return;
+  b.disabled = true;
+  // nothing of this computer's may be written into the other computer's folder: saving stops first, for good
+  // (the page loads again from the new folder)
+  await window.PERSIST?.stop();
+  try { await __TAURI__.core.invoke('cloud_use', { path: c.path }); location.reload(); }
+  catch (er) { window.PERSIST?.resume(); b.disabled = false; toast(`Couldn’t use it: ${String(er).slice(0, 100)}`); }
+});
+// First start, with a cloud app on this computer: where should the writing live?
+function cloudFirstRun() {
+  if (!DESK || !window.BOOT || BOOT.ws || window.BOOT_ERROR) return;   // only on a new projects folder
+  CLOUD.ready.then(() => {
+    if (!CLOUD.list.length || cloudHere() || modal.innerHTML) return;   // nothing to choose, or another dialog is up
+    const opts = [{ path: '', label: 'On this computer', sub: SET.folder }, ...CLOUD.list.map(c => ({ path: c.path, label: `In ${c.label}`,
+      sub: c.has_wraither ? 'Use the writing already there, from your other computer.' : 'Backed up, and on your other computers.' }))];
+    modal.innerHTML = `<div class="scrim"><div class="dialog where" role="dialog" aria-modal="true" aria-label="Where should your writing live?">
+      <h3>Where should your writing live?</h3>
+      <div class="wopts" role="radiogroup">${opts.map((o, i) => `<button role="radio" aria-checked="${i === 1}" data-where="${esc(o.path)}"><b>${esc(o.label)}</b><small>${esc(o.sub)}</small></button>`).join('')}</div>
+      <p class="gdhint">The cloud app on this computer does the uploading. You can change this later in Settings › Files &amp; saving.</p>
+      <div class="dact"><button class="post" data-wherego>Continue</button></div></div></div>`;
+    modal.querySelector('[data-wherego]').focus();
+  });
+}
+modal.addEventListener('click', e => {
+  const o = e.target.closest('[data-where]');
+  if (o) { modal.querySelectorAll('[data-where]').forEach(b => b.setAttribute('aria-checked', String(b === o))); return; }
+  if (!e.target.closest('[data-wherego]')) return;
+  const pick = modal.querySelector('[data-where][aria-checked="true"]'), c = pick && CLOUD.list.find(x => x.path === pick.dataset.where);
+  closeModal();
+  if (c) cloudMove(c);
+});
 const ZOOMS = ['80%', '90%', '100%', '110%', '125%', '150%', '175%', '200%'];
 const FONTS = { Literata: "var(--serif)", Georgia: "Georgia,'Times New Roman',serif", Poppins: "var(--ui)", Mono: "ui-monospace,Consolas,'Courier New',monospace" };
 const WIDTHS = { Narrow: 620, Medium: 728, Wide: 860 }, SPACING = { Compact: 1.55, Relaxed: 1.75, Airy: 1.95 };
@@ -3687,6 +3757,7 @@ const SETTINGS = [
     ['exFolder', 'Save exports to', '', ['path']]]],
   ['files', 'Files & saving', 'folder', 'Everything saves as you type, to the projects folder on this computer.', [
     ['folder', 'Projects folder', 'Every project, its versions and settings. Moving it copies everything, then switches.', ['path']],
+    ['cloud', 'Cloud storage', 'Keeps your writing backed up, and on your other computers. The cloud app on this computer does the uploading; Wraither only saves to its folder.', ['cloud']],
     ['versions', 'Keep automatic versions for', 'Versions you named are kept until you delete them.', ['select', ['30 days', '90 days', '1 year', 'Forever']]],
     ['syncAgo', 'Show when it last saved', 'The “· just now” after Saved in the footer.', ['toggle']],
     ['backup', 'Back up to a second folder', 'A copy of every project, once a day. The last 30 days are kept.', ['toggle']],
@@ -3707,6 +3778,12 @@ function setControl(k, c) {
   if (type === 'text') return `<input class="sinp" value="${esc(v)}" data-sk="${k}" style="width:180px">`;
   if (type === 'swatch') return `<div class="swatches">${ACCENTS.map(a => `<button style="--c:${a}" data-sk="${k}" data-sv="${a}" aria-pressed="${v === a}" aria-label="${a}"></button>`).join('')}</div>`;
   if (type === 'path') return `<span class="spath" title="${esc(v || '')}">${esc(v || PATH_EMPTY[k] || '')}</span><button class="sbtn" data-spath="${k}">${k === 'folder' ? 'Move…' : 'Change…'}</button>`;
+  if (type === 'cloud') {
+    const here = cloudHere();
+    if (here) return `<span class="spath">In ${esc(here.label)}</span>`;
+    if (!CLOUD.list.length) return `<span class="spath">No cloud folder on this computer</span><button class="sbtn" data-getcloud>Get OneDrive</button>`;
+    return CLOUD.list.map((c, i) => `<button class="sbtn" data-cloud="${i}">${c.has_wraither ? 'Use' : 'Move to'} ${esc(c.label)}</button>`).join('');
+  }
   if (type === 'key') {
     const name = k.slice(4), cur = keyOf(name), rec = recKey === k;
     return `${rec && recMsg ? `<span class="kmsg">${esc(recMsg)}</span>` : ''}${!rec && cur !== c[1] ? `<button class="kreset" data-kreset="${esc(name)}" title="Back to ${esc(c[1])}" aria-label="Back to ${esc(c[1])}">${icon('reopen', 13)}</button>` : ''}<button class="kbtn" data-skey="${esc(k)}"><kbd class="${rec ? 'rec' : ''}">${rec ? 'Press keys…' : esc(cur)}</kbd></button>`;
@@ -3809,6 +3886,8 @@ setv.addEventListener('click', e => {
   const sv = e.target.closest('[data-sv]'); if (sv) { SET[sv.dataset.sk] = sv.dataset.sv; applySettings(); settingChanged(sv.dataset.sk); renderSettingsKeep(); return; }
   const sd = e.target.closest('[data-sd]'); if (sd) { const k = sd.dataset.sk; SET[k] = Math.max(14, Math.min(24, SET[k] + +sd.dataset.sd)); applySettings(); renderSettingsKeep(); return; }
   const sp = e.target.closest('[data-spath]'); if (sp) { pickPath(sp.dataset.spath); return; }
+  const cb = e.target.closest('[data-cloud]'); if (cb) { const c = CLOUD.list[+cb.dataset.cloud]; if (c) cloudMove(c); return; }
+  if (e.target.closest('[data-getcloud]')) { __TAURI__.core.invoke('open_url', { url: 'https://www.microsoft.com/microsoft-365/onedrive/download' }).catch(() => {}); return; }
   const kr = e.target.closest('[data-kreset]'); if (kr) { setKey(kr.dataset.kreset, keyDef(kr.dataset.kreset)); renderSettingsKeep(); return; }
   const kb = e.target.closest('[data-skey]'); if (kb) { recKey = recKey === kb.dataset.skey ? null : kb.dataset.skey; recMsg = ''; renderSettingsKeep(); }
 });
@@ -6083,6 +6162,7 @@ function startApp() {
   render();
   let back = false; try { back = restoreTabs(); } catch (e) { console.error('reopening the last tabs', e); }
   if (!back) showGallery();
+  cloudFirstRun();
 }
 // Like a browser: the tabs open when the app closed come back, each where it was scrolled, with the same one in front,
 // and the editor or the gallery as you left it. It all happens before the window is first drawn (desktop.js keeps the

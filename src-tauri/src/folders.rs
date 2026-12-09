@@ -89,24 +89,35 @@ pub async fn folder_pick(app: tauri::AppHandle, folders: tauri::State<'_, Folder
 #[tauri::command]
 pub fn store_move(store: tauri::State<'_, Store>, folders: tauri::State<'_, Folders>, dest: String) -> Result<String, String> {
     let picked = folders.check(&dest)?;
-    let old = store.root_path();
     let target = if is_empty_dir(&picked) { picked.clone() } else { picked.join("Wraither") };
-    if target.exists() && !is_empty_dir(&target) {
+    move_root(&store, &folders, &target)
+}
+
+/// The move itself (Settings' Move…, and Move to a cloud folder: cloud.rs): into `target`, which must be empty or new
+pub fn move_root(store: &Store, folders: &Folders, target: &Path) -> Result<String, String> {
+    let old = store.root_path();
+    if target.exists() && !is_empty_dir(target) {
         return Err(format!("{} already has files in it", target.display()));
     }
-    if is_inside(&picked, &old) {
+    if target.parent().map(|p| is_inside(p, &old)).unwrap_or(false) || target.starts_with(&old) {
         return Err("the new folder can't be inside the current projects folder".into());
     }
-    fs::create_dir_all(&target).map_err(|e| e.to_string())?;
-    let n = copy_tree(&old, &target, &[]).map_err(|e| format!("copy failed: {e}"))?;
-    let m = copy_tree_check(&old, &target)?;
+    fs::create_dir_all(target).map_err(|e| e.to_string())?;
+    let n = copy_tree(&old, target, &[]).map_err(|e| format!("copy failed: {e}"))?;
+    let m = copy_tree_check(&old, target)?;
     if n != m {
         return Err("the copy didn't match; the app keeps using the old folder".into());
     }
-    folders.config.lock().unwrap().root = Some(target.clone());
-    folders.save()?;
-    store.set_root(target.clone());
+    switch_root(store, folders, target)?;
     Ok(target.to_string_lossy().into_owned())
+}
+
+/// From now on (and at every start) the projects folder is `target`
+pub fn switch_root(store: &Store, folders: &Folders, target: &Path) -> Result<(), String> {
+    folders.config.lock().unwrap().root = Some(target.to_path_buf());
+    folders.save()?;
+    store.set_root(target.to_path_buf());
+    Ok(())
 }
 
 /// Every file under `a` has a same-size copy under `b`; returns how many files that is

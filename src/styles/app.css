@@ -64,7 +64,7 @@ svg.i{flex:none;display:block}
 /* the logo: public/logo-mark.svg or .png (made from branding/logo.svg or .psd by `npm run icons`) drawn in white over the accent colour,
    filling the box and clipped to its rounded corners */
 .logo[data-logo]{position:relative}
-.logo[data-logo]::before{content:"";position:absolute;inset:0;border-radius:inherit;background:currentColor;-webkit-mask:url(/logo-mark.png) center/cover no-repeat;mask:url(/logo-mark.png) center/cover no-repeat}
+.logo[data-logo]::before{content:"";position:absolute;inset:0;border-radius:inherit;background:currentColor;-webkit-mask:url(/logo-mark.svg) center/cover no-repeat;mask:url(/logo-mark.svg) center/cover no-repeat}
 .nav{display:flex;flex-direction:column;align-items:center;gap:6px}
 .nav .nb{height:46px}
 .nb{position:relative;width:50px;height:50px;border-radius:12px;display:grid;place-items:center;color:var(--icon);transition:background .15s,color .15s}

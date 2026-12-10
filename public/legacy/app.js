@@ -2308,6 +2308,19 @@ function setGalView(v) {
   gallery.querySelectorAll('.gnav button').forEach(b => b.toggleAttribute('aria-current', b.getAttribute('aria-label') === GAL_VIEWS[v]));
   renderGallery(); gallery.querySelector('.gmain').scrollTop = 0;
 }
+// A project in Trash doesn't open as it is (from the gallery's Trash, File Explorer, a link): restoring it comes first.
+// With nothing else open, the gallery stays behind the question, so Cancel leaves you where you were.
+function trashedAsk(name) {
+  const shown = GAL.names[name] || name;
+  if (gallery.hidden && !TABS.list.length) showGallery();
+  modal.innerHTML = `<div class="scrim"><div class="dialog gdoc" role="dialog" aria-modal="true" aria-label="${esc(shown)} is in Trash">
+    <h3>“${esc(shown)}” is in Trash</h3>
+    <p class="gdhint">Restore it to open and edit it. It goes back to where it was in the gallery.</p>
+    <div class="dact"><button class="cancel" data-close>Cancel</button><button class="post" data-trashopen>Restore and open</button></div></div></div>`;
+  const go = modal.querySelector('[data-trashopen]');
+  go.onclick = () => { GAL.trash.delete(name); delete GAL.trashAt[name]; closeModal(); toast(`Restored “${shown}”`); openProject(name); };
+  go.focus();
+}
 function galRestore(keys) {
   keys.forEach(k => { GAL.trash.delete(k); delete GAL.trashAt[k]; });
   toast(keys.length > 1 ? `Restored ${keys.length} projects` : `Restored “${GAL.names[keys[0]] || keys[0]}”`);
@@ -2447,6 +2460,7 @@ setTimeout(() => { try { feedCompletion(); } catch (e) { console.warn(e); } }, 1
 function openTab(name, blank) {
   const id = name === mainName() ? 'main' : name;
   // a file that couldn't be found or read at start stays closed (and untouched) until it's back
+  if (GAL.trash.has(name) && !tabOf(id)) { trashedAsk(name); return; }
   if (BOOT && BOOT.missing && BOOT.missing[id]) { toast(`“${name}” isn’t available: ${/^missing/.test(BOOT.missing[id]) ? 'it wasn’t found where it was saved' : BOOT.missing[id]}`); return; }
   if (!tabOf(id)) {
     const t = TABS.cache[id] || { id, title: GAL.names[name] || name, blank };
@@ -2583,6 +2597,7 @@ function initTabs() {   // at start the main file is open
 }
 
 function openProject(name) {
+  if (GAL.trash.has(name)) { trashedAsk(name); return; }
   app.classList.remove('at-gallery'); gallery.hidden = true;
   openTab(name); render(); setNav('home');
 }
@@ -2620,7 +2635,7 @@ gallery.addEventListener('click', e => {
   if (e.target.closest('[data-gnew]') || e.target.closest('#gNew')) { openNewProject(); return; }
   if (e.target.closest('#gOpen')) { pickImport(); return; }
   const tc = e.target.closest('.tcard');
-  if (tc) { const k = tc.dataset.tproj; if (e.target.closest('[data-trestore]')) galRestore([k]); else if (e.target.closest('[data-tgone]')) confirmGone([k]); return; }
+  if (tc) { const k = tc.dataset.tproj; if (e.target.closest('[data-trestore]')) galRestore([k]); else if (e.target.closest('[data-tgone]')) confirmGone([k]); else openProject(k); return; }
   if (e.target.closest('#gEmpty')) { confirmGone([...GAL.trash]); return; }
   const p = e.target.closest('[data-proj]');
   if (p) {

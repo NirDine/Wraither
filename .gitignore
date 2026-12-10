@@ -3,3 +3,7 @@ dist/
 src-tauri/target/
 src-tauri/gen/schemas/
 *.log
+
+# old Godot notes: kept on this computer, not part of the project
+GODOT-BUILD-GUIDE.md
+docs/GODOT-BUILD-GUIDE.md

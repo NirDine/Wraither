@@ -1,2 +1,2 @@
-Wraither now keeps itself up to date. Once a day it checks GitHub for a newer version, and when there is one, an Update button appears beside Saved. You can turn this off in Settings › About.
-Your writing can live in OneDrive, Google Drive or Dropbox, and changes made on another computer are brought in as they sync.
+A new logo: the rose.
+The installer now asks which spelling languages to install, down to each variant: English (US, UK, Canada, Australia), every Spanish-speaking country, French, Portuguese, and German and Brazilian Portuguese as new options. Run the installer again any time to change them.

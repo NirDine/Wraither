@@ -13,16 +13,17 @@ extensions; each folder keeps the original readme and license files.
 
 Used by src/spell.rs. Words a person adds ("Add to dictionary") are kept in their workspace, never in these files.
 
-## Language packs
+## German and Brazilian Portuguese
 
-Languages with large synonym lists don't ship with the app; they're meant to come as optional language packs
-(planned: free downloads through Steam). A pack is a folder in dicts/, and the language shows in the app's menus
-as soon as its .aff and .dic are there (src/spell.rs `LANGS` lists every language the app knows, app.js
-`SPELL_DICTS` their names). Known so far, with LibreOffice's files (github.com/LibreOffice/dictionaries):
+| Folder | Spelling | Thesaurus | Licenses |
+|---|---|---|---|
+| de | de_DE_frami | th_de_DE_v2 | dictionary GPL 2 or 3; thesaurus LGPL 2.1+ (COPYING_*, README_*) |
+| pt_BR | pt_BR | th_pt_BR | LGPL 3 / MPL (README_pt_BR.txt, license-thes.readme) |
 
-| Pack folder | Spelling | Thesaurus | Size | Licenses | Preparing the files |
-|---|---|---|---|---|---|
-| de | de_DE_frami | th_de_DE_v2 | 37 MB | dictionary GPL 2 or 3; thesaurus LGPL 2.1+ | .aff/.dic are Latin-1: save as UTF-8 and change `SET ISO8859-1` to `SET UTF-8` (the spelling engine reads UTF-8 only); make the .idx with `node scripts/thes-index.js de/th_de_DE_v2.dat` |
-| pt_BR | pt_BR | th_pt_BR | 20 MB | LGPL 3 / MPL | make the .idx with `node scripts/thes-index.js pt_BR/th_pt_BR.dat` |
+Every folder ships in the installer; its Spelling languages page (src-tauri/installer/installer.nsi) has a tickbox per
+folder and removes the ones left unticked. German and Brazilian Portuguese start unticked, as they're the largest
+(37 MB and 20 MB). The app lists only the languages whose .aff and .dic are there (src/spell.rs `spell_langs`).
 
-Both were prepared and tested this way in commit 9d2695e, which still has the finished files.
+A new language: add its folder, its entry in src/spell.rs `LANGS` and app.js `SPELL_DICTS`, and a section in the
+installer's script. German's files were made from LibreOffice's by saving the .aff/.dic as UTF-8 with `SET UTF-8`
+(the spelling engine reads UTF-8 only); thesaurus indexes come from `node scripts/thes-index.js <folder>/<file>.dat`.

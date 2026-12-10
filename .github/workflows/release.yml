@@ -2,6 +2,8 @@
 # (latest.json and the installer's signature; see src-tauri/src/update.rs). Publishing the draft is what makes it
 # the update everyone is offered.
 #
+# The release text, which the app also shows in its update dialog, is RELEASE-NOTES.md: write it before tagging.
+#
 # Starts when a version tag is pushed (git tag v0.1.13; git push origin v0.1.13), or by hand from the Actions tab.
 # Needs two repository secrets (Settings › Secrets and variables › Actions):
 #   TAURI_SIGNING_PRIVATE_KEY           the private key from `npx tauri signer generate`
@@ -30,6 +32,10 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
+      - id: notes
+        shell: bash
+        run: |
+          { echo "body<<WRAITHER_NOTES"; cat RELEASE-NOTES.md; echo "WRAITHER_NOTES"; } >> "$GITHUB_OUTPUT"
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -38,7 +44,7 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: Wraither __VERSION__
-          releaseBody: What's new in this version.
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
           # the signed update files are made here only, so installers built on your own computer need no key
           args: --config src-tauri/tauri.release.conf.json

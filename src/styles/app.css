@@ -388,8 +388,17 @@ p.rvp{box-shadow:-14px 0 0 -12px var(--green)}
 .updgo{display:inline-flex;align-items:center;gap:5px;font:inherit;color:var(--brand-text);padding:3px 8px;margin-left:6px;border-radius:6px;white-space:nowrap}
 .updgo:hover{background:var(--hover)}
 .updgo[hidden]{display:none}
+/* a newer version: a small card in the corner, once per version, until it's used or closed */
+.updnote{position:absolute;right:20px;bottom:44px;z-index:45;display:flex;align-items:center;gap:8px;max-width:calc(100% - 40px);padding:5px 5px 5px 12px;border-radius:9px;background:var(--raised);border:1px solid var(--line);box-shadow:0 6px 24px rgba(0,0,0,.25);font-size:12px;color:var(--text);animation:unin .2s ease}
+.updnote[hidden]{display:none!important}
+.updnote>[data-icon]{color:var(--brand-text);flex:none}
+.updnote .unv{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.updnote .unopen{font:inherit;font-weight:500;color:var(--brand-text);padding:3px 8px;border-radius:6px;flex:none}
+.updnote .unopen:hover,.updnote .unclose:hover{background:var(--hover)}
+.updnote .unclose{display:grid;place-items:center;width:22px;height:22px;border-radius:6px;color:var(--muted);flex:none}
+@keyframes unin{from{opacity:0;transform:translateY(6px)}}
 .supd{color:var(--muted);font-size:12.5px;margin-right:10px;white-space:nowrap}
-.updnotes{white-space:pre-line;max-height:220px;overflow:auto;font-size:13px;line-height:1.5;color:var(--soft);margin:4px 0 10px}
+.updnotes{white-space:pre-line;overflow-wrap:anywhere;max-height:220px;overflow:auto;font-size:13px;line-height:1.5;color:var(--soft);margin:4px 0 10px}
 .save:hover,.save[aria-expanded="true"]{background:var(--hover)}
 .save.saving svg,.save.syncing svg{animation:spin 1.4s linear infinite}
 .save.offline svg{color:var(--amber)}
@@ -839,7 +848,7 @@ body.no-motion .app.focus .rail,body.no-motion .app.focus .comments{animation:no
 
 /* projects gallery: the start screen */
 .app.at-gallery{grid-template-columns:minmax(0,1fr)!important}
-.app.at-gallery>:not(.gallery):not(#modal):not(.toast):not(.setv):not(.winctl){display:none!important}
+.app.at-gallery>:not(.gallery):not(#modal):not(.toast):not(.updnote):not(.setv):not(.winctl){display:none!important}
 /* Version B, "window strip" (Stremio-style): a 32px strip across the top of the window that's almost invisible.
    It has no colour of its own: every column simply starts 32px lower and its own background fills the gap,
    so the strip only shows as empty space with small, quiet window buttons in the corner.
@@ -933,7 +942,7 @@ body.v2 .app .list{top:48px}   /* the document starts below the 48px tab row, so
 .gallery.gcol .tip span{background:var(--bright);color:var(--editor);font-size:13px;font-weight:500;padding:5px 10px;border-radius:6px}
 .gallery.gcol button:hover .tip,.gallery.gcol button:focus-visible .tip{opacity:1;transition:opacity .15s}
 .gallery.gcol .gside{overflow:visible}
-.gmain{min-width:0;min-height:0;overflow-y:auto;padding:34px 44px 48px;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+.gmain{min-width:0;min-height:0;overflow-y:auto;scrollbar-gutter:stable;padding:34px 44px 48px;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
 /* gallery top row: the same 48px row the editor uses for its tabs — title left, search + New section right,
    then the window buttons. It stays put while the projects scroll under it. */
 .ghead{position:sticky;top:0;z-index:4;display:flex;align-items:center;gap:8px;height:48px;margin:0 -44px 18px;padding:0 calc(var(--wc) + 4px) 0 44px;   /* +4: the gallery's scrollbar already sits in this gap */background:var(--editor)}

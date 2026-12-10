@@ -3710,6 +3710,14 @@ async function updateCheck(byHand) {
 function drawUpdate() {
   const b = $('#updGo');
   if (b) { b.hidden = !UPD.found; if (UPD.found) b.title = `Wraither ${UPD.found.version} is ready to install`; }
+  // the notice in the corner: once per version, until it's used or closed (the footer's Update button stays)
+  const n = $('#updNote'), f = UPD.found;
+  let gone = ''; try { gone = localStorage.getItem('we-update-dismissed') || ''; } catch {}
+  if (n) {
+    const show = !!f && gone !== f.version && UPD.state !== 'installing';
+    if (show) n.querySelector('.unv').textContent = `Wraither ${f.version} is available`;
+    n.hidden = !show;
+  }
   if (!setv.hidden) renderSettingsKeep();
 }
 // at start (after a moment) and every hour after, if the last check was a day ago or more
@@ -3720,6 +3728,11 @@ function updateDue() {
 }
 setTimeout(updateDue, 10e3); setInterval(updateDue, 36e5);
 $('#updGo')?.addEventListener('click', () => updateAsk());
+function updateNoteGone() { try { localStorage.setItem('we-update-dismissed', UPD.found?.version || ''); } catch {} drawUpdate(); }
+$('#updNote')?.addEventListener('click', e => {
+  if (e.target.closest('[data-unclose]')) updateNoteGone();
+  else if (e.target.closest('[data-unopen]')) { updateNoteGone(); updateAsk(); }
+});
 function updateAsk() {
   const f = UPD.found; if (!f) return;
   closeFly();

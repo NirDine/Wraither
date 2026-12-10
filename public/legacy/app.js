@@ -3850,6 +3850,7 @@ const SETTINGS = [
   ['files', 'Files & saving', 'folder', 'Everything saves as you type, to the projects folder on this computer.', [
     ['folder', 'Projects folder', 'Every project, its versions and settings. Moving it copies everything, then switches.', ['path']],
     ['cloud', 'Cloud storage', 'Keeps your writing backed up, and on your other computers. The cloud app on this computer does the uploading; Wraither only saves to its folder.', ['cloud']],
+    ['wrthDefault', 'Open .wrth files with Wraither', 'Double-clicking a project file in File Explorer opens it here, in a new tab. Windows decides which app opens a file, so the button takes you to its settings.', ['wrthdef']],
     ['keepLocal', 'Keep on this computer', 'Your projects stay downloaded, so they open with no connection. Off, the cloud app may keep only the ones you open lately.', ['toggle']],
     ['versions', 'Keep automatic versions for', 'Versions you named are kept until you delete them.', ['select', ['30 days', '90 days', '1 year', 'Forever']]],
     ['syncAgo', 'Show when it last saved', 'The “· just now” after Saved in the footer.', ['toggle']],
@@ -3864,6 +3865,14 @@ const SETTINGS = [
     ['updates', 'Check for updates', 'Once a day Wraither asks GitHub whether there’s a newer version. It’s the only time it goes online, and nothing about you or your writing is sent.', ['toggle']]]]
 ];
 let setFrom = null, setQ = '', recKey = null, recMsg = '';
+// who opens .wrth files when they're double-clicked (src-tauri/src/assoc.rs): asked when Settings shows, and again
+// when Wraither comes back to the front (after changing it in Windows' settings)
+let WDEF = '';
+function wrthDefaultCheck() {
+  if (!DESK || setv.hidden) return;
+  __TAURI__.core.invoke('wrth_default').then(s => { if (s !== WDEF) { WDEF = s; if (!setv.hidden) renderSettingsKeep(); } }).catch(() => {});
+}
+window.addEventListener('focus', wrthDefaultCheck);
 function setControl(k, c) {
   const v = SET[k], [type] = c;
   if (type === 'toggle') return `<button class="tgl" role="switch" aria-checked="${!!v}" data-sk="${k}" aria-label="Toggle"></button>`;
@@ -3880,6 +3889,11 @@ function setControl(k, c) {
     if (!CLOUD.list.length) return `<span class="spath">No cloud folder on this computer</span><button class="sbtn" data-getcloud>Get OneDrive</button>`;
     return CLOUD.list.map((c, i) => `<button class="sbtn" data-cloud="${i}">${c.has_wraither ? 'Use' : 'Move to'} ${esc(c.label)}</button>`).join('');
   }
+  if (type === 'wrthdef') {
+    if (!WDEF) return '';
+    const note = { default: 'Wraither opens them', other: 'Another app opens them', ask: 'Windows asks which app' }[WDEF];
+    return `<span class="supd">${note}</span><button class="sbtn" data-wrthdef>${WDEF === 'default' ? 'Change…' : 'Make Wraither the default…'}</button>`;
+  }
   if (type === 'update') {
     const f = UPD.found, s = UPD.state;
     const note = [UPD.version, s === 'checking' ? 'Checking…' : f ? `${f.version} is ready` : s === 'latest' ? 'Up to date' : UPD.err].filter(Boolean).join(' · ');
@@ -3894,7 +3908,7 @@ function setControl(k, c) {
 function renderSettings() {
   const q = setQ.trim().toLowerCase(), m = (...s) => !q || s.join(' ').toLowerCase().includes(q);
   const html = SETTINGS.map(([id, title, , intro, rows]) => {
-    const shown = rows.filter(r => (r[0] !== 'keepLocal' || (DESK && cloudHere())) && (r[0] === 'preview' ? !q : m(title, r[1], r[2])));
+    const shown = rows.filter(r => (r[0] !== 'keepLocal' || (DESK && cloudHere())) && (r[0] !== 'wrthDefault' || DESK) && (r[0] === 'preview' ? !q : m(title, r[1], r[2])));
     if (!shown.length) return '';
     return `<section class="sgrp" id="set-${id}"><h3>${title}</h3>${intro && !q ? `<p>${intro}</p>` : ''}${shown.map(([k, l, h, c]) => k === 'preview'
       ? `<div class="sprev"><div class="w" style="font-family:${FONTS[SET.font]};font-size:${SET.size}px;line-height:${SPACING[SET.spacing]};max-width:${Math.round(WIDTHS[SET.width] * .62)}px"><h4>The Case for Writing Slowly</h4><p>Most of what I write begins as a mess. A sentence arrives half-formed, then another that contradicts it.</p></div></div>`
@@ -3973,7 +3987,7 @@ function settingChanged(k) {
 function showSettings(go) {
   closeFly(); closeFind(); toggleFileMenu(false); closeModal(); selmenu.hidden = true;
   if (setv.hidden) setFrom = document.activeElement;
-  setv.hidden = false; setQ = ''; $('#setq').value = ''; recKey = null; renderSettings();
+  setv.hidden = false; setQ = ''; $('#setq').value = ''; recKey = null; renderSettings(); wrthDefaultCheck();
   const sc = $('#setscroll'); sc.scrollTop = go ? secTop(go) : 0; spySettings();
 }
 const secTop = id => { const sc = $('#setscroll'); return sc.scrollTop + $('#set-' + id).getBoundingClientRect().top - sc.getBoundingClientRect().top - 8; };
@@ -3990,6 +4004,7 @@ setv.addEventListener('click', e => {
   const sd = e.target.closest('[data-sd]'); if (sd) { const k = sd.dataset.sk; SET[k] = Math.max(14, Math.min(24, SET[k] + +sd.dataset.sd)); applySettings(); renderSettingsKeep(); return; }
   const sp = e.target.closest('[data-spath]'); if (sp) { pickPath(sp.dataset.spath); return; }
   const cb = e.target.closest('[data-cloud]'); if (cb) { const c = CLOUD.list[+cb.dataset.cloud]; if (c) cloudMove(c); return; }
+  if (e.target.closest('[data-wrthdef]')) { __TAURI__.core.invoke('wrth_default_open').catch(err => toast("Couldn't open Windows' settings: " + err)); return; }
   if (e.target.closest('[data-updnow]')) { updateCheck(true); return; }
   if (e.target.closest('[data-updask]')) { updateAsk(); return; }
   if (e.target.closest('[data-getcloud]')) { __TAURI__.core.invoke('open_url', { url: 'https://www.microsoft.com/microsoft-365/onedrive/download' }).catch(() => {}); return; }

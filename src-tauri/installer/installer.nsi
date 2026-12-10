@@ -11,6 +11,7 @@
 ;     synonyms, when none of its variants is ticked). At first the ticked ones follow Windows' language (Spanish
 ;     (Argentina) on a Windows set to it, else Spanish (Spain)); after that the choice is kept in the registry, so
 ;     updates (which skip every page) keep it
+;   - Wraither introduced to Windows as the app for .wrth files (Default apps, the Open with list), and Explorer told
 ;   - no "Choose install location" page: Wraither installs for the current user, in AppData\Local\Wraither
 Target {{installer_target}}
 Unicode {{unicode}}
@@ -341,6 +342,8 @@ LangString WrLangsTitle ${LANG_SPANISH} "Idiomas de ortografía"
 LangString WrLangsSub ${LANG_SPANISH} "Elija los idiomas en los que Wraither revisa la ortografía y busca sinónimos."
 LangString WrLangsTop ${LANG_SPANISH} "Se instalan los idiomas marcados. Abra un idioma para elegir sus variantes. Puede volver a ejecutar este instalador para cambiarlos."
 LangString WrLangsList ${LANG_SPANISH} "Idiomas:"
+LangString WrAppDesc ${LANG_ENGLISH} "Write, revise and keep your projects."
+LangString WrAppDesc ${LANG_SPANISH} "Escriba, revise y guarde sus proyectos."
 
 Function .onInit
   ${GetOptions} $CMDLINE "/P" $PassiveMode
@@ -466,6 +469,16 @@ Section Install
        !insertmacro APP_ASSOCIATE "{{ext}}" "{{or association.name ext}}" "{{association-description association.description ext}}" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\",0" "Open with ${PRODUCTNAME}" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
     {{/each}}
   {{/each}}
+
+  ; Wraither: introduce Wraither to Windows as the app for .wrth files, then tell Explorer (icons, Open with)
+  WriteRegStr SHCTX "${MANUPRODUCTKEY}\Capabilities" "ApplicationName" "${PRODUCTNAME}"
+  WriteRegStr SHCTX "${MANUPRODUCTKEY}\Capabilities" "ApplicationDescription" "$(WrAppDesc)"
+  WriteRegStr SHCTX "${MANUPRODUCTKEY}\Capabilities" "ApplicationIcon" "$INSTDIR\${MAINBINARYNAME}.exe,0"
+  WriteRegStr SHCTX "${MANUPRODUCTKEY}\Capabilities\FileAssociations" ".wrth" "Wraither project"
+  WriteRegStr SHCTX "Software\RegisteredApplications" "${PRODUCTNAME}" "${MANUPRODUCTKEY}\Capabilities"
+  WriteRegStr SHCTX "Software\Classes\Applications\${MAINBINARYNAME}.exe" "FriendlyAppName" "${PRODUCTNAME}"
+  WriteRegStr SHCTX "Software\Classes\Applications\${MAINBINARYNAME}.exe\SupportedTypes" ".wrth" ""
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 
   ; Register deep links
   {{#each deep_link_protocols as |protocol| ~}}
@@ -934,6 +947,12 @@ Section Uninstall
       !insertmacro APP_UNASSOCIATE "{{ext}}" "{{or association.name ext}}"
     {{/each}}
   {{/each}}
+
+  ; Wraither: and take the introduction back
+  DeleteRegValue SHCTX "Software\RegisteredApplications" "${PRODUCTNAME}"
+  DeleteRegKey SHCTX "${MANUPRODUCTKEY}\Capabilities"
+  DeleteRegKey SHCTX "Software\Classes\Applications\${MAINBINARYNAME}.exe"
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 
   ; Delete deep links
   {{#each deep_link_protocols as |protocol| ~}}

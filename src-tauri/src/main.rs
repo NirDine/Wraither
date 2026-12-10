@@ -10,6 +10,7 @@ mod retry;
 mod perms;
 mod spell;
 mod store;
+mod assoc;
 mod update;
 mod wrth;
 
@@ -172,6 +173,8 @@ fn main() {
             wrth::wrth_pick_save,
             wrth::wrth_copy,
             wrth::launch_files,
+            assoc::wrth_default,
+            assoc::wrth_default_open,
             gdoc::gdoc_fetch,
             cloud::cloud_folders,
             cloud::cloud_move,

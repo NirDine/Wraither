@@ -10,6 +10,7 @@ mod retry;
 mod perms;
 mod spell;
 mod store;
+mod update;
 mod wrth;
 
 use tauri::Manager;
@@ -62,7 +63,43 @@ fn open_url(url: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// Before 0.1.13 the app's identifier was app.writingeditor.desktop, which names its folders in AppData: the app's
+/// config (a moved projects folder, the backup folder) and the WebView's data (this computer's own settings and its
+/// id among your computers). The first start under app.wraither copies them over, so an update changes nothing for
+/// anyone. The old folders stay, untouched (the installer's "delete app data" on uninstall only knows the new ones).
+fn carry_over_old_folders() {
+    const OLD: &str = "app.writingeditor.desktop";
+    const NEW: &str = "app.wraither";
+    // the caches are rebuilt by the WebView and aren't worth copying
+    const SKIP: [&str; 6] = ["Cache", "Code Cache", "GPUCache", "DawnCache", "GrShaderCache", "ShaderCache"];
+    fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
+        let Ok(list) = std::fs::read_dir(from) else { return };
+        let _ = std::fs::create_dir_all(to);
+        for e in list.flatten() {
+            let (name, p) = (e.file_name(), e.path());
+            if p.is_dir() {
+                if !SKIP.iter().any(|s| name == *s) { copy_dir(&p, &to.join(&name)); }
+            } else {
+                let _ = std::fs::copy(&p, to.join(&name));
+            }
+        }
+    }
+    for var in ["APPDATA", "LOCALAPPDATA"] {
+        let Some(base) = std::env::var_os(var).map(std::path::PathBuf::from) else { continue };
+        let (old, new) = (base.join(OLD), base.join(NEW));
+        if old.is_dir() && !new.exists() {
+            copy_dir(&old, &new);
+        }
+    }
+}
+
 fn main() {
+    // test runs keep their own folders (WRITING_EDITOR_ROOT, WEBVIEW2_USER_DATA_FOLDER) and copy nothing, unless a test
+    // of this asks (WRITING_EDITOR_TEST_CARRY, with APPDATA and LOCALAPPDATA pointed at scratch folders)
+    let carry_test = cfg!(debug_assertions) && std::env::var_os("WRITING_EDITOR_TEST_CARRY").is_some();
+    if std::env::var_os("WRITING_EDITOR_ROOT").is_none() || carry_test {
+        carry_over_old_folders();
+    }
     let hidden_test = cfg!(debug_assertions) && std::env::var_os("WRITING_EDITOR_TEST_HIDDEN").is_some();
     // One Wraither at a time: opening a .wrth file while the app is open (a double-click in Explorer) hands the file
     // to the open window, which opens it in a new tab, instead of starting a second app. Test runs (debug builds
@@ -95,6 +132,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(export::Grants::default())
         .manage(wrth::Wrth::default())
+        .manage(update::Updates::default())
         .invoke_handler(tauri::generate_handler![
             set_border_color,
             open_url,
@@ -140,7 +178,9 @@ fn main() {
             cloud::cloud_use,
             cloud::device_name,
             cloud::cloud_pin,
-            wrth::wrth_find
+            wrth::wrth_find,
+            update::update_check,
+            update::update_install
         ])
         .setup(move |app| {
             // The projects folder: Documents\Wraither (Settings › Files & saving can move it). A folder made before

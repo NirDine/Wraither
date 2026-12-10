@@ -4,7 +4,7 @@
 // The command takes only a document ID and builds the address itself: it can't be used to fetch anything else.
 
 #[cfg(windows)]
-mod win {
+pub mod win {
     use std::ptr::{null, null_mut};
     use windows_sys::Win32::Networking::WinHttp::*;
 

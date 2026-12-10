@@ -384,6 +384,12 @@ p.rvp{box-shadow:-14px 0 0 -12px var(--green)}
 .eacts .ib[aria-disabled="true"]:hover{background:none}
 .savew{position:relative;display:flex;min-width:0}
 .save{font:inherit;padding:3px 8px 3px 6px;margin-left:-6px;border-radius:6px}
+/* a newer version is ready (update.rs): quiet, beside the save status, never a toast */
+.updgo{display:inline-flex;align-items:center;gap:5px;font:inherit;color:var(--brand-text);padding:3px 8px;margin-left:6px;border-radius:6px;white-space:nowrap}
+.updgo:hover{background:var(--hover)}
+.updgo[hidden]{display:none}
+.supd{color:var(--muted);font-size:12.5px;margin-right:10px;white-space:nowrap}
+.updnotes{white-space:pre-line;max-height:220px;overflow:auto;font-size:13px;line-height:1.5;color:var(--soft);margin:4px 0 10px}
 .save:hover,.save[aria-expanded="true"]{background:var(--hover)}
 .save.saving svg,.save.syncing svg{animation:spin 1.4s linear infinite}
 .save.offline svg{color:var(--amber)}

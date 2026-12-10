@@ -3540,7 +3540,7 @@ var SET = {   // var, not const: some renderers run at load before this line, an
   style: 'Chicago author-date',
   folder: '~/Documents/Writing', versions: '90 days', backup: false, backupDir: '',
   exFmt: 'PDF', exSize: 'A4', exFont: 'Same as the editor', exFolder: '',
-  zoomPct: Math.round(TZ.z * 100) + '%', motion: true, sendKey: 'Ctrl Enter', syncAgo: true, keepLocal: true,
+  zoomPct: Math.round(TZ.z * 100) + '%', motion: true, sendKey: 'Ctrl Enter', syncAgo: true, keepLocal: true, updates: true,
   impComments: 'Keep as comments', impTitle: true, sprMin: '25 min', sprFocus: true, sprLock: false
 };
 // Saved settings. Zoom and the sidebar's width are per screen (kept in this computer's local storage), never in the folder.
@@ -3548,7 +3548,7 @@ if (BW && BW.settings) { const s = { ...BW.settings }; delete s.zoomPct; delete 
 // What belongs to this computer, not the projects folder (persist.js keeps it): the open tabs and the export
 // folders. A folder shared by two computers through cloud storage then holds nothing either one keeps changing.
 // Before this, they were in workspace.json, where they're still read from the first time.
-const DEVICE_KEY = 'we-device', DEVICE_SETTINGS = ['exDir', 'exFolder', 'backup', 'backupDir', 'keepLocal'];
+const DEVICE_KEY = 'we-device', DEVICE_SETTINGS = ['exDir', 'exFolder', 'backup', 'backupDir', 'keepLocal', 'updates'];
 const DEVICE = (() => { try { return JSON.parse(localStorage.getItem(DEVICE_KEY)) || null; } catch { return null; } })();
 // this computer, apart from any other with the same projects folder: new ids end in its mark (two computers adding a
 // note at once never both make n12)
@@ -3694,6 +3694,54 @@ modal.addEventListener('click', e => {
   closeModal();
   if (c) cloudMove(c);
 });
+// Updates (update.rs): once a day, unless Settings › About turns it off, GitHub is asked whether there's a newer
+// version. One found puts a quiet Update button in the footer (never a toast); it, and Settings › About, open it.
+const UPD = { version: '', found: null, state: '', err: '' };   // state: '', checking, latest, installing
+if (DESK) __TAURI__.app.getVersion().then(v => { UPD.version = v; drawUpdate(); }).catch(() => {});
+async function updateCheck(byHand) {
+  if (!DESK || UPD.state === 'checking' || UPD.state === 'installing') return;
+  UPD.state = 'checking'; UPD.err = ''; drawUpdate();
+  try {
+    UPD.found = await __TAURI__.core.invoke('update_check'); UPD.state = UPD.found ? '' : 'latest';
+    try { localStorage.setItem('we-update-at', String(Date.now())); } catch {}
+  } catch (e) { UPD.state = ''; UPD.err = String(e) === 'offline' ? 'No connection' : 'Couldn’t check'; console.error('update check', e); }
+  drawUpdate();
+}
+function drawUpdate() {
+  const b = $('#updGo');
+  if (b) { b.hidden = !UPD.found; if (UPD.found) b.title = `Wraither ${UPD.found.version} is ready to install`; }
+  if (!setv.hidden) renderSettingsKeep();
+}
+// at start (after a moment) and every hour after, if the last check was a day ago or more
+function updateDue() {
+  if (!DESK || SET.updates === false || window.BOOT_ERROR || UPD.found) return;
+  let at = 0; try { at = +localStorage.getItem('we-update-at') || 0; } catch {}
+  if (Date.now() - at > 20 * 36e5) updateCheck();
+}
+setTimeout(updateDue, 10e3); setInterval(updateDue, 36e5);
+$('#updGo')?.addEventListener('click', () => updateAsk());
+function updateAsk() {
+  const f = UPD.found; if (!f) return;
+  closeFly();
+  modal.innerHTML = `<div class="scrim"><div class="dialog gdoc" role="dialog" aria-modal="true" aria-label="Update Wraither">
+    <h3>Wraither ${esc(f.version)} is ready</h3>
+    ${f.notes ? `<div class="updnotes">${esc(f.notes)}</div>` : ''}
+    <p class="gdhint">Wraither saves everything, closes while it updates, and opens again by itself. It takes a minute or so.</p>
+    <p class="srcmsg" id="updMsg" hidden></p>
+    <div class="dact"><button class="cancel" data-close>Later</button><button class="post" data-updgo>Update and restart</button></div></div></div>`;
+  modal.querySelector('[data-updgo]').focus();
+}
+modal.addEventListener('click', async e => {
+  const b = e.target.closest('[data-updgo]'); if (!b || UPD.state === 'installing') return;
+  b.disabled = true; b.textContent = 'Downloading…'; UPD.state = 'installing';
+  // everything is saved, and nothing more is, before the installer replaces the app (it closes for it)
+  try { await window.PERSIST?.stop(); await __TAURI__.core.invoke('update_install'); }
+  catch (er) {
+    window.PERSIST?.resume(); UPD.state = ''; b.disabled = false; b.textContent = 'Try again';
+    const m = $('#updMsg'); m.hidden = false;
+    m.textContent = String(er) === 'offline' ? 'No connection. Try again when you’re online.' : `Couldn’t update: ${String(er).slice(0, 100)}`;
+  }
+});
 const ZOOMS = ['80%', '90%', '100%', '110%', '125%', '150%', '175%', '200%'];
 const FONTS = { Literata: "var(--serif)", Georgia: "Georgia,'Times New Roman',serif", Poppins: "var(--ui)", Mono: "ui-monospace,Consolas,'Courier New',monospace" };
 const WIDTHS = { Narrow: 620, Medium: 728, Wide: 860 }, SPACING = { Compact: 1.55, Relaxed: 1.75, Airy: 1.95 };
@@ -3797,7 +3845,10 @@ const SETTINGS = [
   ['import', 'Importing', 'upload', 'Markdown, plain text, Word, OpenDocument, web pages and Google Docs links. Drop files or a link on the gallery, or use Open….', [
     ['impComments', 'Comments in Word and OpenDocument files', 'Kept as comments, with their replies, on the passage they were about.', ['seg', ['Keep as comments', 'Leave out']]],
     ['impTitle', 'Name the file after its first heading', 'Off uses the file’s name instead.', ['toggle']]]],
-  ['keys', 'Shortcuts', 'keyboard', 'Click a shortcut, then press the new keys. Esc keeps the old ones. Bold, italic, underline, undo, redo, copy and paste stay as they are.', KEYS.map(([l, k]) => ['key:' + l, l, '', ['key', k]])]
+  ['keys', 'Shortcuts', 'keyboard', 'Click a shortcut, then press the new keys. Esc keeps the old ones. Bold, italic, underline, undo, redo, copy and paste stay as they are.', KEYS.map(([l, k]) => ['key:' + l, l, '', ['key', k]])],
+  ['about', 'About', 'feather', '', [
+    ['version', 'Version', '', ['update']],
+    ['updates', 'Check for updates', 'Once a day Wraither asks GitHub whether there’s a newer version. It’s the only time it goes online, and nothing about you or your writing is sent.', ['toggle']]]]
 ];
 let setFrom = null, setQ = '', recKey = null, recMsg = '';
 function setControl(k, c) {
@@ -3815,6 +3866,11 @@ function setControl(k, c) {
     if (here) return `<span class="spath">In ${esc(here.label)}</span>`;
     if (!CLOUD.list.length) return `<span class="spath">No cloud folder on this computer</span><button class="sbtn" data-getcloud>Get OneDrive</button>`;
     return CLOUD.list.map((c, i) => `<button class="sbtn" data-cloud="${i}">${c.has_wraither ? 'Use' : 'Move to'} ${esc(c.label)}</button>`).join('');
+  }
+  if (type === 'update') {
+    const f = UPD.found, s = UPD.state;
+    const note = [UPD.version, s === 'checking' ? 'Checking…' : f ? `${f.version} is ready` : s === 'latest' ? 'Up to date' : UPD.err].filter(Boolean).join(' · ');
+    return `<span class="supd">${esc(note)}</span><button class="sbtn" ${f ? 'data-updask' : 'data-updnow'}${s === 'checking' ? ' disabled' : ''}>${f ? 'Update…' : 'Check now'}</button>`;
   }
   if (type === 'key') {
     const name = k.slice(4), cur = keyOf(name), rec = recKey === k;
@@ -3885,6 +3941,7 @@ function applySettings() {
 // settings that reach into other screens: run when one of them changes
 function settingChanged(k) {
   if (k === 'keepLocal') { keepLocal(); return; }
+  if (k === 'updates') { if (SET.updates) updateCheck(); return; }
   if (k === 'backup' && DESK) {   // on: pick the folder if there's none yet; off: stop (backups already made stay)
     if (SET.backup) { SET.backup = false; renderSettingsKeep(); pickPath('backupDir'); }
     else __TAURI__.core.invoke('backup_set', { dest: null }).then(() => { SET.backupDir = ''; renderSettingsKeep(); }).catch(e => toast(String(e)));
@@ -3920,6 +3977,8 @@ setv.addEventListener('click', e => {
   const sd = e.target.closest('[data-sd]'); if (sd) { const k = sd.dataset.sk; SET[k] = Math.max(14, Math.min(24, SET[k] + +sd.dataset.sd)); applySettings(); renderSettingsKeep(); return; }
   const sp = e.target.closest('[data-spath]'); if (sp) { pickPath(sp.dataset.spath); return; }
   const cb = e.target.closest('[data-cloud]'); if (cb) { const c = CLOUD.list[+cb.dataset.cloud]; if (c) cloudMove(c); return; }
+  if (e.target.closest('[data-updnow]')) { updateCheck(true); return; }
+  if (e.target.closest('[data-updask]')) { updateAsk(); return; }
   if (e.target.closest('[data-getcloud]')) { __TAURI__.core.invoke('open_url', { url: 'https://www.microsoft.com/microsoft-365/onedrive/download' }).catch(() => {}); return; }
   const kr = e.target.closest('[data-kreset]'); if (kr) { setKey(kr.dataset.kreset, keyDef(kr.dataset.kreset)); renderSettingsKeep(); return; }
   const kb = e.target.closest('[data-skey]'); if (kb) { recKey = recKey === kb.dataset.skey ? null : kb.dataset.skey; recMsg = ''; renderSettingsKeep(); }

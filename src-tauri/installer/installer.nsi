@@ -2,11 +2,15 @@
 ; Wraither's changes marked "Wraither:". tauri.conf.json points the bundler at this file
 ; (bundle > windows > nsis > template). When Tauri is updated, compare its new script with this one and carry the
 ; changes over: updates rely on its /P /R /UPDATE switches (src-tauri/src/update.rs).
+; The spelling languages part is written by a script from a list (see the history of this file); keep the list in step
+; with src-tauri/src/spell.rs LANGS and the dictionaries in src-tauri/dicts.
 ;
 ; Wraither's changes:
-;   - a "Spelling languages" page after the license: every dictionary is in the installer (src-tauri/dicts), and
-;     the ones left unticked are removed after copying; the choice is kept in the registry, so updates (which skip
-;     every page) keep it
+;   - a "Spelling languages" page after the license: a tickbox per dictionary, grouped by language. Every dictionary
+;     is in the installer, and the ones left unticked are removed after copying (a language's whole folder, with its
+;     synonyms, when none of its variants is ticked). At first the ticked ones follow Windows' language (Spanish
+;     (Argentina) on a Windows set to it, else Spanish (Spain)); after that the choice is kept in the registry, so
+;     updates (which skip every page) keep it
 ;   - no "Choose install location" page: Wraither installs for the current user, in AppData\Local\Wraither
 Target {{installer_target}}
 Unicode {{unicode}}
@@ -240,7 +244,7 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
   !insertmacro MUI_PAGE_LICENSE "${LICENSE}"
 !endif
 
-; Wraither: the spelling languages (sections WrSecLang*, below), one tickbox each
+; Wraither: the spelling languages (sections WrSec_*, below), a tickbox each, grouped by language
 !include "Sections.nsh"
 !define MUI_PAGE_HEADER_TEXT "$(WrLangsTitle)"
 !define MUI_PAGE_HEADER_SUBTEXT "$(WrLangsSub)"
@@ -328,27 +332,15 @@ LangString choowHowToInstall 0 ""
   !include "{{this}}"
 {{/each}}
 
-; Wraither: the spelling languages page's words
+; Wraither: the spelling languages page's words (the languages keep their own names, as in the app)
 LangString WrLangsTitle ${LANG_ENGLISH} "Spelling languages"
 LangString WrLangsSub ${LANG_ENGLISH} "Choose the languages Wraither checks spelling and finds synonyms in."
-LangString WrLangsTop ${LANG_ENGLISH} "Ticked languages are installed. You can run this installer again later to add or remove languages."
+LangString WrLangsTop ${LANG_ENGLISH} "Ticked languages are installed. Open a language to choose its variants. You can run this installer again later to change them."
 LangString WrLangsList ${LANG_ENGLISH} "Languages:"
-LangString WrLangEn ${LANG_ENGLISH} "English (US, UK, Canada, Australia)"
-LangString WrLangEs ${LANG_ENGLISH} "Spanish (Spain, Argentina)"
-LangString WrLangFr ${LANG_ENGLISH} "French"
-LangString WrLangPt ${LANG_ENGLISH} "Portuguese (Portugal)"
-LangString WrLangDe ${LANG_ENGLISH} "German"
-LangString WrLangPtBr ${LANG_ENGLISH} "Portuguese (Brazil)"
 LangString WrLangsTitle ${LANG_SPANISH} "Idiomas de ortografía"
 LangString WrLangsSub ${LANG_SPANISH} "Elija los idiomas en los que Wraither revisa la ortografía y busca sinónimos."
-LangString WrLangsTop ${LANG_SPANISH} "Se instalan los idiomas marcados. Puede volver a ejecutar este instalador para agregar o quitar idiomas."
+LangString WrLangsTop ${LANG_SPANISH} "Se instalan los idiomas marcados. Abra un idioma para elegir sus variantes. Puede volver a ejecutar este instalador para cambiarlos."
 LangString WrLangsList ${LANG_SPANISH} "Idiomas:"
-LangString WrLangEn ${LANG_SPANISH} "Inglés (EE. UU., Reino Unido, Canadá, Australia)"
-LangString WrLangEs ${LANG_SPANISH} "Español (España, Argentina)"
-LangString WrLangFr ${LANG_SPANISH} "Francés"
-LangString WrLangPt ${LANG_SPANISH} "Portugués (Portugal)"
-LangString WrLangDe ${LANG_SPANISH} "Alemán"
-LangString WrLangPtBr ${LANG_SPANISH} "Portugués (Brasil)"
 
 Function .onInit
   ${GetOptions} $CMDLINE "/P" $PassiveMode
@@ -402,7 +394,7 @@ Function .onInit
     !insertmacro MULTIUSER_INIT
   !endif
 
-  ; Wraither: the spelling languages chosen last time, and only the languages on the page
+  ; Wraither: the spelling languages ticked at first, or as chosen last time
   Call WrLangsInit
 
   ; Abort downgrades if they are disabled, in the modes that skip the reinstall page choice:
@@ -548,43 +540,153 @@ Section Install
   ${EndIf}
 SectionEnd
 
-; Wraither: the spelling languages. Every dictionary was copied by the section above (they're resources); these
-; only hold the tickboxes, and WrLangsApply removes the folders of the ones left unticked. /o: not ticked at first.
-Section "$(WrLangEn)" WrSecLangEn
+; Wraither: the spelling languages. Every dictionary was copied by the section above (they're resources); these only
+; hold the tickboxes (/o: not ticked at first), and WrLangsApply removes the dictionaries left unticked.
+SectionGroup "English"
+  Section "English (US)" WrSec_en_US
+  SectionEnd
+  Section /o "English (UK)" WrSec_en_GB
+  SectionEnd
+  Section /o "English (Canada)" WrSec_en_CA
+  SectionEnd
+  Section /o "English (Australia)" WrSec_en_AU
+  SectionEnd
+SectionGroupEnd
+SectionGroup "Español"
+  Section /o "Español (Argentina)" WrSec_es_AR
+  SectionEnd
+  Section /o "Español (Bolivia)" WrSec_es_BO
+  SectionEnd
+  Section /o "Español (Chile)" WrSec_es_CL
+  SectionEnd
+  Section /o "Español (Colombia)" WrSec_es_CO
+  SectionEnd
+  Section /o "Español (Costa Rica)" WrSec_es_CR
+  SectionEnd
+  Section /o "Español (Cuba)" WrSec_es_CU
+  SectionEnd
+  Section /o "Español (Ecuador)" WrSec_es_EC
+  SectionEnd
+  Section /o "Español (El Salvador)" WrSec_es_SV
+  SectionEnd
+  Section "Español (España)" WrSec_es_ES
+  SectionEnd
+  Section /o "Español (Estados Unidos)" WrSec_es_US
+  SectionEnd
+  Section /o "Español (Filipinas)" WrSec_es_PH
+  SectionEnd
+  Section /o "Español (Guatemala)" WrSec_es_GT
+  SectionEnd
+  Section /o "Español (Guinea Ecuatorial)" WrSec_es_GQ
+  SectionEnd
+  Section /o "Español (Honduras)" WrSec_es_HN
+  SectionEnd
+  Section /o "Español (México)" WrSec_es_MX
+  SectionEnd
+  Section /o "Español (Nicaragua)" WrSec_es_NI
+  SectionEnd
+  Section /o "Español (Panamá)" WrSec_es_PA
+  SectionEnd
+  Section /o "Español (Paraguay)" WrSec_es_PY
+  SectionEnd
+  Section /o "Español (Perú)" WrSec_es_PE
+  SectionEnd
+  Section /o "Español (Puerto Rico)" WrSec_es_PR
+  SectionEnd
+  Section /o "Español (República Dominicana)" WrSec_es_DO
+  SectionEnd
+  Section /o "Español (Uruguay)" WrSec_es_UY
+  SectionEnd
+  Section /o "Español (Venezuela)" WrSec_es_VE
+  SectionEnd
+SectionGroupEnd
+Section "Français" WrSec_fr
 SectionEnd
-Section "$(WrLangEs)" WrSecLangEs
+Section "Português (Portugal)" WrSec_pt_PT
 SectionEnd
-Section "$(WrLangFr)" WrSecLangFr
+Section /o "Deutsch" WrSec_de_DE
 SectionEnd
-Section "$(WrLangPt)" WrSecLangPt
-SectionEnd
-Section /o "$(WrLangDe)" WrSecLangDe
-SectionEnd
-Section /o "$(WrLangPtBr)" WrSecLangPtBr
+Section /o "Português (Brasil)" WrSec_pt_BR
 SectionEnd
 
-; a language: ticked, its dictionaries stay; not ticked, its folder in dicts goes. Either way the choice is kept.
-!macro WrLangApply SEC FOLDER
+; a dictionary of a language with variants: ticked, it stays (and so does its language's folder, $R0);
+; not ticked, its two files go. Either way the choice is kept.
+!macro WrDictApply SEC FOLDER CODE
   ${If} ${SectionIsSelected} ${SEC}
-    WriteRegDWORD SHCTX "${MANUPRODUCTKEY}\Spelling languages" "${FOLDER}" 1
+    StrCpy $R0 1
+    WriteRegDWORD SHCTX "${MANUPRODUCTKEY}\Spelling languages" "${CODE}" 1
   ${Else}
-    RMDir /r "$INSTDIR\dicts\${FOLDER}"
-    WriteRegDWORD SHCTX "${MANUPRODUCTKEY}\Spelling languages" "${FOLDER}" 0
+    Delete "$INSTDIR\dicts\${FOLDER}\${CODE}.aff"
+    Delete "$INSTDIR\dicts\${FOLDER}\${CODE}.dic"
+    WriteRegDWORD SHCTX "${MANUPRODUCTKEY}\Spelling languages" "${CODE}" 0
   ${EndIf}
 !macroend
 Section -WrLangsApply
-  !insertmacro WrLangApply ${WrSecLangEn} "en"
-  !insertmacro WrLangApply ${WrSecLangEs} "es"
-  !insertmacro WrLangApply ${WrSecLangFr} "fr"
-  !insertmacro WrLangApply ${WrSecLangPt} "pt"
-  !insertmacro WrLangApply ${WrSecLangDe} "de"
-  !insertmacro WrLangApply ${WrSecLangPtBr} "pt_BR"
+  StrCpy $R0 0
+  !insertmacro WrDictApply ${WrSec_en_US} "en" "en_US"
+  !insertmacro WrDictApply ${WrSec_en_GB} "en" "en_GB"
+  !insertmacro WrDictApply ${WrSec_en_CA} "en" "en_CA"
+  !insertmacro WrDictApply ${WrSec_en_AU} "en" "en_AU"
+  ${If} $R0 = 0
+    RMDir /r "$INSTDIR\dicts\en"
+  ${EndIf}
+  StrCpy $R0 0
+  !insertmacro WrDictApply ${WrSec_es_AR} "es" "es_AR"
+  !insertmacro WrDictApply ${WrSec_es_BO} "es" "es_BO"
+  !insertmacro WrDictApply ${WrSec_es_CL} "es" "es_CL"
+  !insertmacro WrDictApply ${WrSec_es_CO} "es" "es_CO"
+  !insertmacro WrDictApply ${WrSec_es_CR} "es" "es_CR"
+  !insertmacro WrDictApply ${WrSec_es_CU} "es" "es_CU"
+  !insertmacro WrDictApply ${WrSec_es_EC} "es" "es_EC"
+  !insertmacro WrDictApply ${WrSec_es_SV} "es" "es_SV"
+  !insertmacro WrDictApply ${WrSec_es_ES} "es" "es_ES"
+  !insertmacro WrDictApply ${WrSec_es_US} "es" "es_US"
+  !insertmacro WrDictApply ${WrSec_es_PH} "es" "es_PH"
+  !insertmacro WrDictApply ${WrSec_es_GT} "es" "es_GT"
+  !insertmacro WrDictApply ${WrSec_es_GQ} "es" "es_GQ"
+  !insertmacro WrDictApply ${WrSec_es_HN} "es" "es_HN"
+  !insertmacro WrDictApply ${WrSec_es_MX} "es" "es_MX"
+  !insertmacro WrDictApply ${WrSec_es_NI} "es" "es_NI"
+  !insertmacro WrDictApply ${WrSec_es_PA} "es" "es_PA"
+  !insertmacro WrDictApply ${WrSec_es_PY} "es" "es_PY"
+  !insertmacro WrDictApply ${WrSec_es_PE} "es" "es_PE"
+  !insertmacro WrDictApply ${WrSec_es_PR} "es" "es_PR"
+  !insertmacro WrDictApply ${WrSec_es_DO} "es" "es_DO"
+  !insertmacro WrDictApply ${WrSec_es_UY} "es" "es_UY"
+  !insertmacro WrDictApply ${WrSec_es_VE} "es" "es_VE"
+  ${If} $R0 = 0
+    RMDir /r "$INSTDIR\dicts\es"
+  ${EndIf}
+  ${If} ${SectionIsSelected} ${WrSec_fr}
+    WriteRegDWORD SHCTX "${MANUPRODUCTKEY}\Spelling languages" "fr" 1
+  ${Else}
+    RMDir /r "$INSTDIR\dicts\fr"
+    WriteRegDWORD SHCTX "${MANUPRODUCTKEY}\Spelling languages" "fr" 0
+  ${EndIf}
+  ${If} ${SectionIsSelected} ${WrSec_pt_PT}
+    WriteRegDWORD SHCTX "${MANUPRODUCTKEY}\Spelling languages" "pt_PT" 1
+  ${Else}
+    RMDir /r "$INSTDIR\dicts\pt"
+    WriteRegDWORD SHCTX "${MANUPRODUCTKEY}\Spelling languages" "pt_PT" 0
+  ${EndIf}
+  ${If} ${SectionIsSelected} ${WrSec_de_DE}
+    WriteRegDWORD SHCTX "${MANUPRODUCTKEY}\Spelling languages" "de_DE" 1
+  ${Else}
+    RMDir /r "$INSTDIR\dicts\de"
+    WriteRegDWORD SHCTX "${MANUPRODUCTKEY}\Spelling languages" "de_DE" 0
+  ${EndIf}
+  ${If} ${SectionIsSelected} ${WrSec_pt_BR}
+    WriteRegDWORD SHCTX "${MANUPRODUCTKEY}\Spelling languages" "pt_BR" 1
+  ${Else}
+    RMDir /r "$INSTDIR\dicts\pt_BR"
+    WriteRegDWORD SHCTX "${MANUPRODUCTKEY}\Spelling languages" "pt_BR" 0
+  ${EndIf}
 SectionEnd
 
-; a language's tickbox as it was chosen last time (nothing kept yet: as the section says)
-!macro WrLangInit SEC FOLDER
+; a dictionary's tickbox as chosen last time, if it was
+!macro WrDictKept SEC CODE
   ClearErrors
-  ReadRegDWORD $0 SHCTX "${MANUPRODUCTKEY}\Spelling languages" "${FOLDER}"
+  ReadRegDWORD $0 SHCTX "${MANUPRODUCTKEY}\Spelling languages" "${CODE}"
   ${IfNot} ${Errors}
     ${If} $0 = 1
       !insertmacro SelectSection ${SEC}
@@ -597,12 +699,161 @@ Function WrLangsInit
   ; the sections that aren't languages (WebView2, the install itself) don't show on the page: no text hides them
   SectionSetText 0 ""
   SectionSetText 1 ""
-  !insertmacro WrLangInit ${WrSecLangEn} "en"
-  !insertmacro WrLangInit ${WrSecLangEs} "es"
-  !insertmacro WrLangInit ${WrSecLangFr} "fr"
-  !insertmacro WrLangInit ${WrSecLangPt} "pt"
-  !insertmacro WrLangInit ${WrSecLangDe} "de"
-  !insertmacro WrLangInit ${WrSecLangPtBr} "pt_BR"
+  ; Windows' language, as "es-AR": $1; its language, "es": $2
+  System::Call 'kernel32::GetUserDefaultLocaleName(w .r1, i 85) i .r0'
+  StrCpy $2 $1 2
+  ${If} $2 == "en"
+    ${If} $1 == "en-US"
+      !insertmacro UnselectSection ${WrSec_en_US}
+      !insertmacro SelectSection ${WrSec_en_US}
+    ${EndIf}
+    ${If} $1 == "en-GB"
+      !insertmacro UnselectSection ${WrSec_en_US}
+      !insertmacro SelectSection ${WrSec_en_GB}
+    ${EndIf}
+    ${If} $1 == "en-CA"
+      !insertmacro UnselectSection ${WrSec_en_US}
+      !insertmacro SelectSection ${WrSec_en_CA}
+    ${EndIf}
+    ${If} $1 == "en-AU"
+      !insertmacro UnselectSection ${WrSec_en_US}
+      !insertmacro SelectSection ${WrSec_en_AU}
+    ${EndIf}
+  ${EndIf}
+  !insertmacro WrDictKept ${WrSec_en_US} "en_US"
+  !insertmacro WrDictKept ${WrSec_en_GB} "en_GB"
+  !insertmacro WrDictKept ${WrSec_en_CA} "en_CA"
+  !insertmacro WrDictKept ${WrSec_en_AU} "en_AU"
+  ${If} $2 == "es"
+    ${If} $1 == "es-AR"
+      !insertmacro UnselectSection ${WrSec_es_ES}
+      !insertmacro SelectSection ${WrSec_es_AR}
+    ${EndIf}
+    ${If} $1 == "es-BO"
+      !insertmacro UnselectSection ${WrSec_es_ES}
+      !insertmacro SelectSection ${WrSec_es_BO}
+    ${EndIf}
+    ${If} $1 == "es-CL"
+      !insertmacro UnselectSection ${WrSec_es_ES}
+      !insertmacro SelectSection ${WrSec_es_CL}
+    ${EndIf}
+    ${If} $1 == "es-CO"
+      !insertmacro UnselectSection ${WrSec_es_ES}
+      !insertmacro SelectSection ${WrSec_es_CO}
+    ${EndIf}
+    ${If} $1 == "es-CR"
+      !insertmacro UnselectSection ${WrSec_es_ES}
+      !insertmacro SelectSection ${WrSec_es_CR}
+    ${EndIf}
+    ${If} $1 == "es-CU"
+      !insertmacro UnselectSection ${WrSec_es_ES}
+      !insertmacro SelectSection ${WrSec_es_CU}
+    ${EndIf}
+    ${If} $1 == "es-EC"
+      !insertmacro UnselectSection ${WrSec_es_ES}
+      !insertmacro SelectSection ${WrSec_es_EC}
+    ${EndIf}
+    ${If} $1 == "es-SV"
+      !insertmacro UnselectSection ${WrSec_es_ES}
+      !insertmacro SelectSection ${WrSec_es_SV}
+    ${EndIf}
+    ${If} $1 == "es-ES"
+      !insertmacro UnselectSection ${WrSec_es_ES}
+      !insertmacro SelectSection ${WrSec_es_ES}
+    ${EndIf}
+    ${If} $1 == "es-US"
+      !insertmacro UnselectSection ${WrSec_es_ES}
+      !insertmacro SelectSection ${WrSec_es_US}
+    ${EndIf}
+    ${If} $1 == "es-PH"
+      !insertmacro UnselectSection ${WrSec_es_ES}
+      !insertmacro SelectSection ${WrSec_es_PH}
+    ${EndIf}
+    ${If} $1 == "es-GT"
+      !insertmacro UnselectSection ${WrSec_es_ES}
+      !insertmacro SelectSection ${WrSec_es_GT}
+    ${EndIf}
+    ${If} $1 == "es-GQ"
+      !insertmacro UnselectSection ${WrSec_es_ES}
+      !insertmacro SelectSection ${WrSec_es_GQ}
+    ${EndIf}
+    ${If} $1 == "es-HN"
+      !insertmacro UnselectSection ${WrSec_es_ES}
+      !insertmacro SelectSection ${WrSec_es_HN}
+    ${EndIf}
+    ${If} $1 == "es-MX"
+      !insertmacro UnselectSection ${WrSec_es_ES}
+      !insertmacro SelectSection ${WrSec_es_MX}
+    ${EndIf}
+    ${If} $1 == "es-NI"
+      !insertmacro UnselectSection ${WrSec_es_ES}
+      !insertmacro SelectSection ${WrSec_es_NI}
+    ${EndIf}
+    ${If} $1 == "es-PA"
+      !insertmacro UnselectSection ${WrSec_es_ES}
+      !insertmacro SelectSection ${WrSec_es_PA}
+    ${EndIf}
+    ${If} $1 == "es-PY"
+      !insertmacro UnselectSection ${WrSec_es_ES}
+      !insertmacro SelectSection ${WrSec_es_PY}
+    ${EndIf}
+    ${If} $1 == "es-PE"
+      !insertmacro UnselectSection ${WrSec_es_ES}
+      !insertmacro SelectSection ${WrSec_es_PE}
+    ${EndIf}
+    ${If} $1 == "es-PR"
+      !insertmacro UnselectSection ${WrSec_es_ES}
+      !insertmacro SelectSection ${WrSec_es_PR}
+    ${EndIf}
+    ${If} $1 == "es-DO"
+      !insertmacro UnselectSection ${WrSec_es_ES}
+      !insertmacro SelectSection ${WrSec_es_DO}
+    ${EndIf}
+    ${If} $1 == "es-UY"
+      !insertmacro UnselectSection ${WrSec_es_ES}
+      !insertmacro SelectSection ${WrSec_es_UY}
+    ${EndIf}
+    ${If} $1 == "es-VE"
+      !insertmacro UnselectSection ${WrSec_es_ES}
+      !insertmacro SelectSection ${WrSec_es_VE}
+    ${EndIf}
+  ${EndIf}
+  !insertmacro WrDictKept ${WrSec_es_AR} "es_AR"
+  !insertmacro WrDictKept ${WrSec_es_BO} "es_BO"
+  !insertmacro WrDictKept ${WrSec_es_CL} "es_CL"
+  !insertmacro WrDictKept ${WrSec_es_CO} "es_CO"
+  !insertmacro WrDictKept ${WrSec_es_CR} "es_CR"
+  !insertmacro WrDictKept ${WrSec_es_CU} "es_CU"
+  !insertmacro WrDictKept ${WrSec_es_EC} "es_EC"
+  !insertmacro WrDictKept ${WrSec_es_SV} "es_SV"
+  !insertmacro WrDictKept ${WrSec_es_ES} "es_ES"
+  !insertmacro WrDictKept ${WrSec_es_US} "es_US"
+  !insertmacro WrDictKept ${WrSec_es_PH} "es_PH"
+  !insertmacro WrDictKept ${WrSec_es_GT} "es_GT"
+  !insertmacro WrDictKept ${WrSec_es_GQ} "es_GQ"
+  !insertmacro WrDictKept ${WrSec_es_HN} "es_HN"
+  !insertmacro WrDictKept ${WrSec_es_MX} "es_MX"
+  !insertmacro WrDictKept ${WrSec_es_NI} "es_NI"
+  !insertmacro WrDictKept ${WrSec_es_PA} "es_PA"
+  !insertmacro WrDictKept ${WrSec_es_PY} "es_PY"
+  !insertmacro WrDictKept ${WrSec_es_PE} "es_PE"
+  !insertmacro WrDictKept ${WrSec_es_PR} "es_PR"
+  !insertmacro WrDictKept ${WrSec_es_DO} "es_DO"
+  !insertmacro WrDictKept ${WrSec_es_UY} "es_UY"
+  !insertmacro WrDictKept ${WrSec_es_VE} "es_VE"
+  ${If} $2 == "fr"
+    !insertmacro SelectSection ${WrSec_fr}
+  ${EndIf}
+  !insertmacro WrDictKept ${WrSec_fr} "fr"
+  !insertmacro WrDictKept ${WrSec_pt_PT} "pt_PT"
+  ${If} $2 == "de"
+    !insertmacro SelectSection ${WrSec_de_DE}
+  ${EndIf}
+  !insertmacro WrDictKept ${WrSec_de_DE} "de_DE"
+  ${If} $1 == "pt-BR"
+    !insertmacro SelectSection ${WrSec_pt_BR}
+  ${EndIf}
+  !insertmacro WrDictKept ${WrSec_pt_BR} "pt_BR"
 FunctionEnd
 
 ; Arguments passed with the `/ARGS` flag,

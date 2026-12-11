@@ -322,7 +322,7 @@ function threadBlock(c) {
     ? `<textarea class="cedit" aria-label="Edit ${ri < 0 ? 'comment' : 'reply'}">${esc(x.body)}</textarea>
        <div class="cact"><span class="hint">${SET?.sendKey === 'Enter' ? 'Enter to save' : 'Ctrl Enter to save'} · Esc to cancel</span><span class="btns"><button class="cancel" data-act="edcancel">Cancel</button><button class="post" data-act="edsave">Save</button></span></div>`
     : `<p class="cbody" data-ri="${ri}">${esc(x.body)}</p>`;
-  const when = x => esc(x.time) + (x.edited ? ' · edited' : '') + (x.offline ? ' · while you were away' : '');
+  const when = x => [stampHTML(x), x.edited && 'edited', x.offline && 'while you were away'].filter(Boolean).join(' · ');
   const reps = c.replies.map((r, i) => `<div class="c reply${i === c.replies.length - 1 ? ' last' : ''}" data-ri="${i}" style="--rc:${PEOPLE[r.author].color}">
       <div class="head"><span class="dot"></span><span class="name">${PEOPLE[r.author].name}</span><span class="time">${when(r)}</span></div>
       <div class="content">${body(r, i)}</div></div>`).join('');
@@ -346,7 +346,7 @@ function startReply(id) { const c = comments.find(x => x.id === id); if (!c || c
 function sendReply(id) {
   const c = comments.find(x => x.id === id), t = list.querySelector('.rtext'); if (!c || !t) return;
   const body = t.value.trim(); if (!body) { t.focus(); return; }
-  c.replies.push({ author: ME, time: 'Just now', body }); delete RDRAFT[id];
+  c.replies.push({ author: ME, at: Date.now(), body }); delete RDRAFT[id];
   render();
 }
 function composerBlock() {
@@ -799,7 +799,7 @@ function sendToNote() {
     .map(t => t.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n\n');
   if (!text) { toast('Select some words first'); return; }
   const id = 'n' + nextNote++ + MARK;
-  notes.unshift({ id, title: '', body: text, color: newNoteColor(), when: 'Just now' });
+  notes.unshift({ id, title: '', body: text, color: newNoteColor(), at: Date.now() });
   selmenu.hidden = true; sel.removeAllRanges();
   if (!board.hidden) renderGrid();
   updateDocNav();
@@ -813,7 +813,7 @@ function choosePick(o) {
   else {
     const keys = Object.keys(NOTE_COLORS);
     noteId = 'n' + nextNote++ + MARK;
-    notes.unshift({ id: noteId, title: picker.q.trim(), body: '', color: keys[notes.length % keys.length], when: 'Just now' });
+    notes.unshift({ id: noteId, title: picker.q.trim(), body: '', color: keys[notes.length % keys.length], at: Date.now() });
   }
   anchorOf(picker.id).classList.remove('pending');
   links.push({ id: picker.id, note: noteId });
@@ -840,7 +840,7 @@ function peekCard(el) {
     const c = comments.find(x => x.id === el.dataset.id); if (!c || c.resolved) return '';
     const p = PEOPLE[c.author], n = c.replies.length;
     return `<div class="thread" style="--c:${p.color}"><div class="c root">
-      <div class="head"><span class="dot"></span><span class="name">${p.name}</span><span class="time">${esc(c.time)}${c.edited ? ' · edited' : ''}</span></div>
+      <div class="head"><span class="dot"></span><span class="name">${p.name}</span><span class="time">${[stampHTML(c), c.edited && 'edited'].filter(Boolean).join(' · ')}</span></div>
       <div class="content"><p class="cbody">${esc(c.body)}</p></div>
       ${n ? `<div class="pmore">${icon('message', 12)}${n} ${n === 1 ? 'reply' : 'replies'}</div>` : ''}</div></div>`;
   }
@@ -897,7 +897,7 @@ function postComposer() {
   const body = ($('#ctext')?.value || '').trim();
   if (!body) { composer.error = true; composer.focus = true; render(); return; }
   const a = anchorOf(composer.id); a.classList.remove('pending');
-  comments.push({ id: composer.id, author: composer.author, time: 'Just now', body, original: composer.text, replies: [] });
+  comments.push({ id: composer.id, author: composer.author, at: Date.now(), body, original: composer.text, replies: [] });
   selected = composer.id; composer = null; render();
 }
 
@@ -1333,6 +1333,15 @@ function drawSave() {
   $('#saveAgo').textContent = st === 'error' ? '· changes are kept, retrying' : st === 'saved' ? '· ' + agoText(SYNC.at) : '';
   if (!$('#syncPop').hidden) drawSyncPop();
 }
+// When a note, comment or reply was written: its time (at) as "Just now", "5 min ago", "Today, 14:05", "Dec 9", kept
+// current by the timer below. Older ones only kept the words they were shown with; a frozen "Just now" says nothing true,
+// so it shows nothing. Imported comments keep their own date.
+function stampHTML(x) {
+  if (x.at) return `<span data-at="${x.at}">${editedLabel(x.at)}</span>`;
+  const w = x.time ?? x.when ?? '';
+  return w === 'Just now' ? '' : esc(w);
+}
+setInterval(() => document.querySelectorAll('[data-at]').forEach(e => { const l = editedLabel(+e.dataset.at); if (e.textContent !== l) e.textContent = l; }), 30000);
 function agoText(ms) { const s = (Date.now() - ms) / 1000; return s < 45 ? 'just now' : s < 90 ? 'a minute ago' : s < 3600 ? `${Math.round(s / 60)} minutes ago` : whenLabel(ms); }
 function drawSyncPop() {
   const pop = $('#syncPop'); pop.classList.toggle('off', SYNC.state === 'error');
@@ -1485,7 +1494,7 @@ function renderGrid() {
     const k = linksOf(n.id).length;
     return `<div class="pi" role="button" tabindex="0" data-note="${n.id}" style="--n:${noteColor(n)};--r:${TILT[i++ % TILT.length]}deg">
       <h3>${esc(n.title || 'Untitled')}</h3>${n.body ? `<p>${esc(n.body)}</p>` : ''}
-      <div class="pfoot">${k ? icon('link', 12) + `<span>${k} ${k === 1 ? 'link' : 'links'}</span>` : '<span>Not linked</span>'}<span class="when">${esc(n.when)}</span></div></div>`;
+      <div class="pfoot">${k ? icon('link', 12) + `<span>${k} ${k === 1 ? 'link' : 'links'}</span>` : '<span>Not linked</span>'}<span class="when">${stampHTML(n)}</span></div></div>`;
   };
   bgrid.innerHTML = shown.length ? cols.map((c, ci) => `<div class="bcol" data-col="${ci}">${c.map(card).join('')}</div>`).join('') : '<p class="bempty">No notes match.</p>';
 }
@@ -1553,7 +1562,7 @@ function renderOpen() {
   const here = linksOf(n.id).map(l => `<button class="nlink" data-act="goto" data-link="${l.id}">${icon('quotemark', 11)}<span class="nq">${esc(anchorText(anchorOf(l.id)))}</span><span class="ness">This file</span>${icon('arrowright', 13)}</button>`);
   nopen.innerHTML = `<div class="nscrim" data-act="scrim">
     <div class="ncard" role="dialog" aria-modal="true" aria-label="Note" style="--n:${noteColor(n)}">
-      <div class="ntop">${icon('sticky', 13)}<span>Note · ${esc(n.when)}</span><button class="lbtn nx" data-act="close" aria-label="Close note">${icon('x', 16)}</button></div>
+      <div class="ntop">${icon('sticky', 13)}<span>Note${(s => s ? ' · ' + s : '')(stampHTML(n))}</span><button class="lbtn nx" data-act="close" aria-label="Close note">${icon('x', 16)}</button></div>
       <h3 class="ntitle" contenteditable="true" spellcheck="false" data-f="title">${esc(n.title)}</h3>
       <div class="nbody" contenteditable="true" data-f="body">${esc(n.body)}</div>
       <div class="nlinks"><div class="mlabel">Linked in</div>${here.join('') || '<div class="bempty">Not linked to any text yet. Select text in a file → Link idea.</div>'}</div>
@@ -1585,7 +1594,7 @@ $('#boardBack').addEventListener('click', closeBoard);
 $('#nsearch').addEventListener('input', e => { boardQ = e.target.value; renderGrid(); });
 $('#newNote').addEventListener('click', () => {
   const id = 'n' + nextNote++ + MARK;
-  notes.unshift({ id, title: '', body: '', color: newNoteColor(), when: 'Just now' });
+  notes.unshift({ id, title: '', body: '', color: newNoteColor(), at: Date.now() });
   openNoteId = id; openedFromEssay = false; renderGrid(); renderOpen();
   nopen.querySelector('.ntitle')?.focus();
 });
@@ -4833,7 +4842,7 @@ function noteAction(k, id) {
   else if (k.startsWith('ncol:')) { n.color = k.slice(5); renderGrid(); render(); }
   else if (k === 'ngoto') { const l = linksOf(id)[0]; closeBoard(); selected = l.id; render(); const a = anchorOf(l.id); if (a) doc.scrollTo({ top: docY(a) - doc.clientHeight / 3, behavior: 'smooth' }); }
   else if (k === 'ncopy') { try { navigator.clipboard.writeText([n.title, n.body].filter(Boolean).join('\n\n')); } catch (er) {} toast('Note copied'); }
-  else if (k === 'ndup') { const c = { ...n, id: 'n' + nextNote++ + MARK, title: n.title ? n.title + ' (copy)' : '', when: 'Just now' }; notes.splice(notes.indexOf(n) + 1, 0, c); renderGrid(); }
+  else if (k === 'ndup') { const c = { ...n, id: 'n' + nextNote++ + MARK, title: n.title ? n.title + ' (copy)' : '', at: Date.now(), when: undefined }; notes.splice(notes.indexOf(n) + 1, 0, c); renderGrid(); }
   else if (k === 'ndel') { deleteNote(n); renderGrid(); render(); updateDocNav(); }
 }
 function srcAction(k, id) {

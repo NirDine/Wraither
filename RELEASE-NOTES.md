@@ -1,4 +1,1 @@
-A small notice in the corner when a new version is ready; close it and it stays away until the next one.
-Double-clicking a .wrth file: Windows now offers Wraither first, and Settings › Files & saving shows which app opens them, with a button to change it.
-Opening a project that's in Trash asks to restore it first.
-The project gallery no longer shifts sideways when it has enough projects to scroll.
+- Notes, comments and replies show when they were written ("10 min ago", "Yesterday", "Dec 8") instead of always "Just now". Ones written before this update had no time saved, so they show none.
